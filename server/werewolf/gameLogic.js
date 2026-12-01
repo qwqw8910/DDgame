@@ -1,0 +1,704 @@
+'use strict';
+
+// ================================================================
+//  月夜村莊（狼人殺）— 純遊戲邏輯（不碰 socket / DB，方便單元測試）
+//
+//  規則來源：docs/werewolf-spec.md
+//  由伺服器擔任「法官」：夜晚依固定順序喚醒角色、結算、計時、計票、判勝負。
+//
+//  狀態機（phase）：
+//    lobby → dealing → night(多步驟) → dawn → [lastwords / hunter …] → speak → vote
+//      → [pk → vote(第二輪)] → exile → [lastwords / hunter …] → night … → finished
+//
+//  所有「時間到」與「提早完成」都走同一個 advance()：呼叫端（index.js）只負責
+//  依 game.endsAt 排程計時器，並在狀態變動後推送各玩家專屬的 buildView()。
+//
+//  暫定規則（集中於本檔頂部，可改）見 docs/werewolf-spec.md 4.6。
+// ================================================================
+
+const MIN_PLAYERS = 1; // 房間層級的最低人數（用於踢人下限）；實際開局人數須符合 BOARDS
+const BOARD_SIZES = [6, 9, 12];
+
+// 預設板子（不開放自訂）：角色 → 張數
+const BOARDS = {
+  6:  { wolf: 2, seer: 1, witch: 1, villager: 2 },
+  9:  { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 3 },
+  12: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
+};
+
+const ROLES = {
+  wolf:     { name: '狼人',   team: 'wolf', god: false },
+  villager: { name: '平民',   team: 'good', god: false },
+  seer:     { name: '預言家', team: 'good', god: true },
+  witch:    { name: '女巫',   team: 'good', god: true },
+  hunter:   { name: '獵人',   team: 'good', god: true },
+  guard:    { name: '守衛',   team: 'good', god: true },
+};
+
+// 夜晚喚醒順序（板子裡沒有的角色整步跳過；這是公開資訊）
+const NIGHT_ORDER = [
+  { step: 'guard',  role: 'guard' },
+  { step: 'wolves', role: 'wolf' },
+  { step: 'witch',  role: 'witch' },
+  { step: 'seer',   role: 'seer' },
+];
+
+const SPEAK_CHOICES = [30, 60, 90, 120, 180];
+const NIGHT_STEP_CHOICES = [15, 20, 30];
+const WIN_MODES = ['auto', 'edge', 'city']; // auto：6 人屠城、其餘屠邊
+const WOLF_CHAT_MAX = 200;
+const WOLF_CHAT_CAP = 200;
+
+// 以可變物件匯出，讓測試可以把時間調成 0
+const config = {
+  dealingSeconds: 12,
+  dawnSeconds: 6,
+  exileSeconds: 8,
+  lastWordsSeconds: 60,
+  hunterSeconds: 25,
+  voteSeconds: 60,
+  pkSeconds: 60,
+  nightJitterMs: 1500,   // 每個夜晚步驟固定時長 + 0~此值的隨機抖動
+  witchSelfSaveRound: 1, // 女巫僅此夜（含）以前可自救
+  lastWordsNight: 1,     // 此夜死亡的玩家可留遺言
+  timeScale: 1,          // 所有計時的倍率（整合測試調小以加速）
+};
+
+// 秒 → 毫秒（套用 timeScale）
+const ms = seconds => Math.round(seconds * 1000 * config.timeScale);
+
+class GameError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+function shuffle(arr, rng = Math.random) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ── 設定 / 大廳 ─────────────────────────────────────────────────
+function normalizeSettings(s = {}) {
+  return {
+    winMode: WIN_MODES.includes(s.winMode) ? s.winMode : 'auto',
+    speakSeconds: SPEAK_CHOICES.includes(Number(s.speakSeconds)) ? Number(s.speakSeconds) : 90,
+    nightStepSeconds: NIGHT_STEP_CHOICES.includes(Number(s.nightStepSeconds)) ? Number(s.nightStepSeconds) : 20,
+    deadSeeAll: !!s.deadSeeAll,
+  };
+}
+
+function createLobby(settings = {}) {
+  return {
+    phase: 'lobby',
+    settings: normalizeSettings(settings),
+    gameNo: 0,
+    bots: [],          // 測試用機器人（只存在大廳，開局時併入 seats）
+    ...blankGame(),
+  };
+}
+
+function blankGame() {
+  return {
+    seats: [],         // [{ id, nickname, seatNo, role, alive, left, bot, cause, diedRound, confirmed }]
+    board: null,
+    winMode: 'edge',
+    round: 0,          // 第幾夜 / 第幾天（入夜時 +1）
+    endsAt: null,
+    night: null,
+    actorId: null,     // lastwords / hunter 的行動者
+    speak: null,       // { kind:'speak'|'pk', order:[ids], idx }
+    vote: null,        // { round:1|2, candidates:null|[ids], votes:{voterId:targetId|'abstain'} }
+    dawn: null,        // { deaths:[{ id, cause }] }
+    lastVote: null,    // 最近一次開票結果（公開）
+    queue: [],         // 待處理事件：{ type:'lastwords'|'hunter', id }
+    after: null,       // 事件佇列清空後的去向：'speak' | 'night'
+    witch: { antidote: true, poison: true },
+    lastGuard: null,
+    seerLog: {},       // seerId → [{ round, targetId, isWolf }]
+    wolfChat: [],
+    log: [],           // 真相回放
+    result: null,      // { winner:'good'|'wolf', reason }
+    winnerIds: [],
+  };
+}
+
+function resetToLobby(game) {
+  const settings = game.settings;
+  const bots = game.bots;
+  const gameNo = game.gameNo;
+  Object.assign(game, { phase: 'lobby', ...blankGame(), settings, bots, gameNo });
+}
+
+function setSettings(game, patch) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整設定');
+  game.settings = normalizeSettings({ ...game.settings, ...patch });
+}
+
+// ── 測試機器人 ──────────────────────────────────────────────────
+function addBots(game, targetSize, humanCount) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整機器人');
+  if (!BOARD_SIZES.includes(targetSize)) throw new GameError('BAD_COUNT', '人數需為 6 / 9 / 12 人');
+  const need = targetSize - humanCount;
+  if (need < 0) throw new GameError('BAD_COUNT', '真人已超過該人數');
+  game.bots = Array.from({ length: need }, (_, i) => ({ id: `bot-${i + 1}`, nickname: `機器人${i + 1}` }));
+}
+
+function removeBots(game) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整機器人');
+  game.bots = [];
+}
+
+const isBotId = id => typeof id === 'string' && id.startsWith('bot-');
+
+// ── 查詢工具 ────────────────────────────────────────────────────
+const seatOf = (game, id) => game.seats.find(s => s.id === id) ?? null;
+const aliveSeats = game => game.seats.filter(s => s.alive);
+const roleOf = (game, id) => seatOf(game, id)?.role ?? null;
+const wolfSeats = game => game.seats.filter(s => s.role === 'wolf');
+
+function winModeFor(settings, size) {
+  if (settings.winMode === 'edge' || settings.winMode === 'city') return settings.winMode;
+  return size <= 6 ? 'city' : 'edge';
+}
+
+function nightStepsFor(board) {
+  return NIGHT_ORDER.filter(n => (board[n.role] ?? 0) > 0);
+}
+
+function nightStepMs(game, rng = Math.random) {
+  return ms(game.settings.nightStepSeconds) + Math.floor(rng() * config.nightJitterMs * config.timeScale);
+}
+
+// ── 開局 ────────────────────────────────────────────────────────
+function startGame(game, humans, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲已經開始');
+  const players = [
+    ...humans.map(h => ({ id: h.id, nickname: h.nickname, bot: false })),
+    ...game.bots.map(b => ({ id: b.id, nickname: b.nickname, bot: true })),
+  ];
+  const size = players.length;
+  const board = BOARDS[size];
+  if (!board) throw new GameError('BAD_COUNT', `人數需為 ${BOARD_SIZES.join(' / ')} 人（目前 ${size} 人）`);
+
+  const roles = shuffle(Object.entries(board).flatMap(([r, n]) => Array(n).fill(r)), rng);
+  const order = shuffle(players, rng);
+
+  Object.assign(game, blankGame());
+  game.gameNo += 1;
+  game.board = { ...board };
+  game.winMode = winModeFor(game.settings, size);
+  game.seats = order.map((p, i) => ({
+    id: p.id, nickname: p.nickname, bot: p.bot, seatNo: i + 1, role: roles[i],
+    alive: true, left: false, cause: null, diedRound: null, confirmed: p.bot,
+  }));
+  game.phase = 'dealing';
+  game.endsAt = now + ms(config.dealingSeconds);
+}
+
+function confirmRole(game, playerId, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'dealing') return;
+  const s = seatOf(game, playerId);
+  if (!s) throw new GameError('NOT_PLAYER', '你不在這一局');
+  s.confirmed = true;
+  if (game.seats.every(x => x.confirmed || x.left)) advance(game, rng, now);
+}
+
+// ── 夜晚 ────────────────────────────────────────────────────────
+function beginNight(game, rng = Math.random, now = Date.now()) {
+  game.round += 1;
+  const steps = nightStepsFor(game.board);
+  game.night = {
+    steps,                    // [{ step, role }]
+    idx: 0,
+    marks: {},                // 狼人提名：wolfId → targetId
+    guardTarget: null,
+    wolfTarget: null,
+    witchSave: false,
+    witchPoison: null,
+    seerTarget: null,
+    acted: {},                // `${step}:${playerId}` → true（鎖定已行動）
+  };
+  game.phase = 'night';
+  game.endsAt = now + nightStepMs(game, rng);
+}
+
+const currentStep = game => (game.phase === 'night' ? game.night.steps[game.night.idx] : null);
+
+// 是否有存活、未離開的該步驟角色持有者
+const holdersOf = (game, role) => game.seats.filter(s => s.role === role && s.alive && !s.left);
+
+function assertNightActor(game, playerId, stepName) {
+  if (game.phase !== 'night') throw new GameError('BAD_PHASE', '現在不是夜晚');
+  const cur = currentStep(game);
+  if (!cur || cur.step !== stepName) throw new GameError('BAD_STEP', '還沒輪到你，或你的行動時間已過');
+  const s = seatOf(game, playerId);
+  if (!s || !s.alive || s.role !== cur.role) throw new GameError('FORBIDDEN', '你現在不能行動');
+  return s;
+}
+
+function targetAlive(game, id) {
+  const t = seatOf(game, id);
+  if (!t || !t.alive) throw new GameError('BAD_TARGET', '目標無效');
+  return t;
+}
+
+// payload：守衛 { target } / 狼人 { target }（可改、null = 取消提名）/ 預言家 { target }
+//          女巫 { save:true } 或 { poison:id } 或 { skip:true }
+function nightAct(game, playerId, payload = {}) {
+  const cur = currentStep(game);
+  const step = cur?.step;
+  const night = game.night;
+  if (step === 'wolves') {
+    assertNightActor(game, playerId, 'wolves');
+    const target = payload.target ?? null;
+    if (target !== null) targetAlive(game, target);
+    if (target === null) delete night.marks[playerId];
+    else night.marks[playerId] = target;
+    return;
+  }
+
+  const actor = assertNightActor(game, playerId, step);
+  const lockKey = `${step}:${playerId}`;
+  if (night.acted[lockKey]) throw new GameError('ALREADY_ACTED', '你這一晚已經行動過了');
+
+  if (step === 'guard') {
+    if (payload.skip) { night.acted[lockKey] = true; return; }
+    targetAlive(game, payload.target);
+    if (payload.target === game.lastGuard) throw new GameError('GUARD_REPEAT', '不能連續兩晚守護同一個人');
+    night.guardTarget = payload.target;
+  } else if (step === 'seer') {
+    if (payload.skip) { night.acted[lockKey] = true; return; }
+    targetAlive(game, payload.target);
+    if (payload.target === actor.id) throw new GameError('BAD_TARGET', '不能查驗自己');
+    night.seerTarget = payload.target;
+    const isWolf = roleOf(game, payload.target) === 'wolf';
+    (game.seerLog[actor.id] ??= []).push({ round: game.round, targetId: payload.target, isWolf });
+  } else if (step === 'witch') {
+    if (payload.skip) { night.acted[lockKey] = true; return; }
+    if (payload.save && payload.poison) throw new GameError('ONE_POTION', '同一晚只能使用一瓶藥');
+    if (payload.save) {
+      if (!game.witch.antidote) throw new GameError('NO_POTION', '解藥已經用完了');
+      if (!night.wolfTarget) throw new GameError('BAD_TARGET', '今晚沒有人被襲擊');
+      if (night.wolfTarget === actor.id && game.round > config.witchSelfSaveRound) {
+        throw new GameError('NO_SELF_SAVE', '只有第一晚可以自救');
+      }
+      night.witchSave = true;
+    } else if (payload.poison) {
+      if (!game.witch.poison) throw new GameError('NO_POTION', '毒藥已經用完了');
+      targetAlive(game, payload.poison);
+      if (payload.poison === actor.id) throw new GameError('BAD_TARGET', '不能毒自己');
+      night.witchPoison = payload.poison;
+    } else {
+      throw new GameError('BAD_ACTION', '請選擇救人、下毒或跳過');
+    }
+  }
+  night.acted[lockKey] = true;
+}
+
+function tallyWolfTarget(game, rng) {
+  const counts = {};
+  for (const [wolfId, t] of Object.entries(game.night.marks)) {
+    const w = seatOf(game, wolfId);
+    if (!w || !w.alive || !seatOf(game, t)?.alive) continue;
+    counts[t] = (counts[t] ?? 0) + 1;
+  }
+  const entries = Object.entries(counts);
+  if (!entries.length) return null;
+  const top = Math.max(...entries.map(([, c]) => c));
+  const tied = entries.filter(([, c]) => c === top).map(([id]) => id);
+  return tied.length === 1 ? tied[0] : tied[Math.floor(rng() * tied.length)];
+}
+
+function endNightStep(game, rng, now) {
+  const night = game.night;
+  if (currentStep(game).step === 'wolves') night.wolfTarget = tallyWolfTarget(game, rng);
+  night.idx += 1;
+  if (night.idx < night.steps.length) {
+    game.endsAt = now + nightStepMs(game, rng);
+  } else {
+    resolveNight(game, now);
+  }
+}
+
+function kill(game, id, cause) {
+  const s = seatOf(game, id);
+  if (!s || !s.alive) return null;
+  s.alive = false;
+  s.cause = cause;
+  s.diedRound = game.round;
+  return s;
+}
+
+// 夜晚結算（見 docs/werewolf-spec.md 4.3）
+function resolveNight(game, now) {
+  const n = game.night;
+  const deaths = [];
+  const attacked = n.wolfTarget;
+  if (attacked) {
+    const guarded = n.guardTarget === attacked;
+    const saved = n.witchSave;
+    // 同守同救（奶穿）→ 死亡
+    const dies = (guarded && saved) || (!guarded && !saved);
+    if (dies) deaths.push({ id: attacked, cause: 'wolves' });
+  }
+  if (n.witchSave) game.witch.antidote = false;
+  if (n.witchPoison) {
+    game.witch.poison = false;
+    const existing = deaths.find(d => d.id === n.witchPoison);
+    if (existing) existing.cause = 'poison'; // 被刀又被毒：視為被毒（不能開槍）
+    else deaths.push({ id: n.witchPoison, cause: 'poison' });
+  }
+  game.lastGuard = n.guardTarget; // 沒守人 → 重置，隔天可守任何人
+
+  const order = new Map(game.seats.map((s, i) => [s.id, i]));
+  deaths.sort((a, b) => order.get(a.id) - order.get(b.id));
+  for (const d of deaths) kill(game, d.id, d.cause);
+
+  game.log.push({
+    t: 'night', round: game.round,
+    guard: n.guardTarget, wolfMarks: { ...n.marks }, wolfTarget: n.wolfTarget,
+    witchSave: n.witchSave, witchPoison: n.witchPoison,
+    seer: n.seerTarget ? { targetId: n.seerTarget, isWolf: roleOf(game, n.seerTarget) === 'wolf' } : null,
+    deaths: deaths.map(d => ({ ...d })),
+  });
+
+  game.dawn = { deaths };
+  game.night = null;
+  game.queue = [];
+  for (const d of deaths) {
+    if (game.round <= config.lastWordsNight) game.queue.push({ type: 'lastwords', id: d.id });
+    if (d.cause === 'wolves' && roleOf(game, d.id) === 'hunter') game.queue.push({ type: 'hunter', id: d.id });
+  }
+  game.after = 'speak';
+  game.phase = 'dawn';
+  game.endsAt = now + ms(config.dawnSeconds);
+}
+
+// ── 事件佇列（遺言、獵人開槍）───────────────────────────────────
+function runQueue(game, rng = Math.random, now = Date.now()) {
+  while (game.queue.length) {
+    const item = game.queue.shift();
+    const s = seatOf(game, item.id);
+    if (!s || s.left) continue;
+    game.actorId = item.id;
+    if (item.type === 'lastwords') {
+      game.phase = 'lastwords';
+      game.endsAt = now + ms(config.lastWordsSeconds);
+    } else {
+      game.phase = 'hunter';
+      game.endsAt = now + ms(config.hunterSeconds);
+    }
+    return;
+  }
+  game.actorId = null;
+  const win = checkWin(game);
+  if (win) { finish(game, win); return; }
+  if (game.after === 'night') beginNight(game, rng, now);
+  else beginSpeak(game, now);
+}
+
+function endLastWords(game, playerId, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'lastwords' || game.actorId !== playerId) throw new GameError('FORBIDDEN', '現在不是你的遺言時間');
+  runQueue(game, rng, now);
+}
+
+function hunterShoot(game, playerId, targetId, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'hunter' || game.actorId !== playerId) throw new GameError('FORBIDDEN', '現在不是你開槍的時候');
+  if (targetId) {
+    const t = targetAlive(game, targetId);
+    if (t.id === playerId) throw new GameError('BAD_TARGET', '不能射自己');
+    kill(game, t.id, 'shot');
+    game.log.push({ t: 'shot', round: game.round, hunterId: playerId, targetId: t.id });
+  } else {
+    game.log.push({ t: 'shot', round: game.round, hunterId: playerId, targetId: null });
+  }
+  runQueue(game, rng, now);
+}
+
+// ── 白天發言 ────────────────────────────────────────────────────
+function beginSpeak(game, now) {
+  const alive = aliveSeats(game).filter(s => !s.left).map(s => s.id);
+  const k = alive.length ? (game.round - 1) % alive.length : 0;
+  const order = [...alive.slice(k), ...alive.slice(0, k)];
+  game.speak = { kind: 'speak', order, idx: 0 };
+  game.phase = 'speak';
+  startSpeaker(game, now, game.settings.speakSeconds);
+}
+
+// 從 idx 起找下一位還在場的發言者；沒有就回 false
+function startSpeaker(game, now, seconds) {
+  const sp = game.speak;
+  while (sp.idx < sp.order.length) {
+    const s = seatOf(game, sp.order[sp.idx]);
+    if (s && !s.left && (s.alive || sp.kind === 'pk')) {
+      game.endsAt = now + ms(seconds);
+      return true;
+    }
+    sp.idx += 1;
+  }
+  return false;
+}
+
+function endSpeech(game, playerId, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'speak' && game.phase !== 'pk') throw new GameError('BAD_PHASE', '現在不是發言時間');
+  if (currentSpeakerId(game) !== playerId) throw new GameError('FORBIDDEN', '現在不是你發言');
+  advance(game, rng, now);
+}
+
+const currentSpeakerId = game => (game.speak ? game.speak.order[game.speak.idx] ?? null : null);
+
+// ── 投票 ────────────────────────────────────────────────────────
+function beginVote(game, round, candidates, now) {
+  game.vote = { round, candidates, votes: {} };
+  game.phase = 'vote';
+  game.endsAt = now + ms(config.voteSeconds);
+}
+
+function voterIds(game) {
+  const v = game.vote;
+  return aliveSeats(game)
+    .filter(s => !s.left && !(v?.candidates ?? []).includes(s.id))
+    .map(s => s.id);
+}
+
+// targetId：玩家 id 或 'abstain'
+function castVote(game, playerId, targetId, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'vote') throw new GameError('BAD_PHASE', '現在不是投票時間');
+  if (!voterIds(game).includes(playerId)) throw new GameError('FORBIDDEN', '你現在不能投票');
+  if (targetId !== 'abstain') {
+    const t = targetAlive(game, targetId);
+    if (game.vote.candidates && !game.vote.candidates.includes(t.id)) {
+      throw new GameError('BAD_TARGET', '只能投給 PK 的玩家');
+    }
+  }
+  game.vote.votes[playerId] = targetId;
+  if (voterIds(game).every(id => game.vote.votes[id])) advance(game, rng, now);
+}
+
+function resolveVote(game, rng, now) {
+  const { round, candidates, votes } = game.vote;
+  const counts = {};
+  for (const t of Object.values(votes)) if (t !== 'abstain') counts[t] = (counts[t] ?? 0) + 1;
+  const entries = Object.entries(counts);
+  const top = entries.length ? Math.max(...entries.map(([, c]) => c)) : 0;
+  const tops = entries.filter(([, c]) => c === top).map(([id]) => id);
+
+  const base = { round, votes: { ...votes }, counts };
+  if (tops.length >= 2 && round === 1) {
+    // 平票 → PK 發言
+    game.lastVote = { ...base, tie: true, pkIds: tops, exiledId: null };
+    game.log.push({ t: 'vote', day: game.round, ...game.lastVote });
+    const order = game.seats.filter(s => tops.includes(s.id)).map(s => s.id);
+    game.speak = { kind: 'pk', order, idx: 0, candidates: order };
+    game.phase = 'pk';
+    if (!startSpeaker(game, now, config.pkSeconds)) beginVote(game, 2, order, now);
+    return;
+  }
+
+  const exiledId = tops.length === 1 ? tops[0] : null;
+  game.lastVote = { ...base, tie: tops.length >= 2, pkIds: [], exiledId };
+  game.log.push({ t: 'vote', day: game.round, ...game.lastVote });
+  game.queue = [];
+  if (exiledId) {
+    kill(game, exiledId, 'exile');
+    game.queue.push({ type: 'lastwords', id: exiledId });
+    if (roleOf(game, exiledId) === 'hunter') game.queue.push({ type: 'hunter', id: exiledId });
+  }
+  game.after = 'night';
+  game.phase = 'exile';
+  game.endsAt = now + ms(config.exileSeconds);
+  game.vote = null;
+}
+
+// ── 勝負 ────────────────────────────────────────────────────────
+function checkWin(game) {
+  const alive = aliveSeats(game);
+  const wolves = alive.filter(s => s.role === 'wolf').length;
+  if (wolves === 0) return { winner: 'good', reason: 'wolves-out' };
+  if (game.winMode === 'city') {
+    if (alive.filter(s => s.role !== 'wolf').length === 0) return { winner: 'wolf', reason: 'all-good-out' };
+    return null;
+  }
+  const gods = alive.filter(s => ROLES[s.role].god).length;
+  const villagers = alive.filter(s => s.role === 'villager').length;
+  const hasGods = Object.entries(game.board).some(([r, n]) => ROLES[r].god && n > 0);
+  if (hasGods && gods === 0) return { winner: 'wolf', reason: 'gods-out' };
+  if ((game.board.villager ?? 0) > 0 && villagers === 0) return { winner: 'wolf', reason: 'villagers-out' };
+  return null;
+}
+
+function finish(game, { winner, reason }) {
+  game.phase = 'finished';
+  game.endsAt = null;
+  game.actorId = null;
+  game.night = null;
+  game.result = { winner, reason };
+  game.winnerIds = game.seats
+    .filter(s => ROLES[s.role].team === winner && !s.left && !s.bot)
+    .map(s => s.id);
+}
+
+// ── 中離 ────────────────────────────────────────────────────────
+// 主動離開 / 被踢：座位視為出局（不中止整局），並重新檢查勝負
+function playerLeft(game, playerId, rng = Math.random, now = Date.now()) {
+  if (game.phase === 'lobby' || game.phase === 'finished') return;
+  const s = seatOf(game, playerId);
+  if (!s || s.left) return;
+  s.left = true;
+  if (s.alive) { s.alive = false; s.cause = 'left'; s.diedRound = game.round; }
+  if (game.night) delete game.night.marks[playerId];
+  game.queue = game.queue.filter(q => q.id !== playerId);
+  const win = checkWin(game);
+  if (win) { finish(game, win); return; }
+  // 正好輪到他：直接往下
+  if (game.actorId === playerId && (game.phase === 'lastwords' || game.phase === 'hunter')) runQueue(game, rng, now);
+  else if (currentSpeakerId(game) === playerId && (game.phase === 'speak' || game.phase === 'pk')) advance(game, rng, now);
+  else if (game.phase === 'vote' && voterIds(game).every(id => game.vote.votes[id])) advance(game, rng, now);
+}
+
+// ── 階段推進（時間到 或 提早完成）─────────────────────────────────
+function advance(game, rng = Math.random, now = Date.now()) {
+  switch (game.phase) {
+    case 'dealing':
+      beginNight(game, rng, now);
+      break;
+    case 'night':
+      endNightStep(game, rng, now);
+      break;
+    case 'dawn':
+    case 'exile':
+      runQueue(game, rng, now);
+      break;
+    case 'lastwords':
+    case 'hunter':
+      // 時間到：遺言直接結束、獵人視為放棄開槍
+      if (game.phase === 'hunter') game.log.push({ t: 'shot', round: game.round, hunterId: game.actorId, targetId: null });
+      runQueue(game, rng, now);
+      break;
+    case 'speak':
+      game.speak.idx += 1;
+      if (!startSpeaker(game, now, game.settings.speakSeconds)) beginVote(game, 1, null, now);
+      break;
+    case 'pk':
+      game.speak.idx += 1;
+      if (!startSpeaker(game, now, config.pkSeconds)) beginVote(game, 2, game.speak.candidates, now);
+      break;
+    case 'vote':
+      resolveVote(game, rng, now);
+      break;
+    default:
+      break;
+  }
+}
+
+// ── 狼人頻道 ────────────────────────────────────────────────────
+function wolfChat(game, playerId, text, now = Date.now()) {
+  if (game.phase !== 'night') throw new GameError('BAD_PHASE', '只有夜晚能使用狼人頻道');
+  const s = seatOf(game, playerId);
+  if (!s || s.role !== 'wolf') throw new GameError('FORBIDDEN', '你不是狼人');
+  const t = String(text ?? '').trim().slice(0, WOLF_CHAT_MAX);
+  if (!t) return null;
+  const msg = { id: game.wolfChat.length + 1, round: game.round, from: playerId, text: t, at: now };
+  game.wolfChat.push(msg);
+  if (game.wolfChat.length > WOLF_CHAT_CAP) game.wolfChat.shift();
+  return msg;
+}
+
+// 夜晚死因（狼刀 / 毒殺）在結算前不公布；放逐、獵人開槍、離開是公開事件
+const publicCause = (cause, finished) => (!finished && (cause === 'wolves' || cause === 'poison') ? 'night' : cause);
+
+// ── 視圖：只含「該玩家有權看到」的資訊 ─────────────────────────────
+function buildView(game, viewerId = null, now = Date.now()) {
+  const me = viewerId ? seatOf(game, viewerId) : null;
+  const finished = game.phase === 'finished';
+  const seeAll = finished || (game.settings.deadSeeAll && me && !me.alive);
+
+  const view = {
+    phase: game.phase,
+    gameNo: game.gameNo,
+    round: game.round,
+    settings: game.settings,
+    winMode: game.winMode,
+    endsAt: game.endsAt,
+    serverNow: now,
+    sizes: BOARD_SIZES,
+    board: game.board,
+    boardRoles: game.board ? Object.entries(game.board).map(([role, n]) => ({ role, n })) : [],
+    bots: game.bots.map(b => ({ id: b.id, nickname: b.nickname })),
+    seats: game.seats.map(s => ({
+      id: s.id, nickname: s.nickname, seatNo: s.seatNo, alive: s.alive, left: s.left, bot: s.bot,
+      cause: s.alive ? null : publicCause(s.cause, finished),
+      role: seeAll ? s.role : null,
+    })),
+    actorId: game.actorId,
+    dawn: game.dawn ? { deaths: game.dawn.deaths.map(d => ({ id: d.id })) } : null, // 不公布死因
+    lastVote: game.lastVote,
+    speak: game.speak ? {
+      kind: game.speak.kind, order: game.speak.order, idx: game.speak.idx, currentId: currentSpeakerId(game),
+    } : null,
+    vote: game.vote ? {
+      round: game.vote.round, candidates: game.vote.candidates,
+      votedIds: Object.keys(game.vote.votes), voterIds: voterIds(game),
+    } : null,
+    night: game.night ? { stepNo: game.night.idx + 1, stepTotal: game.night.steps.length } : null,
+    me: null,
+    result: null,
+  };
+
+  if (me) {
+    const r = ROLES[me.role];
+    const my = {
+      id: me.id, seatNo: me.seatNo, role: me.role, roleName: r.name, team: r.team, alive: me.alive,
+      confirmed: me.confirmed, prompt: null, wolfMates: [], wolfMarks: null, wolfChat: null,
+      witch: null, seerLog: null, myVote: null,
+    };
+    if (me.role === 'wolf') {
+      my.wolfMates = wolfSeats(game).filter(w => w.id !== me.id).map(w => w.id);
+      if (game.night || game.wolfChat.length) {
+        my.wolfChat = game.wolfChat.slice(-60);
+      }
+    }
+    if (me.role === 'seer') my.seerLog = game.seerLog[me.id] ?? [];
+    if (me.role === 'witch') my.witch = { ...game.witch };
+    if (game.vote) my.myVote = game.vote.votes[me.id] ?? null;
+
+    // 夜晚行動提示：只有輪到我、我還活著時才有
+    const cur = currentStep(game);
+    if (cur && me.alive && !me.left && cur.role === me.role) {
+      const done = cur.step !== 'wolves' && !!game.night.acted[`${cur.step}:${me.id}`];
+      my.prompt = { step: cur.step, done };
+      if (cur.step === 'wolves') my.wolfMarks = { ...game.night.marks };
+      if (cur.step === 'guard') my.prompt.forbiddenId = game.lastGuard;
+      if (cur.step === 'witch') {
+        my.prompt.attackedId = game.night.wolfTarget;
+        my.prompt.canSaveSelf = game.round <= config.witchSelfSaveRound;
+      }
+    }
+    view.me = my;
+  }
+
+  if (finished) {
+    view.result = {
+      winner: game.result.winner,
+      reason: game.result.reason,
+      winnerIds: game.winnerIds,
+      roles: Object.fromEntries(game.seats.map(s => [s.id, s.role])),
+      log: game.log,
+      wolfChat: game.wolfChat,
+      seerLog: game.seerLog,
+    };
+  }
+  return view;
+}
+
+module.exports = {
+  MIN_PLAYERS, BOARD_SIZES, BOARDS, ROLES, NIGHT_ORDER, SPEAK_CHOICES, NIGHT_STEP_CHOICES, WIN_MODES,
+  config, GameError, shuffle, isBotId,
+  normalizeSettings, createLobby, resetToLobby, setSettings, addBots, removeBots,
+  seatOf, aliveSeats, holdersOf, currentStep, currentSpeakerId, voterIds, winModeFor, nightStepsFor,
+  startGame, confirmRole, beginNight, nightAct, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
+  checkWin, playerLeft, advance, buildView,
+};

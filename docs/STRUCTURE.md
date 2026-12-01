@@ -63,6 +63,7 @@ vue-app/src/
 │   ├── mountain-lodge/            ← App: 山中別館殺人事件（後端：server/mountain-lodge/）
 │   ├── clocktower/                ← App: 血染鐘樓（後端：server/clocktower/；規格 docs/clocktower-spec.md）
 │   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）
+│   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
@@ -207,6 +208,7 @@ server/
 ├── character-storm/       ← namespace /character-storm（index.js、filterLogic.js、roleAssign.js、seed.js、sql/）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
 ├── clocktower/            ← 血染鐘樓（index.js、gameLogic.js）
+├── werewolf/              ← 月夜村莊 / 狼人殺（index.js、gameLogic.js）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
@@ -252,6 +254,7 @@ VITE_SOCKET_URL=http://localhost:3000
 | `story-canvas` | 故事關係圖 | 🟢 live | `/story-canvas` |
 | `mountain-lodge` | 山中別館殺人事件 | 🟡 beta | `/mountain-lodge`, `/mountain-lodge/room` |
 | `clocktower` | 血染鐘樓 | 🟡 beta | `/clocktower`, `/clocktower/room` |
+| `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
 | `gem-td` | 甜點守衛戰 | 🟡 beta | `/gem-td`, `/gem-td/room` |
 
 另有 `apps/know-me/pages/AdminPage.vue`（題庫管理後台，路由 `/admin`）：不登記進 `tools.js`／Portal 首頁，知道網址才能到。

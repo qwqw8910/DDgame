@@ -77,6 +77,18 @@ export const tools = [
     tags: ['多人', '遊戲', '推理'],
   },
   {
+    id: 'werewolf',
+    name: '月夜村莊',
+    tagline: '天黑請閉眼，狼人就在村裡',
+    description: '狼人殺 · 系統當法官 · 6/9/12 人\n公開討論請進 Discord',
+    emoji: '🐺',
+    color: 'cyan',
+    route: '/werewolf',
+    externalUrl: null,
+    status: 'beta',
+    tags: ['多人', '遊戲', '推理'],
+  },
+  {
     id: 'clocktower',
     name: '血染鐘樓',
     tagline: '真人說書人的線上魔典',

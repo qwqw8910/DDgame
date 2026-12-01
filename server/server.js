@@ -78,6 +78,10 @@ app.use('/api/cs/admin', createCSAdminRouter(db, refreshCSThemes));
 const { registerNamespace: registerLodge } = require('./mountain-lodge');
 registerLodge(io, db);
 
+// ── 月夜村莊（狼人殺）namespace ────────────────────────────────
+const { registerNamespace: registerWerewolf } = require('./werewolf');
+registerWerewolf(io, db);
+
 // ── 血染鐘樓 namespace ────────────────────────────────────────
 const { registerNamespace: registerClocktower } = require('./clocktower');
 registerClocktower(io, db);
