@@ -115,7 +115,7 @@ export function useWerewolf() {
     setPrank:     (targetId, text) => emit('ww:set-prank', { targetId, text }),
     nightAct:     (payload) => emit('ww:night-act', payload),
     guess:        (target) => emit('ww:guess', { target }),
-    prankConfirm: (undo = false) => emit('ww:prank-confirm', { undo }),
+    prankVerdict: (verdict) => emit('ww:prank-verdict', { verdict }),
     wolfChat:     (text) => emit('ww:wolf-chat', { text }),
     endSpeech:    () => emit('ww:speak-end'),
     endLastWords: () => emit('ww:lastwords-end'),

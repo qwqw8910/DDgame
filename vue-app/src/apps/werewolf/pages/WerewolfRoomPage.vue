@@ -435,18 +435,18 @@
                             </template>
                         </div>
 
-                        <!-- 搗亂者：聽語音時自己判定「他說了」（純記錄，結算回放會公布勳章） -->
+                        <!-- 搗亂者：對方發言時表態，全場會看到公告 -->
                         <div v-if="me?.prank && phase !== 'dealing' && phase !== 'finished'"
                             class="flex shrink-0 flex-col gap-2 rounded-tile bg-raised p-3 shadow-(--shadow-tile)"
                             :class="prankTargetSpeaking ? 'ring-2 ring-brand' : ''">
                             <p class="m-0 text-base font-semibold"><WwIcon kind="role" id="prankster" :size="22" /> {{ seatLabel(me.prank.targetId) }} 要說：「{{ me.prank.text }}」</p>
                             <p class="m-0 text-base text-ink-muted">
-                                {{ prankTargetSpeaking ? '他正在發言，聽到他自然說出來就按下去。' : '他說出來時按「他說了」記一筆，只是記錄，結算會公布。' }}
-                                已記 {{ me.prank.hits }} 次。
+                                {{ prankHint }}
+                                已表態：滿意 {{ me.prank.happy }} 次、不滿意 {{ me.prank.unhappy }} 次。
                             </p>
                             <div class="flex gap-2">
-                                <button type="button" :class="[primaryBtnClass, 'flex-1']" @click="prankConfirm()">✅ 他說了</button>
-                                <button type="button" :class="[ghostBtnClass, 'shrink-0']" :disabled="!me.prank.hits" @click="prankConfirm(true)">撤銷</button>
+                                <button type="button" :class="[primaryBtnClass, 'flex-1']" :disabled="!canVerdict" @click="prankVerdict('happy')">😊 滿意</button>
+                                <button type="button" :class="[ghostBtnClass, 'flex-1']" :disabled="!canVerdict" @click="prankVerdict('unhappy')">😈 不滿意</button>
                             </div>
                         </div>
 
@@ -509,7 +509,7 @@ const router = useRouter()
 
 const {
     state, roomState, connect,
-    setSettings, setBots, startGame, confirmRole, setPrank, nightAct, guess, prankConfirm, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
+    setSettings, setBots, startGame, confirmRole, setPrank, nightAct, guess, prankVerdict, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useWerewolf()
@@ -645,6 +645,11 @@ const dawnText = computed(() => {
 const announce = computed(() => {
     const v = view.value
     if (!v) return null
+    if (prankNoticeShown.value && v.prankNotice) {
+        return v.prankNotice.verdict === 'happy'
+            ? { title: '😊 搗亂者很滿意', body: `${seatLabel(v.prankNotice.targetId)} 的發言` }
+            : { title: '😈 搗亂者希望你死去', body: `${seatLabel(v.prankNotice.targetId)} 的發言` }
+    }
     if (phase.value === 'dawn') {
         const d = v.dawn?.deaths ?? []
         return { title: d.length ? '昨夜出局' : '平安夜', body: d.map(x => seatLabel(x.id)).join('、') }
@@ -731,6 +736,25 @@ watch(() => me.value?.guessLast, (g, old) => {
     if (g && (!old || old.round !== g.round)) showToast(g.hit ? '🔮 你猜中了！' : '🔮 這次沒猜中', g.hit ? 'success' : 'info')
 })
 const prankTargetSpeaking = computed(() => !!me.value?.prank && isSpeaker(me.value.prank.targetId))
+const canVerdict = computed(() => prankTargetSpeaking.value && !!me.value?.alive && !me.value.prank.verdictDone)
+const prankHint = computed(() => {
+    const p = me.value?.prank
+    if (!p) return ''
+    if (!me.value.alive) return '你已出局，任務失效，不能再表態。'
+    if (!prankTargetSpeaking.value) return '等他發言時，聽他有沒有自然說出來，再表態；全場會看到公告。'
+    return p.verdictDone ? '這一輪已經表態了。' : '他正在發言：滿意或不滿意？按下去全場會看到公告。'
+})
+
+// 搗亂者的全場公告：顯示 4.5 秒（伺服器只在那位被指定者發言的那一輪保留公告）
+const prankNoticeShown = ref(false)
+let _prankNoticeTimer = null
+watch(() => view.value?.prankNotice?.at, (at) => {
+    if (!at) { prankNoticeShown.value = false; return }
+    prankNoticeShown.value = true
+    play(view.value.prankNotice.verdict === 'happy' ? 'prank' : 'exile')
+    clearTimeout(_prankNoticeTimer)
+    _prankNoticeTimer = setTimeout(() => { prankNoticeShown.value = false }, 4500)
+})
 
 function togglePoison() {
     witchPoisonMode.value = !witchPoisonMode.value
@@ -885,6 +909,7 @@ onUnmounted(() => {
     clearInterval(_tick)
     clearTimeout(_toastTimer)
     clearTimeout(_flashTimer)
+    clearTimeout(_prankNoticeTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>

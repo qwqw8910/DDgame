@@ -425,7 +425,7 @@ test('搗亂者：只有被指定者看到台詞，搗亂者死亡後消失', ()
   L.advance(g, zero);
   assert.deepEqual(L.buildView(g, 'p2').me.mission, { text: '香蕉' });
   assert.equal(L.buildView(g, 'p1').me.mission, null);
-  assert.deepEqual(L.buildView(g, 'p7').me.prank, { targetId: 'p2', text: '香蕉', hits: 0 });
+  assert.deepEqual(L.buildView(g, 'p7').me.prank, { targetId: 'p2', text: '香蕉', happy: 0, unhappy: 0, verdictDone: false });
   assert.equal(L.buildView(g, 'p2').me.prank, null);
   assert.equal(L.buildView(g, 'p2').result, null);
   L.seatOf(g, 'p7').alive = false;
@@ -499,24 +499,55 @@ test('夜間預測：只能在夜晚進行', () => {
   assert.throws(() => L.nightGuess(g, 'p5', 'p1'), { code: 'BAD_PHASE' }); // 天亮後
 });
 
-test('搗亂者判定：只有搗亂者能記錄，可撤銷，進結算回放；死後仍可記錄', () => {
+test('搗亂者表態：只有對方發言時能表態、每輪一次、全場公告但不洩漏搗亂者', () => {
   const g = mk(R9P);
   L.setPrank(g, 'p7', { targetId: 'p2', text: '香蕉' }, zero);
-  assert.throws(() => L.prankConfirm(g, 'p7'), { code: 'BAD_PHASE' }); // 發牌階段不行
+  assert.throws(() => L.prankVerdict(g, 'p7', 'happy'), { code: 'BAD_PHASE' }); // 發牌階段
   for (const s of g.seats) s.confirmed = true;
   L.advance(g, zero);
-  assert.throws(() => L.prankConfirm(g, 'p2'), { code: 'FORBIDDEN' });
-  L.prankConfirm(g, 'p7');
-  L.prankConfirm(g, 'p7');
-  assert.equal(L.buildView(g, 'p7').me.prank.hits, 2);
-  L.prankConfirm(g, 'p7', true);
-  assert.equal(L.buildView(g, 'p7').me.prank.hits, 1);
-  L.seatOf(g, 'p7').alive = false;
-  L.prankConfirm(g, 'p7');
-  assert.equal(g.prank.hits.length, 2);
-  // 被指定者看不到判定次數
+  runNight(g, {});
+  toDay(g);
+  assert.equal(g.phase, 'speak');
+  // 輪到 p2 之前不能表態
+  while (L.currentSpeakerId(g) !== 'p2') L.advance(g, zero);
+  assert.throws(() => L.prankVerdict(g, 'p2', 'happy'), { code: 'FORBIDDEN' }); // 非搗亂者
+  assert.throws(() => L.prankVerdict(g, 'p7', 'meh'), { code: 'BAD_ACTION' });
+  assert.equal(L.buildView(g, 'p1').prankNotice, null);
+  L.prankVerdict(g, 'p7', 'unhappy');
+  // 全場（含觀戰者）都看得到公告；公告只有結論與對象，沒有搗亂者是誰
+  for (const viewer of ['p1', 'p2', 'p7', null]) {
+    const n = L.buildView(g, viewer).prankNotice;
+    assert.equal(n.verdict, 'unhappy');
+    assert.equal(n.targetId, 'p2');
+    assert.equal(JSON.stringify(n).includes('p7'), false);
+  }
+  assert.throws(() => L.prankVerdict(g, 'p7', 'happy'), { code: 'ALREADY_ACTED' }); // 同一輪只能一次
+  assert.equal(L.buildView(g, 'p7').me.prank.verdictDone, true);
+  // 換下一位發言：公告消失，搗亂者在別人發言時不能表態
+  L.advance(g, zero);
+  assert.equal(L.buildView(g, 'p1').prankNotice, null);
+  assert.throws(() => L.prankVerdict(g, 'p7', 'happy'), { code: 'BAD_TARGET' });
+  assert.deepEqual(
+    { happy: L.buildView(g, 'p7').me.prank.happy, unhappy: L.buildView(g, 'p7').me.prank.unhappy },
+    { happy: 0, unhappy: 1 },
+  );
+  // 被指定者看不到搗亂者的任何統計
   assert.equal(L.buildView(g, 'p2').me.prank, null);
+});
+
+test('搗亂者表態：搗亂者出局後不能再表態；結算回放含全部表態', () => {
+  const g = mk(R9P);
+  L.setPrank(g, 'p7', { targetId: 'p2', text: '香蕉' }, zero);
+  for (const s of g.seats) s.confirmed = true;
+  L.advance(g, zero);
+  runNight(g, {});
+  toDay(g);
+  while (L.currentSpeakerId(g) !== 'p2') L.advance(g, zero);
+  L.prankVerdict(g, 'p7', 'happy');
+  L.seatOf(g, 'p7').alive = false;
+  g.prank.verdict = null; // 模擬新的一輪
+  assert.throws(() => L.prankVerdict(g, 'p7', 'happy'), { code: 'FORBIDDEN' });
   g.phase = 'finished';
   g.result = { winner: 'good', reason: 'wolves-out' };
-  assert.equal(L.buildView(g, 'p1').result.prank.hits.length, 2);
+  assert.equal(L.buildView(g, 'p1').result.prank.verdicts.length, 1);
 });

@@ -69,7 +69,6 @@ const config = {
   nightJitterMs: 1500,   // 每個夜晚步驟固定時長 + 0~此值的隨機抖動
   nightPreludeSeconds: 3,   // 入夜前的緩衝倒數（讓語音裡還在說話的人有時間關麥）
   wolfStepExtraSeconds: 10, // 狼人要討論，這一步比其他步驟多給幾秒（公開資訊，全員節奏一致）
-  prankHitMax: 30,          // 搗亂者「他說了」判定的次數上限
   witchSelfSaveRound: 1, // 女巫僅此夜（含）以前可自救
   lastWordsNight: 1,     // 此夜死亡的玩家可留遺言
   timeScale: 1,          // 所有計時的倍率（整合測試調小以加速）
@@ -223,7 +222,7 @@ function setPrank(game, playerId, { targetId, text } = {}, rng = Math.random, no
   if (!t || t.left || t.id === playerId) throw new GameError('BAD_TARGET', '請選一位其他玩家');
   const line = String(text ?? '').trim().slice(0, PRANK_TEXT_MAX);
   if (!line) throw new GameError('BAD_TEXT', '請輸入要對方說的話');
-  game.prank = { prankId: playerId, targetId: t.id, text: line, hits: [] };
+  game.prank = { prankId: playerId, targetId: t.id, text: line, verdicts: [], verdict: null };
   confirmRole(game, playerId, rng, now);
 }
 
@@ -237,7 +236,8 @@ function ensurePrank(game, rng) {
     prankId: p.id,
     targetId: others[Math.floor(rng() * others.length)].id,
     text: PRANK_POOL[Math.floor(rng() * PRANK_POOL.length)],
-    hits: [],
+    verdicts: [],
+    verdict: null,
   };
 }
 
@@ -666,20 +666,26 @@ function nightGuess(game, playerId, target) {
   game.night.guesses[playerId] = target;
 }
 
-// ── 搗亂者判定 ───────────────────────────────────────────────────
-// 搗亂者聽語音時，自己判定「他說了」；純記錄、結算回放顯示勳章，不影響勝負。
-// 搗亂者死亡後仍可記錄已發生的成功（指定效果本身已因他死亡而失效）。
-function prankConfirm(game, playerId, undo = false) {
-  if (game.phase === 'lobby' || game.phase === 'dealing' || game.phase === 'finished') {
-    throw new GameError('BAD_PHASE', '現在不能記錄');
-  }
+// ── 搗亂者表態 ───────────────────────────────────────────────────
+// 輪到被指定者發言時，搗亂者可以表態「滿意」或「不滿意」，全場會看到公告
+// （「搗亂者很滿意」/「搗亂者希望你死去」）。純娛樂：不影響勝負與任何規則。
+// 公告不會透露搗亂者是誰；但全場會知道目前發言的人就是被指定者（這是設計上的取捨）。
+// 每個發言回合只能表態一次（公告已發出，不可撤回）；搗亂者出局後任務失效，不能再表態。
+const PRANK_VERDICTS = ['happy', 'unhappy'];
+const speakKey = game => `${game.round}|${game.phase}|${game.speak?.idx}`;
+
+function prankVerdict(game, playerId, verdict) {
+  if (!PRANK_VERDICTS.includes(verdict)) throw new GameError('BAD_ACTION', '請選擇滿意或不滿意');
+  if (game.phase !== 'speak' && game.phase !== 'pk') throw new GameError('BAD_PHASE', '只有對方發言時才能表態');
   const pr = game.prank;
   if (!pr || pr.prankId !== playerId) throw new GameError('FORBIDDEN', '你不是搗亂者');
   const s = seatOf(game, playerId);
-  if (!s || s.left) throw new GameError('FORBIDDEN', '你已離開這一局');
-  if (undo) { pr.hits.pop(); return; }
-  if (pr.hits.length >= config.prankHitMax) throw new GameError('TOO_MANY', '次數已達上限');
-  pr.hits.push({ round: game.round });
+  if (!s || !s.alive || s.left) throw new GameError('FORBIDDEN', '你出局了，任務已經失效');
+  if (currentSpeakerId(game) !== pr.targetId) throw new GameError('BAD_TARGET', '還沒輪到他發言');
+  const key = speakKey(game);
+  if (pr.verdict?.key === key) throw new GameError('ALREADY_ACTED', '這一輪已經表態過了');
+  pr.verdict = { key, verdict, at: Date.now() };
+  pr.verdicts.push({ round: game.round, phase: game.phase, verdict });
 }
 
 // ── 狼人頻道 ────────────────────────────────────────────────────
@@ -734,6 +740,10 @@ function buildView(game, viewerId = null, now = Date.now()) {
     actorId: game.actorId,
     dawn: game.dawn ? { deaths: game.dawn.deaths.map(d => ({ id: d.id })) } : null, // 不公布死因
     lastVote: game.lastVote,
+    // 搗亂者的公開公告：只在被指定者發言的那一輪有效（換人就消失）；不含搗亂者身份
+    prankNotice: game.prank?.verdict && game.prank.verdict.key === speakKey(game)
+      ? { verdict: game.prank.verdict.verdict, targetId: game.prank.targetId, at: game.prank.verdict.at }
+      : null,
     speak: game.speak ? {
       kind: game.speak.kind, order: game.speak.order, idx: game.speak.idx, currentId: currentSpeakerId(game),
     } : null,
@@ -772,7 +782,14 @@ function buildView(game, viewerId = null, now = Date.now()) {
     const pr = game.prank;
     if (pr) {
       const pranker = seatOf(game, pr.prankId);
-      if (me.id === pr.prankId) my.prank = { targetId: pr.targetId, text: pr.text, hits: pr.hits.length };
+      if (me.id === pr.prankId) {
+        my.prank = {
+          targetId: pr.targetId, text: pr.text,
+          happy: pr.verdicts.filter(v => v.verdict === 'happy').length,
+          unhappy: pr.verdicts.filter(v => v.verdict === 'unhappy').length,
+          verdictDone: pr.verdict?.key === speakKey(game), // 這一輪是否已表態
+        };
+      }
       if (me.id === pr.targetId && me.alive && pranker?.alive && !pranker.left) my.mission = { text: pr.text };
     }
 
@@ -812,6 +829,6 @@ module.exports = {
   config, GameError, shuffle, isBotId,
   normalizeSettings, createLobby, resetToLobby, setSettings, addBots, removeBots,
   seatOf, aliveSeats, holdersOf, currentStep, currentSpeakerId, voterIds, winModeFor, nightStepsFor,
-  startGame, confirmRole, setPrank, beginNight, nightAct, nightGuess, prankConfirm, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
+  startGame, confirmRole, setPrank, beginNight, nightAct, nightGuess, prankVerdict, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
   checkWin, playerLeft, advance, buildView,
 };

@@ -358,12 +358,12 @@ function registerNamespace(io, db) {
       } catch (err) { fail(socket, err); }
     });
 
-    // 搗亂者判定「他說了」（純記錄）；只回給本人
-    socket.on('ww:prank-confirm', ({ roomId, undo } = {}) => {
+    // 搗亂者表態（滿意 / 不滿意）：全場公告，所以推給所有人
+    socket.on('ww:prank-verdict', ({ roomId, verdict } = {}) => {
       try {
         const c = ctx(roomId); if (!c) return;
-        L.prankConfirm(c.game, c.playerId, !!undo);
-        socket.emit('ww:state', viewFor(c.game, c.playerId));
+        L.prankVerdict(c.game, c.playerId, verdict);
+        pushState(roomId);
       } catch (err) { fail(socket, err); }
     });
 
