@@ -901,6 +901,8 @@ Cell 4 (bottom-right): WOLVES WIN BANNER. Deserted village square under a blood-
 
 ## 十四、近期修改紀錄
 
+- 2026-12-01(Phase 2 素材):用 GPT Image 2 生成 G1–G6 全部六張拼圖,原圖存 `docs/assets/werewolf-source/`,切圖後放 `vue-app/public/werewolf/`(約 1.2MB)。已接入:① 6 張角色牌 + 牌背(`RoleCard.vue`,名稱與說明由程式疊在下方漸層,圖上不烤字;白痴 `idiot.webp` 已存、未使用);② 17 個功能圖示(`sheriff.webp` 預留未使用;`bot` 仍是 emoji);③ 日夜背景(房間頁底層 20% 不透明度)與兩張勝利橫幅(結算卡片);④ 12 個座位頭像(`WolfSeat.vue`,依 `seatNo-1`)。**座位與回放的小角色圖示(20–32px)刻意仍用 emoji**,整張立繪縮太小看不清,故 `ROLE_ASSETS.img` 維持 `false`,另用 `art: true` + `roleArt()` 給牌面用。**大廳橫幅 `bg/lobby-banner.webp` 只存檔、未放進頁面**(入口頁用共用 `RoomEntry.vue`,待決定是否在 `WerewolfLobbyPage.vue` 外層加)。與規格差異:背景與勝利橫幅原圖僅約 755px 寬,未放大到 1280/1000。`vite build` 通過;**尚未在瀏覽器實際檢視**(牌面文字對比、背景疊底、結算橫幅、頭像大小皆未驗證)。
+
 - 2026-12-01(實作):Phase 1 系統完成。與規劃的差異:① 夜晚不做「假行動面板」,改為固定步驟時長;② 加入 `ww:bots` 測試機器人(`NODE_ENV!=='production'` 或 `WW_DEV_BOTS=1` 才啟用,上線前確認 Render 為 production);③ 提供 `deadSeeAll` 與計時設定;④ 前端沿用共用 `RoomEntry / RoomLobby / RoomHeader` 元件。仍待做:真人實測、手機版面實機檢查、Phase 2 圖片。
 
 - 2026-12-01:建立本文件(評估、規則、UI、技術架構、Phase 2 生圖提示詞)。尚未開始實作。

@@ -24,6 +24,8 @@
         <WwIcon v-if="!seat.alive" kind="icon" id="dead" :size="32" />
         <WwIcon v-else-if="seat.role" kind="role" :id="seat.role" :size="32" />
         <WwIcon v-else-if="check" kind="role" :id="check.isWolf ? 'wolf' : 'villager'" :size="32" />
+        <img v-else-if="avatarSrc" :src="avatarSrc" alt="" width="36" height="36" draggable="false"
+            class="size-9 shrink-0 rounded-full object-cover" />
         <span v-else class="text-[28px] leading-none opacity-70" aria-hidden="true">{{ avatar }}</span>
 
         <span class="text-2xl font-bold leading-none tabular-nums @max-[90px]:text-xl">{{ seat.seatNo }}<span class="text-base font-normal"> 號</span></span>
@@ -41,6 +43,7 @@
 import { computed } from 'vue'
 import WwIcon from './WwIcon.vue'
 import { CAUSE_LABELS } from '../data/constants.js'
+import { avatarImg } from '../data/assets.js'
 
 const props = defineProps({
     seat: { type: Object, required: true },
@@ -57,6 +60,8 @@ const props = defineProps({
 
 const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧓', '👨‍🍳', '👩‍🔧', '🧑‍🏫', '👨‍🎤', '👩‍⚕️', '🧑‍🚒', '👨‍🌾', '👩‍🍳', '🧑‍🎨']
 const avatar = computed(() => AVATARS[props.avatarIndex % AVATARS.length])
+
+const avatarSrc = computed(() => avatarImg(props.avatarIndex))
 
 const ring = computed(() => {
     if (props.selected) return 'shadow-[0_0_0_3px_var(--color-brand)]'

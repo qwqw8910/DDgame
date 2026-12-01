@@ -12,14 +12,18 @@
         @keydown.space.prevent="peekable && (held = true)" @keyup.space="held = false"
         @keydown.enter.prevent="peekable && (held = true)" @keyup.enter="held = false" @blur="held = false">
         <template v-if="faceUp && info">
-            <WwIcon kind="role" :id="role" :size="64" />
-            <span class="text-2xl font-bold">{{ info.name }}</span>
-            <span class="text-base leading-snug opacity-90">{{ info.hint }}</span>
-            <span class="rounded-full bg-black/25 px-3 py-0.5 text-base">{{ TEAM_NAMES[info.team] }}</span>
+            <img v-if="art" :src="art" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
+            <WwIcon v-else kind="role" :id="role" :size="64" />
+            <div :class="art ? 'absolute inset-x-0 bottom-0 flex flex-col items-center gap-1 bg-linear-to-t from-black/90 via-black/70 to-transparent px-3 pb-3 pt-10' : 'contents'">
+                <span class="text-2xl font-bold">{{ info.name }}</span>
+                <span class="text-base leading-snug opacity-90">{{ info.hint }}</span>
+                <span class="rounded-full bg-black/25 px-3 py-0.5 text-base">{{ TEAM_NAMES[info.team] }}</span>
+            </div>
         </template>
         <template v-else>
-            <span class="text-6xl leading-none" aria-hidden="true">🌕</span>
-            <span class="text-base text-ink-muted">{{ peekable ? '按住翻開' : '身份未公開' }}</span>
+            <img v-if="CARD_BACK.img" :src="CARD_BACK.src" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
+            <span v-else class="text-6xl leading-none" aria-hidden="true">{{ CARD_BACK.icon }}</span>
+            <span class="text-base text-ink-muted" :class="CARD_BACK.img ? 'absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-ink' : ''">{{ peekable ? '按住翻開' : '身份未公開' }}</span>
         </template>
     </component>
 </template>
@@ -28,6 +32,7 @@
 import { computed, ref } from 'vue'
 import WwIcon from './WwIcon.vue'
 import { ROLES, TEAM_NAMES } from '../data/constants.js'
+import { CARD_BACK, roleArt } from '../data/assets.js'
 
 const props = defineProps({
     role: { type: String, default: null },
@@ -36,6 +41,7 @@ const props = defineProps({
 
 const held = ref(false)
 const info = computed(() => (props.role ? ROLES[props.role] : null))
+const art = computed(() => (props.role ? roleArt(props.role) : null))
 const faceUp = computed(() => !!props.role && (!props.peekable || held.value))
 const faceClass = computed(() => (info.value?.team === 'wolf'
     ? 'bg-linear-to-b from-[#5b1020] to-[#1d0a10] text-[#ffe4e6]'
