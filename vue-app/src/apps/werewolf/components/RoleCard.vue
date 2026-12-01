@@ -5,10 +5,10 @@
     -->
     <component :is="peekable ? 'button' : 'div'" :type="peekable ? 'button' : undefined"
         class="relative flex aspect-[2/3] w-full select-none flex-col items-center justify-center gap-2 overflow-hidden rounded-tile border-0 p-3 text-center touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        :class="[faceUp ? faceClass : 'bg-linear-to-b from-[#16213a] to-[#0b1220] text-ink', peekable ? 'cursor-pointer' : '']"
+        :class="[faceUp ? faceClass : 'bg-linear-to-b from-[#16213a] to-[#0b1220] text-ink', peekable ? 'cursor-pointer' : '', flipping ? 'animate-card-flip' : '']"
         :aria-label="peekable ? (faceUp ? `你的身份：${info?.name}` : '按住翻開身份牌') : undefined"
         @pointerdown.prevent="peekable && (held = true)" @pointerup="held = false" @pointerleave="held = false"
-        @pointercancel="held = false" @contextmenu.prevent
+        @pointercancel="held = false" @contextmenu.prevent @animationend="flipping = false"
         @keydown.space.prevent="peekable && (held = true)" @keyup.space="held = false"
         @keydown.enter.prevent="peekable && (held = true)" @keyup.enter="held = false" @blur="held = false">
         <template v-if="faceUp && info">
@@ -29,7 +29,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import WwIcon from './WwIcon.vue'
 import { ROLES, TEAM_NAMES } from '../data/constants.js'
 import { CARD_BACK, roleArt } from '../data/assets.js'
@@ -42,7 +42,10 @@ const props = defineProps({
 const held = ref(false)
 const info = computed(() => (props.role ? ROLES[props.role] : null))
 const art = computed(() => (props.role ? roleArt(props.role) : null))
+const flipping = ref(false)
 const faceUp = computed(() => !!props.role && (!props.peekable || held.value))
+// 翻牌動畫：正反面切換時播一次（prefers-reduced-motion 由全域樣式關閉）
+watch(faceUp, () => { flipping.value = false; requestAnimationFrame(() => { flipping.value = true }) })
 const faceClass = computed(() => (info.value?.team === 'wolf'
     ? 'bg-linear-to-b from-[#5b1020] to-[#1d0a10] text-[#ffe4e6]'
     : 'bg-linear-to-b from-[#3a2e14] to-[#17120a] text-[#fef3c7]'))

@@ -9,6 +9,7 @@
         <RoomHeader title="月夜村莊" :room-id="roomState.roomId" :progress="headerProgress"
             @leave="goHome" @invite="handleCopyLink">
             <template #actions="{ btnClass }">
+                <WolfSoundPanel :btn-class="btnClass" />
                 <button type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
                     <RoomIcon name="book" />
                 </button>
@@ -19,6 +20,9 @@
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
+
+        <!-- 日夜交替的眼皮轉場 -->
+        <WolfEyelids :play-key="lidKey" :text="lidText" />
 
         <!-- 規則說明 -->
         <GameGuideModal v-model="showGuide" title="月夜村莊・規則" confirm-text="關閉">
@@ -156,7 +160,7 @@
                     <aside aria-label="我的操作區" class="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
                         <!-- 結算橫幅 -->
                         <div v-if="phase === 'finished' && view.result" role="status"
-                            class="shrink-0 overflow-hidden rounded-tile bg-raised p-4 text-center shadow-(--shadow-tile)"
+                            class="animate-pop-in shrink-0 overflow-hidden rounded-tile bg-raised p-4 text-center shadow-(--shadow-tile)"
                             :class="view.result.winner === 'good' ? 'border-t-4 border-success' : 'border-t-4 border-ruby'">
                             <img v-if="winBanner" :src="winBanner" alt="" draggable="false"
                                 class="-mx-4 -mt-4 mb-3 block aspect-[3/1] w-[calc(100%+2rem)] max-w-none object-cover" />
@@ -335,7 +339,7 @@
 
                             <!-- 發言 / PK -->
                             <template v-else-if="phase === 'speak' || phase === 'pk'">
-                                <p v-if="me?.mission" class="m-0 rounded-inset border border-brand px-3 py-2 text-base"
+                                <p v-if="me?.mission" :key="view.speak.currentId" class="animate-pop-in m-0 rounded-inset border border-brand px-3 py-2 text-base"
                                     :class="view.speak.currentId === myId ? 'bg-brand/15 font-semibold' : 'text-ink-muted'">
                                     {{ view.speak.currentId === myId ? '輪到你了，請自然地說出：' : '你的發言任務：' }}「{{ me.mission.text }}」
                                 </p>
@@ -398,7 +402,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWerewolf } from '../composables/useWerewolf.js'
 import { useWerewolfDarkTheme } from '../composables/useWerewolfDarkTheme.js'
@@ -416,6 +420,9 @@ import WwIcon from '../components/WwIcon.vue'
 import RoleCard from '../components/RoleCard.vue'
 import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
+import WolfSoundPanel from '../components/WolfSoundPanel.vue'
+import WolfEyelids from '../components/WolfEyelids.vue'
+import { useWwSound } from '../composables/useWwSound.js'
 import {
     ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
     SPEAK_CHOICES, NIGHT_STEP_CHOICES, PRANK_TEXT_MAX, formatSeconds,
@@ -434,6 +441,12 @@ const {
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useWerewolf()
+
+// ── 音效 / 轉場 ───────────────────────────────────────────────────
+// 夜晚每一步的音效與轉場對所有人一致（只依階段觸發），不會洩漏誰有能力。
+const { play, setAmbient, stopAll } = useWwSound()
+const lidKey = ref(0)
+const lidText = ref('')
 
 // ── 樣式 ──────────────────────────────────────────────────────────
 const selectClass = 'h-11 w-full rounded-inset border-0 bg-fill px-3 text-base text-ink shadow-[inset_0_0_0_1px_var(--color-hairline)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
@@ -484,6 +497,7 @@ const mateIds = computed(() => me.value?.wolfMates ?? [])
 const votedIds = computed(() => view.value?.vote?.votedIds ?? [])
 watch(phase, (p, old) => { if (p !== 'finished') showReplay.value = false; if (old === 'lobby' && p === 'dealing') showToast('遊戲開始！先看一下你的身份', 'info') })
 
+
 const seatById = computed(() => Object.fromEntries((view.value?.seats ?? []).map(s => [s.id, s])))
 const seatLabel = id => {
     const s = seatById.value[id]
@@ -520,7 +534,8 @@ const now = ref(Date.now())
 let skew = 0
 let _tick = null
 watch(() => view.value?.serverNow, (sn) => { if (sn) skew = sn - Date.now() }, { immediate: true })
-const remaining = computed(() => (view.value?.endsAt ? (view.value.endsAt - (now.value + skew)) / 1000 : 0))
+// 取整到秒：Vue 的 computed 值沒變就不通知，所以整頁只會每秒重繪一次（不是每 250ms）
+const remaining = computed(() => (view.value?.endsAt ? Math.ceil((view.value.endsAt - (now.value + skew)) / 1000) : 0))
 
 // ── 狀態列文字 ────────────────────────────────────────────────────
 const statusLabel = computed(() => {
@@ -613,6 +628,7 @@ function onSeatClick(s) {
         return
     }
     picked.value = picked.value === s.id ? null : s.id
+    play('select')
 }
 
 function togglePoison() {
@@ -664,6 +680,34 @@ watch(() => me.value?.wolfChat?.length, () => nextTick(() => {
     const el = Array.isArray(wolfChatEl.value) ? wolfChatEl.value[0] : wolfChatEl.value
     if (el) el.scrollTop = el.scrollHeight
 }))
+
+// 階段 → 環境音與音效
+watch(phase, (p, old) => {
+    setAmbient(p === 'dealing' || p === 'night' ? 'night' : p === 'lobby' || p === 'finished' ? null : 'day')
+    if (p === 'dealing') play('flip')
+    else if (p === 'night') play('night')
+    else if (p === 'dawn') play('dawn')
+    else if (p === 'vote' && old !== 'vote') play('vote')
+    else if (p === 'exile') play('exile')
+    else if (p === 'finished') play(!me.value || iWon.value ? 'win' : 'lose')
+}, { immediate: true })
+// 日夜交替：眼皮轉場（開局發牌、結算、回大廳不播）
+watch(isNight, (n) => {
+    if (phase.value === 'lobby' || phase.value === 'dealing' || phase.value === 'finished') return
+    lidText.value = n ? '天黑請閉眼' : '天亮了'
+    lidKey.value += 1
+})
+// 倒數最後 5 秒：滴答聲（所有人同步，不分角色）
+watch(remaining, (n) => {
+    if (n >= 1 && n <= 5 && view.value?.endsAt && phase.value !== 'lobby' && phase.value !== 'finished') play('tick')
+})
+// 輪到我發言
+watch(() => (isSpeaker(myId.value) ? `${phase.value}|${view.value.speak.idx}` : ''), (k) => {
+    if (k) play(me.value?.mission ? 'prank' : 'turn')
+})
+// 有人被獵人帶走
+watch(() => (view.value?.seats ?? []).filter(s => s.cause === 'shot').length, (n, old) => { if (n > (old ?? 0)) play('shot') })
+onBeforeUnmount(stopAll)
 
 // ── 通知 / 錯誤 ───────────────────────────────────────────────────
 watch(() => state.notice, (msg) => {
