@@ -1,6 +1,9 @@
 <template>
-    <div class="flex h-[100dvh] w-full flex-col overflow-hidden font-text text-ink transition-colors duration-700 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+    <div class="relative isolate flex h-[100dvh] w-full flex-col overflow-hidden font-text text-ink transition-colors duration-700 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
         :class="isNight ? 'bg-[#070b14]' : 'bg-canvas'">
+        <!-- 日夜背景：低不透明度鋪底，不影響文字對比（素材登記在 data/assets.js） -->
+        <img v-if="bgSrc" :src="bgSrc" alt="" draggable="false" aria-hidden="true"
+            class="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-20 transition-opacity duration-700" />
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="月夜村莊" :room-id="roomState.roomId" :progress="headerProgress"
@@ -153,9 +156,11 @@
                     <aside aria-label="我的操作區" class="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
                         <!-- 結算橫幅 -->
                         <div v-if="phase === 'finished' && view.result" role="status"
-                            class="shrink-0 rounded-tile bg-raised p-4 text-center shadow-(--shadow-tile)"
+                            class="shrink-0 overflow-hidden rounded-tile bg-raised p-4 text-center shadow-(--shadow-tile)"
                             :class="view.result.winner === 'good' ? 'border-t-4 border-success' : 'border-t-4 border-ruby'">
-                            <div class="mb-1 text-5xl leading-none" aria-hidden="true">{{ view.result.winner === 'good' ? '🌅' : '🌕' }}</div>
+                            <img v-if="winBanner" :src="winBanner" alt="" draggable="false"
+                                class="-mx-4 -mt-4 mb-3 block aspect-[3/1] w-[calc(100%+2rem)] max-w-none object-cover" />
+                            <div v-else class="mb-1 text-5xl leading-none" aria-hidden="true">{{ view.result.winner === 'good' ? '🌅' : '🌕' }}</div>
                             <h2 class="m-0 font-display text-2xl font-normal">{{ TEAM_NAMES[view.result.winner] }}獲勝</h2>
                             <p class="m-0 mt-1 text-base text-ink-muted">{{ REASON_LABELS[view.result.reason] }}</p>
                             <p v-if="me" class="m-0 mt-2 text-lg font-semibold" :class="iWon ? 'text-success-text' : 'text-ruby'">
@@ -399,6 +404,8 @@ import {
     SPEAK_CHOICES, NIGHT_STEP_CHOICES, formatSeconds,
 } from '../data/constants.js'
 
+import { BG } from '../data/assets.js'
+
 useWerewolfDarkTheme()
 
 const route = useRoute()
@@ -444,6 +451,16 @@ const phase = computed(() => view.value?.phase ?? 'lobby')
 const me = computed(() => view.value?.me ?? null)
 const myId = computed(() => roomState.myPlayerId)
 const isNight = computed(() => phase.value === 'night' || phase.value === 'dealing')
+const bgSrc = computed(() => {
+    if (phase.value === 'lobby') return null
+    const b = isNight.value ? BG.night : BG.day
+    return b.img ? b.src : null
+})
+const winBanner = computed(() => {
+    const w = view.value?.result?.winner
+    const b = w === 'good' ? BG.winGood : w === 'wolf' ? BG.winWolf : null
+    return b?.img ? b.src : null
+})
 const aliveCount = computed(() => (view.value?.seats ?? []).filter(s => s.alive).length)
 const iWon = computed(() => !!view.value?.result?.winnerIds.includes(myId.value))
 const mateIds = computed(() => me.value?.wolfMates ?? [])
