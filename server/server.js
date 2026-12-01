@@ -82,10 +82,6 @@ registerLodge(io, db);
 const { registerNamespace: registerWerewolf } = require('./werewolf');
 registerWerewolf(io, db);
 
-// ── 血染鐘樓 namespace ────────────────────────────────────────
-const { registerNamespace: registerClocktower } = require('./clocktower');
-registerClocktower(io, db);
-
 // ── 同詞相遇 namespace ────────────────────────────────────────
 const { registerNamespace: registerSameWord } = require('./same-word');
 registerSameWord(io, db);

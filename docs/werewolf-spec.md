@@ -3,7 +3,7 @@
 > 狀態:**Phase 1(系統部分)已實作(2026-12-01)**,圖片(Phase 2)待做,目前以 emoji 佔位。後端 `server/werewolf/`、前端 `vue-app/src/apps/werewolf/`,單元 26 項 + 整合 2 項測試通過;**尚未在真實瀏覽器 / 多人實測**。
 > 類型:網頁版社交推理 / 陣營對抗(6–12 人,私人房間,邀請連結加入)
 > 討論方式:沿用現有平台慣例——**語音由玩家自行處理(Discord / LINE)**,網頁負責流程、計時、夜晚行動、投票、結算
-> 參考:[game-background.md](design/game-background.md)(山中別館背景與規則寫法)、[game-table-ui.md](design/game-table-ui.md)(滿版不捲動牌桌 UI)、[房間模組_規格文件.md](design/房間模組_規格文件.md)、[clocktower-spec.md](clocktower-spec.md)(同為「夜晚 → 白天」的隱藏身份遊戲)
+> 參考:[game-background.md](design/game-background.md)(山中別館背景與規則寫法)、[game-table-ui.md](design/game-table-ui.md)(滿版不捲動牌桌 UI)、[房間模組_規格文件.md](design/房間模組_規格文件.md)
 > 暫名:**月夜村莊**(對外避免直接使用「狼人殺」商標式名稱,見第 11 章)
 
 ---

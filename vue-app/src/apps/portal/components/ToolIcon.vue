@@ -13,7 +13,6 @@ const PATHS = {
     'topic-generator': '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
     'character-storm': '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><circle cx="17" cy="17" r="3.5" fill="currentColor" fill-opacity=".25"/>',
     'mountain-lodge': '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/><path d="M16.5 7V4.5h2V9"/>',
-    clocktower: '<path d="M8 21V8l4-5 4 5v13"/><circle cx="12" cy="11" r="2.4"/><path d="M12 9.8v1.4l.9.6"/><path d="M6 21h12"/>',
     'gem-td': '<path d="M6 3h12l3.5 6L12 21 2.5 9z"/><path d="M2.5 9h19M9 3l-2 6 5 12M15 3l2 6-5 12"/>',
     'dinner-invite': '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
     'gender-score': '<circle cx="9" cy="9" r="4.5"/><path d="M9 13.5V21M6 17.5h6"/><path d="M14 4h6v6M20 4l-4.5 4.5"/>',

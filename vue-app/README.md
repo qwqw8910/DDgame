@@ -24,7 +24,6 @@ src/
 │   ├── dinner-picker/  dinner-invite/  topic-generator/  gender-score/  story-canvas/  ladder/
 │   ├── character-storm/   ← 默契字囊團：字元風暴
 │   ├── mountain-lodge/    ← 山中別館殺人事件
-│   ├── clocktower/        ← 血染鐘樓
 │   ├── gem-td/            ← 甜點守衛戰（塔防）
 │   ├── same-word/         ← 同詞相遇
 │   ├── dots-boxes/        ← 點格棋
