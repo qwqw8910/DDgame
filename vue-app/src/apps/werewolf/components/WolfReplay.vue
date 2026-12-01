@@ -107,8 +107,14 @@ const badges = computed(() => {
         list.push(`🔮 最神算子：${g.bestIds.map(label).join('、')}（猜中 ${top.hits} / ${top.total} 夜）`)
     }
     const pr = props.result.prank
-    if (pr?.hits?.length) list.push(`🎭 搗亂者 ${label(pr.prankId)} 成功整蠱 ${label(pr.targetId)} ${pr.hits.length} 次：「${pr.text}」`)
-    else if (pr) list.push(`🎭 搗亂者 ${label(pr.prankId)} 這局沒有整蠱成功（對 ${label(pr.targetId)}：「${pr.text}」）`)
+    if (pr) {
+        const happy = pr.verdicts.filter(v => v.verdict === 'happy').length
+        const unhappy = pr.verdicts.length - happy
+        const head = `🎭 搗亂者 ${label(pr.prankId)} 指定 ${label(pr.targetId)} 說：「${pr.text}」`
+        list.push(pr.verdicts.length
+            ? `${head}。表態：😊 滿意 ${happy} 次、😈 不滿意 ${unhappy} 次${happy > 0 ? `，成功整蠱 ${label(pr.targetId)}` : ''}`
+            : `${head}。（這局沒有表態）`)
+    }
     return list
 })
 const label = id => {
