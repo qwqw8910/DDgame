@@ -205,9 +205,22 @@
                             <template v-if="phase === 'dealing'">
                                 <p class="m-0 text-lg font-semibold">看一下你的身份</p>
                                 <p class="m-0 text-base text-ink-muted">記住就好，不要讓別人看到。狼人會在身份旁邊看到同伴。</p>
-                                <button v-if="me" type="button" :class="primaryBtnClass" :disabled="me.confirmed" @click="confirmRole">
+                                <!-- 搗亂者：指定對象 + 台詞（整局有效） -->
+                                <template v-if="me?.role === 'prankster' && !me.confirmed">
+                                    <p class="m-0 text-base font-semibold"><WwIcon kind="role" id="prankster" :size="22" /> 指定一個人，他發言時必須說這句話</p>
+                                    <p class="m-0 text-base text-ink-muted">先在左邊點一個座位，再寫下台詞。整局有效，你死了才會消失。對方不會知道是誰指定的。</p>
+                                    <input v-model="prankText" type="text" :maxlength="PRANK_TEXT_MAX" placeholder="例如：我昨晚睡得很好" aria-label="要對方說的話"
+                                        :class="inputClass" />
+                                    <button type="button" :class="primaryBtnClass" :disabled="!picked || !prankText.trim()"
+                                        @click="setPrank(picked, prankText.trim())">
+                                        {{ picked ? `指定 ${seatLabel(picked)}，我知道了` : '先選一個座位' }}
+                                    </button>
+                                    <p class="m-0 text-base text-ink-faint">時間到沒寫的話，系統會隨機幫你選人和台詞。</p>
+                                </template>
+                                <button v-else-if="me" type="button" :class="primaryBtnClass" :disabled="me.confirmed" @click="confirmRole">
                                     {{ me.confirmed ? '已確認，等其他人…' : '我知道了' }}
                                 </button>
+                                <p v-if="me?.prank" class="m-0 text-base text-success-text">已指定 {{ seatLabel(me.prank.targetId) }}：「{{ me.prank.text }}」</p>
                             </template>
 
                             <!-- 夜晚 -->
@@ -322,6 +335,10 @@
 
                             <!-- 發言 / PK -->
                             <template v-else-if="phase === 'speak' || phase === 'pk'">
+                                <p v-if="me?.mission" class="m-0 rounded-inset border border-brand px-3 py-2 text-base"
+                                    :class="view.speak.currentId === myId ? 'bg-brand/15 font-semibold' : 'text-ink-muted'">
+                                    {{ view.speak.currentId === myId ? '輪到你了，請自然地說出：' : '你的發言任務：' }}「{{ me.mission.text }}」
+                                </p>
                                 <p class="m-0 text-lg font-semibold"><WwIcon id="speaking" :size="22" /> {{ phase === 'pk' ? 'PK 發言' : '輪流發言' }}</p>
                                 <p class="m-0 text-base">
                                     輪到 <b>{{ seatLabel(view.speak.currentId) }}</b>
@@ -401,7 +418,7 @@ import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
 import {
     ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
-    SPEAK_CHOICES, NIGHT_STEP_CHOICES, formatSeconds,
+    SPEAK_CHOICES, NIGHT_STEP_CHOICES, PRANK_TEXT_MAX, formatSeconds,
 } from '../data/constants.js'
 
 import { BG } from '../data/assets.js'
@@ -413,7 +430,7 @@ const router = useRouter()
 
 const {
     state, roomState, connect,
-    setSettings, setBots, startGame, confirmRole, nightAct, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
+    setSettings, setBots, startGame, confirmRole, setPrank, nightAct, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useWerewolf()
@@ -549,6 +566,7 @@ const announce = computed(() => {
 
 // ── 座位互動 ──────────────────────────────────────────────────────
 const picked = ref(null)
+const prankText = ref('')
 const witchPoisonMode = ref(false)
 const chosenId = computed(() => {
     // 狼人：以自己的提名為準；投票：已送出的票優先
@@ -573,6 +591,9 @@ const pick = computed(() => {
         if (step === 'wolves') return { ok: alive }
         if (step === 'seer') return { ok: id => alive(id) && id !== myId.value }
         if (step === 'witch' && witchPoisonMode.value) return { ok: id => alive(id) && id !== myId.value }
+    }
+    if (phase.value === 'dealing' && m.role === 'prankster' && !m.confirmed) {
+        return { ok: id => id !== myId.value && !seatById.value[id]?.left }
     }
     if (canVote.value) {
         const c = view.value.vote.candidates

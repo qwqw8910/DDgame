@@ -7,8 +7,8 @@ export const BOARD_SIZES = [6, 9, 12]
 // 預設板子（與 server BOARDS 同步，僅用於大廳說明；實際配置以伺服器為準）
 export const BOARDS = {
   6:  { name: '新手局', roles: { wolf: 2, seer: 1, witch: 1, villager: 2 } },
-  9:  { name: '標準局', roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 3 } },
-  12: { name: '完整局', roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 } },
+  9:  { name: '標準局', roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, prankster: 1, villager: 2 } },
+  12: { name: '完整局', roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 3 } },
 }
 
 export const ROLES = {
@@ -18,9 +18,11 @@ export const ROLES = {
   witch:    { name: '女巫',   team: 'good', hint: '一瓶解藥救人、一瓶毒藥殺人，同一晚只能用一瓶。' },
   hunter:   { name: '獵人',   team: 'good', hint: '被殺或被放逐時可開槍帶走一人（被毒殺不能開槍）。' },
   guard:    { name: '守衛',   team: 'good', hint: '每晚守護一人免於狼刀，不能連續兩晚守同一人。' },
+  prankster: { name: '搗亂者', team: 'good', hint: '發牌時指定一人，並寫下他發言時必須自然說出的一句話；不能被發現。你死了，這句話就不用說了。' },
 }
 // 角色顯示順序
-export const ROLE_ORDER = ['wolf', 'seer', 'witch', 'hunter', 'guard', 'villager']
+export const ROLE_ORDER = ['wolf', 'seer', 'witch', 'hunter', 'guard', 'prankster', 'villager']
+export const PRANK_TEXT_MAX = 20
 
 export const TEAM_NAMES = { good: '好人陣營', wolf: '狼人陣營' }
 

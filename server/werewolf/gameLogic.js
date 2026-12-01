@@ -22,8 +22,8 @@ const BOARD_SIZES = [6, 9, 12];
 // 預設板子（不開放自訂）：角色 → 張數
 const BOARDS = {
   6:  { wolf: 2, seer: 1, witch: 1, villager: 2 },
-  9:  { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 3 },
-  12: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
+  9:  { wolf: 3, seer: 1, witch: 1, hunter: 1, prankster: 1, villager: 2 },
+  12: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 3 },
 };
 
 const ROLES = {
@@ -33,7 +33,14 @@ const ROLES = {
   witch:    { name: '女巫',   team: 'good', god: true },
   hunter:   { name: '獵人',   team: 'good', god: true },
   guard:    { name: '守衛',   team: 'good', god: true },
+  // 搗亂者：好人陣營、非神職；屠邊時算在「平民邊」。能力只有發牌時指定一人必須說的台詞
+  prankster: { name: '搗亂者', team: 'good', god: false },
 };
+
+const PRANK_TEXT_MAX = 20;
+// 逾時沒輸入時系統補的台詞（日常、無害，免得被指定的人看起來像狼）
+const PRANK_POOL = ['說到一半先喝口水', '其實我覺得這很合理', '我昨晚睡得很好', '這題我超有把握', '剛剛我差點笑出來', '我真的是個好人'];
+const isVillagerSide = role => role === 'villager' || role === 'prankster';
 
 // 夜晚喚醒順序（板子裡沒有的角色整步跳過；這是公開資訊）
 const NIGHT_ORDER = [
@@ -56,6 +63,7 @@ const config = {
   exileSeconds: 8,
   lastWordsSeconds: 60,
   hunterSeconds: 25,
+  prankExtraSeconds: 30, // 板子有搗亂者時，發牌階段多給他輸入台詞的時間
   voteSeconds: 60,
   pkSeconds: 60,
   nightJitterMs: 1500,   // 每個夜晚步驟固定時長 + 0~此值的隨機抖動
@@ -119,6 +127,7 @@ function blankGame() {
     lastGuard: null,
     seerLog: {},       // seerId → [{ round, targetId, isWolf }]
     wolfChat: [],
+    prank: null,       // { prankId, targetId, text }：搗亂者指定的發言台詞（整局有效，搗亂者死亡即失效）
     log: [],           // 真相回放
     result: null,      // { winner:'good'|'wolf', reason }
     winnerIds: [],
@@ -195,13 +204,40 @@ function startGame(game, humans, rng = Math.random, now = Date.now()) {
     alive: true, left: false, cause: null, diedRound: null, confirmed: p.bot,
   }));
   game.phase = 'dealing';
-  game.endsAt = now + ms(config.dealingSeconds);
+  game.endsAt = now + ms(config.dealingSeconds + (board.prankster ? config.prankExtraSeconds : 0));
+}
+
+// 搗亂者在發牌階段指定對象與台詞（同時視為已確認身份）
+function setPrank(game, playerId, { targetId, text } = {}, rng = Math.random, now = Date.now()) {
+  if (game.phase !== 'dealing') throw new GameError('BAD_PHASE', '現在不能指定台詞');
+  const s = seatOf(game, playerId);
+  if (!s || s.role !== 'prankster') throw new GameError('FORBIDDEN', '你不是搗亂者');
+  const t = seatOf(game, targetId);
+  if (!t || t.left || t.id === playerId) throw new GameError('BAD_TARGET', '請選一位其他玩家');
+  const line = String(text ?? '').trim().slice(0, PRANK_TEXT_MAX);
+  if (!line) throw new GameError('BAD_TEXT', '請輸入要對方說的話');
+  game.prank = { prankId: playerId, targetId: t.id, text: line };
+  confirmRole(game, playerId, rng, now);
+}
+
+// 發牌時間到：搗亂者沒指定就隨機補一個
+function ensurePrank(game, rng) {
+  const p = game.seats.find(s => s.role === 'prankster');
+  if (!p || game.prank) return;
+  const others = game.seats.filter(s => s.id !== p.id && !s.left);
+  if (!others.length) return;
+  game.prank = {
+    prankId: p.id,
+    targetId: others[Math.floor(rng() * others.length)].id,
+    text: PRANK_POOL[Math.floor(rng() * PRANK_POOL.length)],
+  };
 }
 
 function confirmRole(game, playerId, rng = Math.random, now = Date.now()) {
   if (game.phase !== 'dealing') return;
   const s = seatOf(game, playerId);
   if (!s) throw new GameError('NOT_PLAYER', '你不在這一局');
+  if (s.role === 'prankster' && !game.prank) throw new GameError('NEED_PRANK', '請先指定對象並輸入台詞');
   s.confirmed = true;
   if (game.seats.every(x => x.confirmed || x.left)) advance(game, rng, now);
 }
@@ -523,10 +559,10 @@ function checkWin(game) {
     return null;
   }
   const gods = alive.filter(s => ROLES[s.role].god).length;
-  const villagers = alive.filter(s => s.role === 'villager').length;
+  const villagers = alive.filter(s => isVillagerSide(s.role)).length;
   const hasGods = Object.entries(game.board).some(([r, n]) => ROLES[r].god && n > 0);
   if (hasGods && gods === 0) return { winner: 'wolf', reason: 'gods-out' };
-  if ((game.board.villager ?? 0) > 0 && villagers === 0) return { winner: 'wolf', reason: 'villagers-out' };
+  if (((game.board.villager ?? 0) + (game.board.prankster ?? 0)) > 0 && villagers === 0) return { winner: 'wolf', reason: 'villagers-out' };
   return null;
 }
 
@@ -563,6 +599,10 @@ function playerLeft(game, playerId, rng = Math.random, now = Date.now()) {
 function advance(game, rng = Math.random, now = Date.now()) {
   switch (game.phase) {
     case 'dealing':
+      ensurePrank(game, rng);
+      if (game.prank) {
+        game.log.push({ t: 'prank', prankId: game.prank.prankId, targetId: game.prank.targetId, text: game.prank.text });
+      }
       beginNight(game, rng, now);
       break;
     case 'night':
@@ -653,7 +693,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
     const my = {
       id: me.id, seatNo: me.seatNo, role: me.role, roleName: r.name, team: r.team, alive: me.alive,
       confirmed: me.confirmed, prompt: null, wolfMates: [], wolfMarks: null, wolfChat: null,
-      witch: null, seerLog: null, myVote: null,
+      witch: null, seerLog: null, myVote: null, prank: null, mission: null,
     };
     if (me.role === 'wolf') {
       my.wolfMates = wolfSeats(game).filter(w => w.id !== me.id).map(w => w.id);
@@ -664,6 +704,14 @@ function buildView(game, viewerId = null, now = Date.now()) {
     if (me.role === 'seer') my.seerLog = game.seerLog[me.id] ?? [];
     if (me.role === 'witch') my.witch = { ...game.witch };
     if (game.vote) my.myVote = game.vote.votes[me.id] ?? null;
+
+    // 搗亂者：自己看得到指定結果；被指定者只在搗亂者還活著時看到台詞（不知道是誰指定）
+    const pr = game.prank;
+    if (pr) {
+      const pranker = seatOf(game, pr.prankId);
+      if (me.id === pr.prankId) my.prank = { targetId: pr.targetId, text: pr.text };
+      if (me.id === pr.targetId && me.alive && pranker?.alive && !pranker.left) my.mission = { text: pr.text };
+    }
 
     // 夜晚行動提示：只有輪到我、我還活著時才有
     const cur = currentStep(game);
@@ -689,16 +737,17 @@ function buildView(game, viewerId = null, now = Date.now()) {
       log: game.log,
       wolfChat: game.wolfChat,
       seerLog: game.seerLog,
+      prank: game.prank,
     };
   }
   return view;
 }
 
 module.exports = {
-  MIN_PLAYERS, BOARD_SIZES, BOARDS, ROLES, NIGHT_ORDER, SPEAK_CHOICES, NIGHT_STEP_CHOICES, WIN_MODES,
+  MIN_PLAYERS, BOARD_SIZES, BOARDS, ROLES, PRANK_TEXT_MAX, NIGHT_ORDER, SPEAK_CHOICES, NIGHT_STEP_CHOICES, WIN_MODES,
   config, GameError, shuffle, isBotId,
   normalizeSettings, createLobby, resetToLobby, setSettings, addBots, removeBots,
   seatOf, aliveSeats, holdersOf, currentStep, currentSpeakerId, voterIds, winModeFor, nightStepsFor,
-  startGame, confirmRole, beginNight, nightAct, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
+  startGame, confirmRole, setPrank, beginNight, nightAct, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
   checkWin, playerLeft, advance, buildView,
 };

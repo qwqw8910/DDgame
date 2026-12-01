@@ -331,6 +331,15 @@ function registerNamespace(io, db) {
       } catch (err) { fail(socket, err); }
     });
 
+    // 搗亂者：發牌階段指定對象與台詞
+    socket.on('ww:set-prank', ({ roomId, targetId, text } = {}) => {
+      try {
+        const c = ctx(roomId); if (!c) return;
+        L.setPrank(c.game, c.playerId, { targetId, text });
+        afterChange(roomId, c.game);
+      } catch (err) { fail(socket, err); }
+    });
+
     // 夜晚行動（守衛 / 狼人提名 / 女巫 / 預言家）
     socket.on('ww:night-act', ({ roomId, target, save, poison, skip } = {}) => {
       try {

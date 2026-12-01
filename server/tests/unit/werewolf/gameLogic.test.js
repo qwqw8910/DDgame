@@ -380,3 +380,63 @@ test('互動入口不傳 rng / now 時，下一階段的 endsAt 必須是有效�
   assert.equal(g.phase, 'exile');
   assert.ok(Number.isFinite(g.endsAt), 'exile endsAt');
 });
+
+// ── 搗亂者 ──────────────────────────────────────────────────────
+const R9P = ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'hunter', 'prankster', 'villager', 'villager'];
+
+test('搗亂者：9 / 12 人板子各有 1 位、6 人沒有', () => {
+  assert.equal(L.BOARDS[9].prankster, 1);
+  assert.equal(L.BOARDS[12].prankster, 1);
+  assert.equal(L.BOARDS[6].prankster, undefined);
+  for (const n of [9, 12]) {
+    const b = L.BOARDS[n];
+    const total = Object.values(b).reduce((a, c) => a + c, 0);
+    assert.equal(total, n);
+  }
+});
+
+test('搗亂者：沒指定就不能確認；指定後視為已確認，全員確認即入夜', () => {
+  const g = mk(R9P);
+  for (const s of g.seats) if (s.id !== 'p7') s.confirmed = true;
+  assert.throws(() => L.confirmRole(g, 'p7'), { code: 'NEED_PRANK' });
+  assert.throws(() => L.setPrank(g, 'p7', { targetId: 'p7', text: 'x' }), { code: 'BAD_TARGET' });
+  assert.throws(() => L.setPrank(g, 'p7', { targetId: 'p1', text: '   ' }), { code: 'BAD_TEXT' });
+  assert.throws(() => L.setPrank(g, 'p1', { targetId: 'p2', text: 'x' }), { code: 'FORBIDDEN' });
+  L.setPrank(g, 'p7', { targetId: 'p1', text: '我今天吃了拉麵'.repeat(10) }, zero);
+  assert.equal(g.phase, 'night');
+  assert.equal(g.prank.targetId, 'p1');
+  assert.equal(g.prank.text.length, L.PRANK_TEXT_MAX);
+  assert.equal(g.log[0].t, 'prank');
+});
+
+test('搗亂者：發牌逾時沒指定 → 系統隨機補一個', () => {
+  const g = mk(R9P);
+  L.advance(g, zero);
+  assert.equal(g.phase, 'night');
+  assert.equal(g.prank.prankId, 'p7');
+  assert.notEqual(g.prank.targetId, 'p7');
+  assert.ok(g.prank.text);
+});
+
+test('搗亂者：只有被指定者看到台詞，搗亂者死亡後消失', () => {
+  const g = mk(R9P);
+  L.setPrank(g, 'p7', { targetId: 'p2', text: '香蕉' }, zero);
+  for (const s of g.seats) s.confirmed = true;
+  L.advance(g, zero);
+  assert.deepEqual(L.buildView(g, 'p2').me.mission, { text: '香蕉' });
+  assert.equal(L.buildView(g, 'p1').me.mission, null);
+  assert.deepEqual(L.buildView(g, 'p7').me.prank, { targetId: 'p2', text: '香蕉' });
+  assert.equal(L.buildView(g, 'p2').me.prank, null);
+  assert.equal(L.buildView(g, 'p2').result, null);
+  L.seatOf(g, 'p7').alive = false;
+  assert.equal(L.buildView(g, 'p2').me.mission, null);
+});
+
+test('搗亂者：屠邊時算在平民邊（平民與搗亂者都出局才算平民全滅）', () => {
+  const g = mk(R9P, { winMode: 'edge' });
+  L.seatOf(g, 'p8').alive = false;
+  L.seatOf(g, 'p9').alive = false;
+  assert.equal(L.checkWin(g), null);
+  L.seatOf(g, 'p7').alive = false;
+  assert.deepEqual(L.checkWin(g), { winner: 'wolf', reason: 'villagers-out' });
+});
