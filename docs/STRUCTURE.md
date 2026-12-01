@@ -13,7 +13,7 @@ DDgame/                            ← 專案根目錄（GitHub: qwqw8910/DDgame
 ├── server/                        ← Node.js + Socket.io 後端（部署 Render）
 ├── docs/                          ← 設計文件、規格、構想筆記（含本文件）
 │   ├── STRUCTURE.md               ← 本規範文件（你在這裡）
-│   ├── *-spec.md                  ← 各遊戲規格（clocktower / witch-hunter / character-storm UI）
+│   ├── *-spec.md                  ← 各遊戲規格（witch-hunter / character-storm UI）
 │   ├── design/                    ← 設計文件與 UI 規範
 │   ├── ideas/                     ← 構想筆記（dinner-picker、pwa-support）
 │   └── assets/                    ← 設計用原始素材（如 mountain-lodge-source/）
@@ -61,7 +61,6 @@ vue-app/src/
 │   ├── gender-score/              ← App: 十分男女
 │   ├── story-canvas/              ← App: 故事關係圖
 │   ├── mountain-lodge/            ← App: 山中別館殺人事件（後端：server/mountain-lodge/）
-│   ├── clocktower/                ← App: 血染鐘樓（後端：server/clocktower/；規格 docs/clocktower-spec.md）
 │   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
@@ -207,7 +206,6 @@ server/
 ├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events）；細節見 room/README.md
 ├── character-storm/       ← namespace /character-storm（index.js、filterLogic.js、roleAssign.js、seed.js、sql/）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
-├── clocktower/            ← 血染鐘樓（index.js、gameLogic.js）
 ├── werewolf/              ← 月夜村莊 / 狼人殺（index.js、gameLogic.js）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
@@ -253,7 +251,6 @@ VITE_SOCKET_URL=http://localhost:3000
 | `gender-score` | 十分男女 | 🟢 live | `/gender-score` |
 | `story-canvas` | 故事關係圖 | 🟢 live | `/story-canvas` |
 | `mountain-lodge` | 山中別館殺人事件 | 🟡 beta | `/mountain-lodge`, `/mountain-lodge/room` |
-| `clocktower` | 血染鐘樓 | 🟡 beta | `/clocktower`, `/clocktower/room` |
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
 | `gem-td` | 甜點守衛戰 | 🟡 beta | `/gem-td`, `/gem-td/room` |
 
@@ -263,7 +260,7 @@ VITE_SOCKET_URL=http://localhost:3000
 
 ## 字元風暴 — 房間系統規範
 
-> 其他遊戲的規則與事件請見 `docs/clocktower-spec.md`、`docs/witch-hunter-spec.md` 與 `docs/design/`。
+> 其他遊戲的規則與事件請見 `docs/witch-hunter-spec.md` 與 `docs/design/`。
 
 ### 後端架構（`server/character-storm/`）
 
