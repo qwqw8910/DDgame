@@ -17,12 +17,16 @@
 // ================================================================
 
 const MIN_PLAYERS = 1; // 房間層級的最低人數（用於踢人下限）；實際開局人數須符合 BOARDS
-const BOARD_SIZES = [6, 9, 12];
+const BOARD_SIZES = [6, 7, 8, 9, 10, 11, 12];
 
-// 預設板子（不開放自訂）：角色 → 張數
+// 依人數自動配置的板子（不開放自訂）：角色 → 張數。人數 6～12 皆可開局
 const BOARDS = {
   6:  { wolf: 2, seer: 1, witch: 1, villager: 2 },
+  7:  { wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 2 },
+  8:  { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 2 },
   9:  { wolf: 3, seer: 1, witch: 1, hunter: 1, prankster: 1, villager: 2 },
+  10: { wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 2 },
+  11: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 2 },
   12: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 3 },
 };
 
@@ -153,7 +157,7 @@ function setSettings(game, patch) {
 // ── 測試機器人 ──────────────────────────────────────────────────
 function addBots(game, targetSize, humanCount) {
   if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整機器人');
-  if (!BOARD_SIZES.includes(targetSize)) throw new GameError('BAD_COUNT', '人數需為 6 / 9 / 12 人');
+  if (!BOARD_SIZES.includes(targetSize)) throw new GameError('BAD_COUNT', '人數需為 6～12 人');
   const need = targetSize - humanCount;
   if (need < 0) throw new GameError('BAD_COUNT', '真人已超過該人數');
   game.bots = Array.from({ length: need }, (_, i) => ({ id: `bot-${i + 1}`, nickname: `機器人${i + 1}` }));
@@ -196,7 +200,7 @@ function startGame(game, humans, rng = Math.random, now = Date.now()) {
   ];
   const size = players.length;
   const board = BOARDS[size];
-  if (!board) throw new GameError('BAD_COUNT', `人數需為 ${BOARD_SIZES.join(' / ')} 人（目前 ${size} 人）`);
+  if (!board) throw new GameError('BAD_COUNT', `人數需為 6～12 人（目前 ${size} 人）`);
 
   const roles = shuffle(Object.entries(board).flatMap(([r, n]) => Array(n).fill(r)), rng);
   const order = shuffle(players, rng);

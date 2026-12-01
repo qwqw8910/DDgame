@@ -5,7 +5,7 @@
 //
 //  房間管理（建立/加入/踢人/重連/觀戰/房主轉移）全部委託給 server/room。
 //  使用既有的 Supabase rooms / players 表：
-//    - rooms.app_id = 'werewolf'，max_players = 房主選的板子人數（6 / 9 / 12）
+//    - rooms.app_id = 'werewolf'，max_players = 固定 12（實際人數 6～12 皆可開局）
 //    - players.score = 累計勝場（每局結算後勝方真人玩家 +1）
 //  牌桌狀態只存記憶體；server 重啟後房間會回到大廳。
 //

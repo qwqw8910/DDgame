@@ -50,8 +50,9 @@ function voteAll(g, target) {
   for (const id of L.voterIds(g)) L.castVote(g, id, id === target ? 'abstain' : target, zero);
 }
 
-test('預設板子：6 / 9 / 12 人角色張數正確', () => {
-  for (const n of [6, 9, 12]) {
+test('預設板子：6～12 人角色張數正確', () => {
+  for (const n of [6, 7, 8, 9, 10, 11, 12]) {
+    assert.equal(Object.values(L.BOARDS[n]).reduce((a, c) => a + c, 0), n);
     const game = L.createLobby();
     L.startGame(game, humans(n));
     assert.equal(game.seats.length, n);
@@ -62,7 +63,7 @@ test('預設板子：6 / 9 / 12 人角色張數正確', () => {
 
 test('人數不是 6 / 9 / 12 → 拒絕開始', () => {
   const game = L.createLobby();
-  assert.throws(() => L.startGame(game, humans(7)), { code: 'BAD_COUNT' });
+  assert.throws(() => L.startGame(game, humans(13)), { code: 'BAD_COUNT' });
   assert.equal(game.phase, 'lobby');
 });
 
