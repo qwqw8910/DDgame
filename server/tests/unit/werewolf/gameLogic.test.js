@@ -300,9 +300,9 @@ test('視圖隱私：他人角色為 null、狼人看得到同伴、預言家紀
   assert.equal(JSON.stringify(L.buildView(g, 'p1')).includes('isWolf'), false);
 });
 
-test('夜晚步驟的公開資訊不洩漏角色：night 只有 stepNo / stepTotal', () => {
+test('夜晚步驟的公開資訊不洩漏角色：night 只有 stepNo / stepTotal / startsAt（時間）', () => {
   const g = mk(R9); toNight1(g);
-  assert.deepEqual(L.buildView(g, 'p7').night, { stepNo: 1, stepTotal: 3 });
+  assert.deepEqual(L.buildView(g, 'p7').night, { stepNo: 1, stepTotal: 3, startsAt: g.night.startsAt });
 });
 
 test('死者視圖預設看不到身份、deadSeeAll 可看；結算後公開全部身份與回放', () => {
@@ -425,7 +425,7 @@ test('搗亂者：只有被指定者看到台詞，搗亂者死亡後消失', ()
   L.advance(g, zero);
   assert.deepEqual(L.buildView(g, 'p2').me.mission, { text: '香蕉' });
   assert.equal(L.buildView(g, 'p1').me.mission, null);
-  assert.deepEqual(L.buildView(g, 'p7').me.prank, { targetId: 'p2', text: '香蕉' });
+  assert.deepEqual(L.buildView(g, 'p7').me.prank, { targetId: 'p2', text: '香蕉', hits: 0 });
   assert.equal(L.buildView(g, 'p2').me.prank, null);
   assert.equal(L.buildView(g, 'p2').result, null);
   L.seatOf(g, 'p7').alive = false;
@@ -439,4 +439,84 @@ test('搗亂者：屠邊時算在平民邊（平民與搗亂者都出局才算�
   assert.equal(L.checkWin(g), null);
   L.seatOf(g, 'p7').alive = false;
   assert.deepEqual(L.checkWin(g), { winner: 'wolf', reason: 'villagers-out' });
+});
+
+// ── 局中節奏與互動優化（docs/werewolf-spec.md 5.5）──────────────────────
+
+test('夜晚縮時：預設每步 15 秒；狼人步驟多給討論時間；入夜前有緩衝倒數', () => {
+  const g = mk(R6);
+  assert.equal(g.settings.nightStepSeconds, 15);
+  const t0 = 1_000_000;
+  L.advance(g, () => 0, t0); // dealing → night（rng 固定 0 → 無抖動）
+  assert.equal(g.night.startsAt, t0 + L.config.nightPreludeSeconds * 1000);
+  // R6 沒有守衛：第一步是狼人 → 緩衝 + (15 + 10) 秒
+  assert.equal(L.currentStep(g).step, 'wolves');
+  assert.equal(g.endsAt, g.night.startsAt + (15 + L.config.wolfStepExtraSeconds) * 1000);
+  const t1 = t0 + 50_000;
+  L.advance(g, () => 0, t1); // 狼人 → 女巫
+  assert.equal(L.currentStep(g).step, 'witch');
+  assert.equal(g.endsAt, t1 + 15 * 1000);
+});
+
+test('夜間預測：所有人（含死者、沒技能的人）可猜，只回給本人，不影響結算', () => {
+  const g = mk(R6);
+  toNight1(g);
+  L.seatOf(g, 'p6').alive = false; // 死者也可以參加
+  L.nightGuess(g, 'p5', 'p1'); // 平民
+  L.nightGuess(g, 'p6', 'p2'); // 死者
+  L.nightGuess(g, 'p3', 'p4'); // 預言家
+  assert.equal(L.buildView(g, 'p5').me.guess, 'p1');
+  assert.equal(L.buildView(g, 'p3').me.guess, 'p4');
+  assert.equal(L.buildView(g, 'p1').me.guess, null); // 別人的預測看不到
+  assert.equal(L.buildView(g, null).me, null);
+  assert.throws(() => L.nightGuess(g, 'p5', 'p6'), { code: 'BAD_TARGET' }); // 不能猜已出局的人
+  L.nightGuess(g, 'p5', null); // 取消
+  assert.equal(L.buildView(g, 'p5').me.guess, null);
+});
+
+test('夜間預測：結算計分，結算畫面公布最神算子', () => {
+  const g = mk(R6);
+  toNight1(g);
+  L.nightGuess(g, 'p5', 'p6'); // 猜中
+  L.nightGuess(g, 'p3', 'p1'); // 沒中
+  runNight(g, { wolves: wolfKill('p6') });
+  assert.deepEqual(L.buildView(g, 'p5').me.guessLast, { round: 1, targetId: 'p6', hit: true });
+  assert.equal(L.buildView(g, 'p3').me.guessLast.hit, false);
+  assert.deepEqual(L.buildView(g, 'p5').me.guessStats, { hits: 1, total: 1 });
+  assert.equal(L.buildView(g, 'p4').me.guessLast, null); // 沒猜過
+  g.phase = 'finished';
+  g.result = { winner: 'good', reason: 'wolves-out' };
+  const res = L.buildView(g, 'p1').result.guess;
+  assert.deepEqual(res.bestIds, ['p5']);
+  assert.equal(res.stats.length, 2);
+});
+
+test('夜間預測：只能在夜晚進行', () => {
+  const g = mk(R6);
+  assert.throws(() => L.nightGuess(g, 'p5', 'p1'), { code: 'BAD_PHASE' }); // dealing
+  toNight1(g);
+  runNight(g, {});
+  assert.throws(() => L.nightGuess(g, 'p5', 'p1'), { code: 'BAD_PHASE' }); // 天亮後
+});
+
+test('搗亂者判定：只有搗亂者能記錄，可撤銷，進結算回放；死後仍可記錄', () => {
+  const g = mk(R9P);
+  L.setPrank(g, 'p7', { targetId: 'p2', text: '香蕉' }, zero);
+  assert.throws(() => L.prankConfirm(g, 'p7'), { code: 'BAD_PHASE' }); // 發牌階段不行
+  for (const s of g.seats) s.confirmed = true;
+  L.advance(g, zero);
+  assert.throws(() => L.prankConfirm(g, 'p2'), { code: 'FORBIDDEN' });
+  L.prankConfirm(g, 'p7');
+  L.prankConfirm(g, 'p7');
+  assert.equal(L.buildView(g, 'p7').me.prank.hits, 2);
+  L.prankConfirm(g, 'p7', true);
+  assert.equal(L.buildView(g, 'p7').me.prank.hits, 1);
+  L.seatOf(g, 'p7').alive = false;
+  L.prankConfirm(g, 'p7');
+  assert.equal(g.prank.hits.length, 2);
+  // 被指定者看不到判定次數
+  assert.equal(L.buildView(g, 'p2').me.prank, null);
+  g.phase = 'finished';
+  g.result = { winner: 'good', reason: 'wolves-out' };
+  assert.equal(L.buildView(g, 'p1').result.prank.hits.length, 2);
 });

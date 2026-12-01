@@ -3,11 +3,11 @@
       單一座位：號碼是主角（Discord 語音裡最常喊「3 號」），暱稱次之。
       可點選時整格都是按鈕（觸控區 ≥ 44px）；不依賴 hover。
     -->
-    <component :is="selectable ? 'button' : 'div'" :type="selectable ? 'button' : undefined"
+    <button type="button"
         class="@container relative flex h-full min-h-0 w-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-tile border-0 p-1 text-ink transition-[background-color,box-shadow,opacity,scale] duration-200 ease-soft motion-reduce:transition-none"
         :class="[
             seat.alive ? 'bg-raised' : 'bg-raised/40 opacity-60',
-            selectable ? 'cursor-pointer hover:bg-fill active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand' : '',
+            'cursor-pointer hover:bg-fill active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             ring,
         ]"
         :aria-label="label" :aria-pressed="selectable ? selected : undefined">
@@ -36,7 +36,12 @@
 
         <!-- 票數 / 狼人提名數徽章 -->
         <span v-if="count" class="absolute bottom-1 right-1 grid min-w-6 place-items-center rounded-full bg-brand px-1.5 text-base font-bold leading-6 text-on-brand">{{ count }}</span>
-    </component>
+
+        <!-- 自己貼的快速標記（只有我看得到）：左下角；格子很小時只顯示第一張 -->
+        <span v-if="tagEmojis.length" class="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/55 px-1 text-base leading-6" :title="'我的標記'">
+            <span v-for="(e, i) in tagEmojis" :key="i" :class="i > 0 ? '@max-[90px]:hidden' : ''">{{ e }}</span>
+        </span>
+    </button>
 </template>
 
 <script setup>
@@ -44,6 +49,7 @@ import { computed } from 'vue'
 import WwIcon from './WwIcon.vue'
 import { CAUSE_LABELS } from '../data/constants.js'
 import { avatarImg } from '../data/assets.js'
+import { emojiOfTag } from '../composables/useWwTags.js'
 
 const props = defineProps({
     seat: { type: Object, required: true },
@@ -56,12 +62,14 @@ const props = defineProps({
     count: { type: Number, default: 0 },          // 得票數 / 狼人提名數
     check: { type: Object, default: null },       // 預言家查驗結果 { isWolf }
     avatarIndex: { type: Number, default: 0 },
+    tags: { type: Array, default: () => [] },     // 我貼在這個座位的標記 id（見 useWwTags）
 })
 
 const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧓', '👨‍🍳', '👩‍🔧', '🧑‍🏫', '👨‍🎤', '👩‍⚕️', '🧑‍🚒', '👨‍🌾', '👩‍🍳', '🧑‍🎨']
 const avatar = computed(() => AVATARS[props.avatarIndex % AVATARS.length])
 
 const avatarSrc = computed(() => avatarImg(props.avatarIndex))
+const tagEmojis = computed(() => props.tags.map(emojiOfTag).filter(Boolean))
 
 const ring = computed(() => {
     if (props.selected) return 'shadow-[0_0_0_3px_var(--color-brand)]'
@@ -85,6 +93,6 @@ const statusClass = computed(() => {
 
 const label = computed(() => {
     const s = props.seat
-    return `${s.seatNo} 號 ${s.nickname}${props.isMe ? '（我）' : ''}${statusText.value ? `，${statusText.value}` : ''}${props.selected ? '，已選取' : ''}`
+    return `${s.seatNo} 號 ${s.nickname}${props.isMe ? '（我）' : ''}${statusText.value ? `，${statusText.value}` : ''}${props.selected ? '，已選取' : ''}${tagEmojis.value.length ? `，我的標記 ${tagEmojis.value.join('')}` : ''}`
 })
 </script>

@@ -349,6 +349,24 @@ function registerNamespace(io, db) {
       } catch (err) { fail(socket, err); }
     });
 
+    // 夜間預測小遊戲：只回給本人，不廣播（避免從封包得知誰在預測）
+    socket.on('ww:guess', ({ roomId, target } = {}) => {
+      try {
+        const c = ctx(roomId); if (!c) return;
+        L.nightGuess(c.game, c.playerId, target ?? null);
+        socket.emit('ww:state', viewFor(c.game, c.playerId));
+      } catch (err) { fail(socket, err); }
+    });
+
+    // 搗亂者判定「他說了」（純記錄）；只回給本人
+    socket.on('ww:prank-confirm', ({ roomId, undo } = {}) => {
+      try {
+        const c = ctx(roomId); if (!c) return;
+        L.prankConfirm(c.game, c.playerId, !!undo);
+        socket.emit('ww:state', viewFor(c.game, c.playerId));
+      } catch (err) { fail(socket, err); }
+    });
+
     // 狼人夜間頻道
     socket.on('ww:wolf-chat', ({ roomId, text } = {}) => {
       try {

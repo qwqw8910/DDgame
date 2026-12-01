@@ -24,6 +24,13 @@
                         </ul>
                     </section>
 
+ <section v-if="badges.length" class="mb-5 rounded-tile bg-raised p-4">
+                        <h3 class="m-0 mb-2 text-lg font-medium">🏅 本局勳章</h3>
+                        <ul class="m-0 flex list-none flex-col gap-1 p-0 text-base">
+                            <li v-for="b in badges" :key="b">{{ b }}</li>
+                        </ul>
+                    </section>
+
                     <section v-for="(e, i) in result.log" :key="i" class="mb-4 rounded-tile bg-raised p-4">
                         <template v-if="e.t === 'night'">
                             <h3 class="m-0 mb-2 flex items-center gap-2 text-lg font-medium"><WwIcon id="night" :size="22" /> 第 {{ e.round }} 夜</h3>
@@ -80,6 +87,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import WwIcon from './WwIcon.vue'
 import { ROLES, CAUSE_LABELS } from '../data/constants.js'
 
@@ -90,6 +98,19 @@ const props = defineProps({
 })
 const emit = defineEmits(['close'])
 
+// 勳章：最神算子（夜間預測猜中最多）、搗亂者成功整蠱
+const badges = computed(() => {
+    const list = []
+    const g = props.result.guess
+    if (g?.bestIds?.length) {
+        const top = g.stats.find(x => x.id === g.bestIds[0])
+        list.push(`🔮 最神算子：${g.bestIds.map(label).join('、')}（猜中 ${top.hits} / ${top.total} 夜）`)
+    }
+    const pr = props.result.prank
+    if (pr?.hits?.length) list.push(`🎭 搗亂者 ${label(pr.prankId)} 成功整蠱 ${label(pr.targetId)} ${pr.hits.length} 次：「${pr.text}」`)
+    else if (pr) list.push(`🎭 搗亂者 ${label(pr.prankId)} 這局沒有整蠱成功（對 ${label(pr.targetId)}：「${pr.text}」）`)
+    return list
+})
 const label = id => {
     const s = props.seats.find(x => x.id === id)
     return s ? `${s.seatNo} 號 ${s.nickname}` : '?'

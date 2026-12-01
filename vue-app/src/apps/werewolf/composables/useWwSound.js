@@ -141,6 +141,10 @@ const SFX = {
     turn: (c, b) => { tone(c, b, { freq: 880, dur: 0.18, vol: 0.2, type: 'triangle' }); tone(c, b, { freq: 1175, t0: 0.12, dur: 0.3, vol: 0.2, type: 'triangle' }) },
     // 搗亂者任務：俏皮的兩聲
     prank: (c, b) => { tone(c, b, { freq: [500, 800], dur: 0.12, vol: 0.18, type: 'square' }); tone(c, b, { freq: [800, 500], t0: 0.14, dur: 0.18, vol: 0.18, type: 'square' }) },
+    // 過麥：清脆的木魚 + 輕鈴（有人說完、換下一位）
+    pass: (c, b) => { tone(c, b, { freq: [900, 520], dur: 0.09, vol: 0.28, type: 'triangle' }); tone(c, b, { freq: 1568, t0: 0.08, dur: 0.45, vol: 0.12, type: 'sine' }) },
+    // 入夜前的 3-2-1 緩衝：短促低音（所有人同步）
+    count: (c, b) => tone(c, b, { freq: 520, dur: 0.12, vol: 0.22, type: 'triangle' }),
     // 投票階段開始 / 投下票
     vote: (c, b) => { tone(c, b, { freq: [160, 60], dur: 0.25, vol: 0.4 }); burst(c, b, { dur: 0.06, vol: 0.12, filter: ['lowpass', 800] }) },
     // 放逐：沉重的鐘
