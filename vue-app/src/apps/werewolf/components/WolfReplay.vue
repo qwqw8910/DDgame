@@ -53,6 +53,12 @@
                                 </li>
                             </ul>
                         </template>
+                        <template v-else-if="e.t === 'prank'">
+                            <h3 class="m-0 flex items-center gap-2 text-lg font-medium">
+                                <WwIcon kind="role" id="prankster" :size="22" />
+                                {{ label(e.prankId) }} 指定 {{ label(e.targetId) }} 發言時要說：<span class="text-brand">「{{ e.text }}」</span>
+                            </h3>
+                        </template>
                         <template v-else-if="e.t === 'shot'">
                             <h3 class="m-0 flex items-center gap-2 text-lg font-medium">
                                 <WwIcon id="hunterShot" :size="22" />

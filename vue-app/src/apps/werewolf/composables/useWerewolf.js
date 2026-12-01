@@ -112,6 +112,7 @@ export function useWerewolf() {
     setBots:      (size) => emit('ww:bots', { size }),
     startGame:    () => emit('ww:start'),
     confirmRole:  () => emit('ww:confirm-role'),
+    setPrank:     (targetId, text) => emit('ww:set-prank', { targetId, text }),
     nightAct:     (payload) => emit('ww:night-act', payload),
     wolfChat:     (text) => emit('ww:wolf-chat', { text }),
     endSpeech:    () => emit('ww:speak-end'),

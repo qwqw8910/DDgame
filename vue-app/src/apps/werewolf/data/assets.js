@@ -12,6 +12,7 @@ export const ROLE_ASSETS = {
   witch:    { icon: '🧙‍♀️', img: false, art: true },
   hunter:   { icon: '🏹', img: false, art: true },
   guard:    { icon: '🛡️', img: true, art: true },
+  prankster: { icon: '🎭', img: false, art: true },
 }
 
 export const ICON_ASSETS = {
