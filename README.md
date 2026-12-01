@@ -39,6 +39,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 爬樓梯抽籤 | 阿彌陀籤動畫抽籤，私人結果連結與驗證清單 | live |
 | 山中別館殺人事件 | 傳牌、說謊、推理 | beta |
 | 血染鐘樓 | 真人說書人的線上魔典 | beta |
+| 月夜村莊 | 6／9／12 人狼人殺，系統擔任法官；含搗亂者角色、音效與日夜轉場 | beta |
 | 甜點守衛戰 | 1～6 人塔防：蓋迷宮、合成甜點、守住蛋糕（致敬寶石 TD） | beta |
 | 同詞相遇 | 2–12 人每題同時寫一個詞，同詞人越多分越高，最後有合作終局與默契榜 | beta |
 | 點格棋 | 2 人線上對戰，4×4／5×5 盤面，普通與進階（格內有分數）兩種計分 | beta |
@@ -54,6 +55,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 默契字囊團 | `/character-storm` | `server/character-storm/` | [設計文件](docs/design/默契字囊團_設計文件.md)、[UI 修正規格](docs/character-storm-ui-fixes-spec.md)、[詞庫](docs/character-storm-word-list.md)、[詞庫審查](docs/character-storm-word-audit.md) |
 | 山中別館殺人事件 | `/mountain-lodge` | `server/mountain-lodge/` | — |
 | 血染鐘樓 | `/clocktower` | `server/clocktower/` | [規格](docs/clocktower-spec.md)（Phase 1、2 已實作，尚未真人多人實測） |
+| 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md)、[生圖提示詞](docs/werewolf-image-prompts.md) |
 | 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |
 | 點格棋 | `/dots-boxes` | `server/dots-boxes/` | [規格](docs/dots-boxes-spec.md) |
@@ -66,6 +68,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 
 ## 近期更新
 
+- 新增「月夜村莊」（狼人殺）：6／9／12 人板子，系統擔任法官；9／12 人局加入「搗亂者」（發牌時指定一人必須說的台詞）；Web Audio 合成音效與環境音、日夜眼皮轉場、角色牌與背景素材。
 - 新增「點格棋」（2 人線上對戰，含進階計分與合成音效）。
 - 新增「甜點守衛戰」、「同詞相遇」、「分帳」、「爬樓梯抽籤」。
 - 新增 PWA 支援（可安裝、更新提示）。

@@ -67,6 +67,9 @@ const config = {
   voteSeconds: 60,
   pkSeconds: 60,
   nightJitterMs: 1500,   // 每個夜晚步驟固定時長 + 0~此值的隨機抖動
+  nightPreludeSeconds: 3,   // 入夜前的緩衝倒數（讓語音裡還在說話的人有時間關麥）
+  wolfStepExtraSeconds: 10, // 狼人要討論，這一步比其他步驟多給幾秒（公開資訊，全員節奏一致）
+  prankHitMax: 30,          // 搗亂者「他說了」判定的次數上限
   witchSelfSaveRound: 1, // 女巫僅此夜（含）以前可自救
   lastWordsNight: 1,     // 此夜死亡的玩家可留遺言
   timeScale: 1,          // 所有計時的倍率（整合測試調小以加速）
@@ -93,7 +96,7 @@ function normalizeSettings(s = {}) {
   return {
     winMode: WIN_MODES.includes(s.winMode) ? s.winMode : 'auto',
     speakSeconds: SPEAK_CHOICES.includes(Number(s.speakSeconds)) ? Number(s.speakSeconds) : 90,
-    nightStepSeconds: NIGHT_STEP_CHOICES.includes(Number(s.nightStepSeconds)) ? Number(s.nightStepSeconds) : 20,
+    nightStepSeconds: NIGHT_STEP_CHOICES.includes(Number(s.nightStepSeconds)) ? Number(s.nightStepSeconds) : 15,
     deadSeeAll: !!s.deadSeeAll,
   };
 }
@@ -127,6 +130,8 @@ function blankGame() {
     lastGuard: null,
     seerLog: {},       // seerId → [{ round, targetId, isWolf }]
     wolfChat: [],
+    guessStats: {},    // playerId → { hits, total }：夜間預測小遊戲（只供娛樂，不影響遊戲）
+    guessLast: {},     // playerId → { round, targetId, hit }：最近一夜的預測結果（只回給本人）
     prank: null,       // { prankId, targetId, text }：搗亂者指定的發言台詞（整局有效，搗亂者死亡即失效）
     log: [],           // 真相回放
     result: null,      // { winner:'good'|'wolf', reason }
@@ -177,8 +182,10 @@ function nightStepsFor(board) {
   return NIGHT_ORDER.filter(n => (board[n.role] ?? 0) > 0);
 }
 
-function nightStepMs(game, rng = Math.random) {
-  return ms(game.settings.nightStepSeconds) + Math.floor(rng() * config.nightJitterMs * config.timeScale);
+// 每個步驟的固定時長；狼人步驟多給討論時間。步驟時長不看有沒有人持有該角色，全員一致
+function nightStepMs(game, rng = Math.random, stepName = null) {
+  const extra = stepName === 'wolves' ? config.wolfStepExtraSeconds : 0;
+  return ms(game.settings.nightStepSeconds + extra) + Math.floor(rng() * config.nightJitterMs * config.timeScale);
 }
 
 // ── 開局 ────────────────────────────────────────────────────────
@@ -216,7 +223,7 @@ function setPrank(game, playerId, { targetId, text } = {}, rng = Math.random, no
   if (!t || t.left || t.id === playerId) throw new GameError('BAD_TARGET', '請選一位其他玩家');
   const line = String(text ?? '').trim().slice(0, PRANK_TEXT_MAX);
   if (!line) throw new GameError('BAD_TEXT', '請輸入要對方說的話');
-  game.prank = { prankId: playerId, targetId: t.id, text: line };
+  game.prank = { prankId: playerId, targetId: t.id, text: line, hits: [] };
   confirmRole(game, playerId, rng, now);
 }
 
@@ -230,6 +237,7 @@ function ensurePrank(game, rng) {
     prankId: p.id,
     targetId: others[Math.floor(rng() * others.length)].id,
     text: PRANK_POOL[Math.floor(rng() * PRANK_POOL.length)],
+    hits: [],
   };
 }
 
@@ -256,9 +264,11 @@ function beginNight(game, rng = Math.random, now = Date.now()) {
     witchPoison: null,
     seerTarget: null,
     acted: {},                // `${step}:${playerId}` → true（鎖定已行動）
+    guesses: {},              // 夜間預測：playerId → 猜今晚出局的人（只存伺服器，不廣播）
+    startsAt: now + ms(config.nightPreludeSeconds), // 緩衝倒數結束 = 第一步開始
   };
   game.phase = 'night';
-  game.endsAt = now + nightStepMs(game, rng);
+  game.endsAt = game.night.startsAt + nightStepMs(game, rng, steps[0]?.step);
 }
 
 const currentStep = game => (game.phase === 'night' ? game.night.steps[game.night.idx] : null);
@@ -353,7 +363,7 @@ function endNightStep(game, rng, now) {
   if (currentStep(game).step === 'wolves') night.wolfTarget = tallyWolfTarget(game, rng);
   night.idx += 1;
   if (night.idx < night.steps.length) {
-    game.endsAt = now + nightStepMs(game, rng);
+    game.endsAt = now + nightStepMs(game, rng, night.steps[night.idx].step);
   } else {
     resolveNight(game, now);
   }
@@ -388,6 +398,16 @@ function resolveNight(game, now) {
     else deaths.push({ id: n.witchPoison, cause: 'poison' });
   }
   game.lastGuard = n.guardTarget; // 沒守人 → 重置，隔天可守任何人
+
+  // 夜間預測計分：猜中「今晚有人出局」的名單內任一人就算中（死者名單此時尚未公布，結算後才算）
+  const deadIds = new Set(deaths.map(d => d.id));
+  for (const [pid, targetId] of Object.entries(n.guesses ?? {})) {
+    const st = (game.guessStats[pid] ??= { hits: 0, total: 0 });
+    const hit = deadIds.has(targetId);
+    st.total += 1;
+    if (hit) st.hits += 1;
+    game.guessLast[pid] = { round: game.round, targetId, hit };
+  }
 
   const order = new Map(game.seats.map((s, i) => [s.id, i]));
   deaths.sort((a, b) => order.get(a.id) - order.get(b.id));
@@ -634,6 +654,34 @@ function advance(game, rng = Math.random, now = Date.now()) {
   }
 }
 
+// ── 夜間預測小遊戲 ───────────────────────────────────────────────
+// 所有人（含死者、沒有技能的人）都可以猜「今晚誰會出局」，純娛樂。
+// target = null 表示取消。預測只存伺服器、只回給本人，不影響夜晚結算。
+function nightGuess(game, playerId, target) {
+  if (game.phase !== 'night') throw new GameError('BAD_PHASE', '只有夜晚能預測');
+  const s = seatOf(game, playerId);
+  if (!s || s.left) throw new GameError('FORBIDDEN', '你不在這一局');
+  if (target === null || target === undefined) { delete game.night.guesses[playerId]; return; }
+  targetAlive(game, target);
+  game.night.guesses[playerId] = target;
+}
+
+// ── 搗亂者判定 ───────────────────────────────────────────────────
+// 搗亂者聽語音時，自己判定「他說了」；純記錄、結算回放顯示勳章，不影響勝負。
+// 搗亂者死亡後仍可記錄已發生的成功（指定效果本身已因他死亡而失效）。
+function prankConfirm(game, playerId, undo = false) {
+  if (game.phase === 'lobby' || game.phase === 'dealing' || game.phase === 'finished') {
+    throw new GameError('BAD_PHASE', '現在不能記錄');
+  }
+  const pr = game.prank;
+  if (!pr || pr.prankId !== playerId) throw new GameError('FORBIDDEN', '你不是搗亂者');
+  const s = seatOf(game, playerId);
+  if (!s || s.left) throw new GameError('FORBIDDEN', '你已離開這一局');
+  if (undo) { pr.hits.pop(); return; }
+  if (pr.hits.length >= config.prankHitMax) throw new GameError('TOO_MANY', '次數已達上限');
+  pr.hits.push({ round: game.round });
+}
+
 // ── 狼人頻道 ────────────────────────────────────────────────────
 function wolfChat(game, playerId, text, now = Date.now()) {
   if (game.phase !== 'night') throw new GameError('BAD_PHASE', '只有夜晚能使用狼人頻道');
@@ -645,6 +693,16 @@ function wolfChat(game, playerId, text, now = Date.now()) {
   game.wolfChat.push(msg);
   if (game.wolfChat.length > WOLF_CHAT_CAP) game.wolfChat.shift();
   return msg;
+}
+
+// 結算用：預測統計（只列有猜過的人）與「最神算子」（猜中最多且至少 1 次）
+function guessSummary(game) {
+  const stats = Object.entries(game.guessStats)
+    .filter(([, st]) => st.total > 0)
+    .map(([id, st]) => ({ id, hits: st.hits, total: st.total }))
+    .sort((a, b) => b.hits - a.hits || a.total - b.total);
+  const top = stats.length ? stats[0].hits : 0;
+  return { stats, bestIds: top > 0 ? stats.filter(x => x.hits === top).map(x => x.id) : [] };
 }
 
 // 夜晚死因（狼刀 / 毒殺）在結算前不公布；放逐、獵人開槍、離開是公開事件
@@ -683,7 +741,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
       round: game.vote.round, candidates: game.vote.candidates,
       votedIds: Object.keys(game.vote.votes), voterIds: voterIds(game),
     } : null,
-    night: game.night ? { stepNo: game.night.idx + 1, stepTotal: game.night.steps.length } : null,
+    night: game.night ? { stepNo: game.night.idx + 1, stepTotal: game.night.steps.length, startsAt: game.night.startsAt } : null,
     me: null,
     result: null,
   };
@@ -694,7 +752,12 @@ function buildView(game, viewerId = null, now = Date.now()) {
       id: me.id, seatNo: me.seatNo, role: me.role, roleName: r.name, team: r.team, alive: me.alive,
       confirmed: me.confirmed, prompt: null, wolfMates: [], wolfMarks: null, wolfChat: null,
       witch: null, seerLog: null, myVote: null, prank: null, mission: null,
+      guess: null, guessLast: null, guessStats: null,
     };
+    // 夜間預測：只回給本人（所有人拿到的欄位結構一致，不因角色而不同）
+    if (game.night) my.guess = game.night.guesses[me.id] ?? null;
+    my.guessLast = game.guessLast[me.id] ?? null;
+    my.guessStats = game.guessStats[me.id] ?? { hits: 0, total: 0 };
     if (me.role === 'wolf') {
       my.wolfMates = wolfSeats(game).filter(w => w.id !== me.id).map(w => w.id);
       if (game.night || game.wolfChat.length) {
@@ -709,7 +772,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
     const pr = game.prank;
     if (pr) {
       const pranker = seatOf(game, pr.prankId);
-      if (me.id === pr.prankId) my.prank = { targetId: pr.targetId, text: pr.text };
+      if (me.id === pr.prankId) my.prank = { targetId: pr.targetId, text: pr.text, hits: pr.hits.length };
       if (me.id === pr.targetId && me.alive && pranker?.alive && !pranker.left) my.mission = { text: pr.text };
     }
 
@@ -738,6 +801,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
       wolfChat: game.wolfChat,
       seerLog: game.seerLog,
       prank: game.prank,
+      guess: guessSummary(game),
     };
   }
   return view;
@@ -748,6 +812,6 @@ module.exports = {
   config, GameError, shuffle, isBotId,
   normalizeSettings, createLobby, resetToLobby, setSettings, addBots, removeBots,
   seatOf, aliveSeats, holdersOf, currentStep, currentSpeakerId, voterIds, winModeFor, nightStepsFor,
-  startGame, confirmRole, setPrank, beginNight, nightAct, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
+  startGame, confirmRole, setPrank, beginNight, nightAct, nightGuess, prankConfirm, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,
   checkWin, playerLeft, advance, buildView,
 };
