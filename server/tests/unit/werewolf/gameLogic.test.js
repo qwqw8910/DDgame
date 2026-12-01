@@ -1,0 +1,382 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../../../werewolf/gameLogic');
+
+const ids = n => Array.from({ length: n }, (_, i) => `p${i + 1}`);
+const humans = n => ids(n).map(id => ({ id, nickname: id.toUpperCase() }));
+
+// 開一局並指定角色（p1.. 依序）：roles 例如 ['wolf','wolf','seer','witch','villager','villager']
+function mk(roles, settings = {}) {
+  const game = L.createLobby(settings);
+  L.startGame(game, humans(roles.length));
+  // 座位順序固定為 p1..pN（startGame 預設會洗牌）
+  game.seats.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  game.seats.forEach((s, i) => { s.seatNo = i + 1; });
+  roles.forEach((r, i) => { L.seatOf(game, `p${i + 1}`).role = r; });
+  return game;
+}
+const R6 = ['wolf', 'wolf', 'seer', 'witch', 'villager', 'villager'];
+const R9 = ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'hunter', 'villager', 'villager', 'villager'];
+const R12 = ['wolf', 'wolf', 'wolf', 'wolf', 'seer', 'witch', 'hunter', 'guard', 'villager', 'villager', 'villager', 'villager'];
+
+const zero = () => 0; // rng：永遠取第一個
+const toNight1 = game => { L.advance(game, zero); }; // dealing → night
+
+// 走完一整晚：acts 為各步驟的動作函式 { wolves, guard, witch, seer }，沒給的步驟直接推進
+function runNight(game, acts = {}) {
+  assert.equal(game.phase, 'night');
+  while (game.phase === 'night') {
+    const cur = L.currentStep(game);
+    const fn = acts[cur.step];
+    if (fn) fn(game);
+    L.advance(game, zero);
+  }
+}
+const wolfKill = target => g => {
+  for (const w of g.seats.filter(s => s.role === 'wolf' && s.alive)) L.nightAct(g, w.id, { target });
+};
+// 夜晚結算完 → 處理 dawn 與遺言 / 獵人，直到進入 speak 或 finished
+function toDay(game) {
+  let guard = 20;
+  while (!['speak', 'finished'].includes(game.phase) && guard--) {
+    if (game.phase === 'hunter') L.hunterShoot(game, game.actorId, null, zero);
+    else L.advance(game, zero);
+  }
+}
+const aliveCount = g => L.aliveSeats(g).length;
+function voteAll(g, target) {
+  for (const id of L.voterIds(g)) L.castVote(g, id, id === target ? 'abstain' : target, zero);
+}
+
+test('預設板子：6 / 9 / 12 人角色張數正確', () => {
+  for (const n of [6, 9, 12]) {
+    const game = L.createLobby();
+    L.startGame(game, humans(n));
+    assert.equal(game.seats.length, n);
+    assert.equal(game.seats.filter(s => s.role === 'wolf').length, L.BOARDS[n].wolf);
+    assert.equal(game.phase, 'dealing');
+  }
+});
+
+test('人數不是 6 / 9 / 12 → 拒絕開始', () => {
+  const game = L.createLobby();
+  assert.throws(() => L.startGame(game, humans(7)), { code: 'BAD_COUNT' });
+  assert.equal(game.phase, 'lobby');
+});
+
+test('勝負模式 auto：6 人屠城、9 人屠邊', () => {
+  assert.equal(mk(R6).winMode, 'city');
+  assert.equal(mk(R9).winMode, 'edge');
+  assert.equal(mk(R9, { winMode: 'city' }).winMode, 'city');
+});
+
+test('夜晚步驟只含板子裡有的角色（6 人無守衛）', () => {
+  const g6 = mk(R6); toNight1(g6);
+  assert.deepEqual(g6.night.steps.map(s => s.step), ['wolves', 'witch', 'seer']);
+  const g12 = mk(R12); toNight1(g12);
+  assert.deepEqual(g12.night.steps.map(s => s.step), ['guard', 'wolves', 'witch', 'seer']);
+});
+
+test('狼人擊殺：無人保護 → 目標死亡', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g, { wolves: wolfKill('p5') });
+  assert.equal(L.seatOf(g, 'p5').alive, false);
+  assert.deepEqual(g.dawn.deaths, [{ id: 'p5', cause: 'wolves' }]);
+});
+
+test('狼人意見不一致：多數決；平票隨機取其一；空刀 = 平安夜', () => {
+  const g = mk(R9); toNight1(g);
+  runNight(g, { wolves: (x) => { L.nightAct(x, 'p1', { target: 'p7' }); L.nightAct(x, 'p2', { target: 'p7' }); L.nightAct(x, 'p3', { target: 'p8' }); } });
+  assert.equal(g.dawn.deaths[0].id, 'p7');
+
+  const g2 = mk(R9); toNight1(g2);
+  runNight(g2, { wolves: (x) => { L.nightAct(x, 'p1', { target: 'p7' }); L.nightAct(x, 'p2', { target: 'p8' }); } });
+  assert.equal(g2.dawn.deaths.length, 1);
+  assert.ok(['p7', 'p8'].includes(g2.dawn.deaths[0].id));
+
+  const g3 = mk(R9); toNight1(g3);
+  runNight(g3);
+  assert.deepEqual(g3.dawn.deaths, []);
+});
+
+test('守衛守住 / 女巫解藥救人 → 不死；同守同救（奶穿）→ 死亡', () => {
+  const guarded = mk(R12); toNight1(guarded);
+  runNight(guarded, { guard: g => L.nightAct(g, 'p8', { target: 'p9' }), wolves: wolfKill('p9') });
+  assert.deepEqual(guarded.dawn.deaths, []);
+
+  const saved = mk(R12); toNight1(saved);
+  runNight(saved, { wolves: wolfKill('p9'), witch: g => L.nightAct(g, 'p6', { save: true }) });
+  assert.deepEqual(saved.dawn.deaths, []);
+  assert.equal(saved.witch.antidote, false);
+
+  const both = mk(R12); toNight1(both);
+  runNight(both, {
+    guard: g => L.nightAct(g, 'p8', { target: 'p9' }), wolves: wolfKill('p9'),
+    witch: g => L.nightAct(g, 'p6', { save: true }),
+  });
+  assert.deepEqual(both.dawn.deaths, [{ id: 'p9', cause: 'wolves' }]);
+});
+
+test('守衛不能連續兩晚守同一人', () => {
+  const g = mk(R12); toNight1(g);
+  runNight(g, { guard: x => L.nightAct(x, 'p8', { target: 'p9' }) });
+  L.beginNight(g, zero); // 直接進第二夜
+  assert.throws(() => L.nightAct(g, 'p8', { target: 'p9' }), { code: 'GUARD_REPEAT' });
+  L.nightAct(g, 'p8', { target: 'p10' });
+});
+
+test('女巫：毒藥致死且不能開槍；同晚只能一瓶；沒人被襲擊時不能救', () => {
+  const g = mk(R12); toNight1(g);
+  runNight(g, { witch: x => L.nightAct(x, 'p6', { poison: 'p7' }) });
+  assert.deepEqual(g.dawn.deaths, [{ id: 'p7', cause: 'poison' }]);
+  assert.equal(g.witch.poison, false);
+  assert.equal(g.queue.some(q => q.type === 'hunter'), false); // 獵人被毒 → 不能開槍
+
+  const g2 = mk(R12); toNight1(g2);
+  L.advance(g2, zero); // 守衛 → 狼人
+  L.advance(g2, zero); // 狼人 → 女巫
+  assert.throws(() => L.nightAct(g2, 'p6', { save: true, poison: 'p9' }), { code: 'ONE_POTION' });
+  assert.throws(() => L.nightAct(g2, 'p6', { save: true }), { code: 'BAD_TARGET' });
+});
+
+test('女巫自救只限第一晚', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g, { wolves: wolfKill('p4'), witch: x => L.nightAct(x, 'p4', { save: true }) });
+  assert.deepEqual(g.dawn.deaths, []);
+
+  const g2 = mk(R6); toNight1(g2);
+  L.beginNight(g2, zero); // 第 2 夜
+  assert.equal(g2.round, 2);
+  g2.night.idx = 1; g2.night.wolfTarget = 'p4'; // 走到女巫步驟，被刀的是女巫
+  assert.throws(() => L.nightAct(g2, 'p4', { save: true }), { code: 'NO_SELF_SAVE' });
+});
+
+test('夜晚行動：非該步驟 / 非持有者 / 重複行動 都被擋下', () => {
+  const g = mk(R9); toNight1(g);
+  assert.throws(() => L.nightAct(g, 'p4', { target: 'p1' }), { code: 'FORBIDDEN' }); // 預言家在狼人步驟
+  assert.throws(() => L.nightAct(g, 'p7', { target: 'p1' }), { code: 'FORBIDDEN' }); // 平民永遠沒有步驟
+  L.advance(g, zero); // → 女巫
+  L.advance(g, zero); // → 預言家
+  assert.throws(() => L.nightAct(g, 'p7', { target: 'p1' }), { code: 'FORBIDDEN' });
+  L.nightAct(g, 'p4', { target: 'p1' });
+  assert.throws(() => L.nightAct(g, 'p4', { target: 'p2' }), { code: 'ALREADY_ACTED' });
+  assert.deepEqual(g.seerLog.p4, [{ round: 1, targetId: 'p1', isWolf: true }]);
+});
+
+test('獵人被狼人殺死可開槍', () => {
+  const g = mk(R9); toNight1(g);
+  runNight(g, { wolves: wolfKill('p6') });
+  assert.equal(g.phase, 'dawn');
+  L.advance(g, zero); // dawn → 遺言（第一夜）
+  assert.equal(g.phase, 'lastwords');
+  L.endLastWords(g, 'p6', zero);
+  assert.equal(g.phase, 'hunter');
+  L.hunterShoot(g, 'p6', 'p1', zero);
+  assert.equal(L.seatOf(g, 'p1').alive, false);
+  assert.equal(L.seatOf(g, 'p1').cause, 'shot');
+  assert.equal(g.phase, 'speak');
+});
+
+test('投票：最高票放逐，遺言後入夜；公開票型', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g); toDay(g);
+  assert.equal(g.phase, 'speak');
+  while (g.phase === 'speak') L.advance(g, zero);
+  assert.equal(g.phase, 'vote');
+  voteAll(g, 'p1');
+  assert.equal(g.phase, 'exile');
+  assert.equal(g.lastVote.exiledId, 'p1');
+  assert.equal(g.lastVote.votes.p2, 'p1');
+  L.advance(g, zero);
+  assert.equal(g.phase, 'lastwords');
+  L.endLastWords(g, 'p1', zero);
+  assert.equal(g.phase, 'night');
+  assert.equal(g.round, 2);
+});
+
+test('平票 → PK → 第二輪；仍平票則無人出局', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g); toDay(g);
+  while (g.phase === 'speak') L.advance(g, zero);
+  L.voterIds(g).forEach((id, i) => L.castVote(g, id, i < 3 ? 'p3' : 'p4', zero)); // 6 人：3 對 3
+  assert.equal(g.phase, 'pk');
+  assert.deepEqual(g.speak.order, ['p3', 'p4']);
+  while (g.phase === 'pk') L.advance(g, zero);
+  assert.equal(g.phase, 'vote');
+  assert.equal(g.vote.round, 2);
+  assert.deepEqual(L.voterIds(g).sort(), ['p1', 'p2', 'p5', 'p6']); // 候選人不能投票
+  assert.throws(() => L.castVote(g, 'p1', 'p5', zero), { code: 'BAD_TARGET' });
+  L.castVote(g, 'p1', 'p3', zero); L.castVote(g, 'p2', 'p3', zero);
+  L.castVote(g, 'p5', 'p4', zero); L.castVote(g, 'p6', 'p4', zero);
+  assert.equal(g.phase, 'exile');
+  assert.equal(g.lastVote.exiledId, null);
+  assert.equal(g.lastVote.tie, true);
+  assert.equal(aliveCount(g), 6);
+});
+
+test('全員棄票 → 無人出局', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g); toDay(g);
+  while (g.phase === 'speak') L.advance(g, zero);
+  for (const id of L.voterIds(g)) L.castVote(g, id, 'abstain', zero);
+  assert.equal(g.phase, 'exile');
+  assert.equal(g.lastVote.exiledId, null);
+});
+
+test('放逐最後一隻狼 → 遺言後結算為好人勝', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g); toDay(g);
+  L.seatOf(g, 'p2').alive = false; // 另一隻狼已出局
+  while (g.phase === 'speak') L.advance(g, zero);
+  voteAll(g, 'p1');
+  L.advance(g, zero);
+  L.endLastWords(g, 'p1', zero);
+  assert.equal(g.phase, 'finished');
+  assert.equal(g.result.winner, 'good');
+  assert.deepEqual(g.winnerIds.sort(), ['p3', 'p4', 'p5', 'p6']);
+});
+
+test('勝負：屠邊（神職全滅 / 平民全滅）與屠城', () => {
+  const edge = mk(R9, { winMode: 'edge' });
+  ['p4', 'p5', 'p6'].forEach(id => { L.seatOf(edge, id).alive = false; });
+  assert.deepEqual(L.checkWin(edge), { winner: 'wolf', reason: 'gods-out' });
+
+  const edge2 = mk(R9, { winMode: 'edge' });
+  ['p7', 'p8', 'p9'].forEach(id => { L.seatOf(edge2, id).alive = false; });
+  assert.deepEqual(L.checkWin(edge2), { winner: 'wolf', reason: 'villagers-out' });
+
+  const city = mk(R9, { winMode: 'city' });
+  ['p4', 'p5', 'p6'].forEach(id => { L.seatOf(city, id).alive = false; });
+  assert.equal(L.checkWin(city), null); // 屠城：還有平民
+  ['p7', 'p8', 'p9'].forEach(id => { L.seatOf(city, id).alive = false; });
+  assert.deepEqual(L.checkWin(city), { winner: 'wolf', reason: 'all-good-out' });
+});
+
+test('夜晚殺光最後神職（屠邊）→ 結算為狼人勝，winnerIds 為狼人真人', () => {
+  const g = mk(R6, { winMode: 'edge' }); toNight1(g);
+  L.seatOf(g, 'p3').alive = false; // 預言家已死
+  runNight(g, { wolves: wolfKill('p4') }); // 女巫被殺 → 神職全滅
+  toDay(g);
+  assert.equal(g.phase, 'finished');
+  assert.equal(g.result.winner, 'wolf');
+  assert.deepEqual(g.winnerIds.sort(), ['p1', 'p2']);
+});
+
+test('主動離開：座位出局、整局繼續；好人全部離開則狼人勝', () => {
+  const g = mk(R6); toNight1(g);
+  L.playerLeft(g, 'p5', zero);
+  assert.equal(L.seatOf(g, 'p5').left, true);
+  assert.equal(L.seatOf(g, 'p5').alive, false);
+  assert.equal(g.phase, 'night');
+  ['p3', 'p4', 'p6'].forEach(id => L.playerLeft(g, id, zero));
+  assert.equal(g.phase, 'finished');
+  assert.equal(g.result.winner, 'wolf');
+});
+
+test('視圖隱私：他人角色為 null、狼人看得到同伴、預言家紀錄只給預言家', () => {
+  const g = mk(R9); toNight1(g);
+  const v1 = L.buildView(g, 'p1'); // 狼人
+  assert.equal(v1.me.role, 'wolf');
+  assert.deepEqual(v1.me.wolfMates.sort(), ['p2', 'p3']);
+  assert.ok(v1.seats.every(s => s.role === null));
+  const v7 = L.buildView(g, 'p7'); // 平民
+  assert.deepEqual(v7.me.wolfMates, []);
+  assert.equal(v7.me.prompt, null);
+  assert.equal(v7.me.wolfChat, null);
+  const spec = L.buildView(g, null);
+  assert.equal(spec.me, null);
+  assert.ok(spec.seats.every(s => s.role === null));
+  assert.equal(JSON.stringify(spec.seats).includes('wolf'), false);
+
+  // 夜晚提示：只有輪到的角色（且存活）才有
+  assert.deepEqual(L.buildView(g, 'p1').me.prompt, { step: 'wolves', done: false });
+  assert.equal(L.buildView(g, 'p4').me.prompt, null);
+  L.advance(g, zero); L.advance(g, zero); // → 預言家
+  L.nightAct(g, 'p4', { target: 'p1' });
+  assert.equal(L.buildView(g, 'p4').me.seerLog.length, 1);
+  assert.equal(L.buildView(g, 'p5').me.seerLog, null);
+  assert.equal(JSON.stringify(L.buildView(g, 'p1')).includes('isWolf'), false);
+});
+
+test('夜晚步驟的公開資訊不洩漏角色：night 只有 stepNo / stepTotal', () => {
+  const g = mk(R9); toNight1(g);
+  assert.deepEqual(L.buildView(g, 'p7').night, { stepNo: 1, stepTotal: 3 });
+});
+
+test('死者視圖預設看不到身份、deadSeeAll 可看；結算後公開全部身份與回放', () => {
+  const g = mk(R6, { deadSeeAll: false }); toNight1(g);
+  L.seatOf(g, 'p5').alive = false;
+  assert.ok(L.buildView(g, 'p5').seats.every(s => s.role === null));
+  g.settings.deadSeeAll = true;
+  assert.equal(L.buildView(g, 'p5').seats.find(s => s.id === 'p1').role, 'wolf');
+  assert.equal(L.buildView(g, 'p6').seats.find(s => s.id === 'p1').role, null); // 活人仍看不到
+
+  g.settings.deadSeeAll = false;
+  g.phase = 'finished'; g.result = { winner: 'good', reason: 'wolves-out' }; g.winnerIds = [];
+  const v = L.buildView(g, 'p6');
+  assert.equal(v.result.roles.p1, 'wolf');
+  assert.ok(v.seats.every(s => s.role));
+});
+
+test('狼人頻道：只有夜晚的狼人能發言，視圖只給狼人', () => {
+  const g = mk(R6); toNight1(g);
+  assert.ok(L.wolfChat(g, 'p1', ' 今晚刀 5 號 '));
+  assert.throws(() => L.wolfChat(g, 'p5', 'hi'), { code: 'FORBIDDEN' });
+  assert.equal(L.buildView(g, 'p2').me.wolfChat[0].text, '今晚刀 5 號');
+  assert.equal(L.buildView(g, 'p5').me.wolfChat, null);
+  assert.equal(JSON.stringify(L.buildView(g, null)).includes('今晚刀'), false);
+});
+
+test('重置回大廳：保留設定與機器人', () => {
+  const g = mk(R6, { winMode: 'edge', speakSeconds: 60 });
+  g.bots = [{ id: 'bot-1', nickname: 'b' }];
+  L.resetToLobby(g);
+  assert.equal(g.phase, 'lobby');
+  assert.equal(g.settings.winMode, 'edge');
+  assert.equal(g.settings.speakSeconds, 60);
+  assert.equal(g.bots.length, 1);
+  assert.equal(g.seats.length, 0);
+});
+
+test('機器人補滿人數後可開局，winnerIds 不含機器人', () => {
+  const g = L.createLobby();
+  L.addBots(g, 6, 1);
+  assert.equal(g.bots.length, 5);
+  L.startGame(g, humans(1));
+  assert.equal(g.seats.length, 6);
+  assert.equal(g.seats.filter(s => s.bot).length, 5);
+  g.seats.filter(s => s.role !== 'wolf').forEach(s => { s.alive = false; }); // 好人全滅 → 狼人勝
+  L.playerLeft(g, 'p1', zero);
+  assert.equal(g.phase, 'finished');
+  assert.deepEqual(g.winnerIds, []); // 贏的都是機器人 / 已離開者，不計分
+});
+
+test('死因隱藏：夜晚死亡在結算前只公布「昨夜出局」，dawn 不含死因', () => {
+  const g = mk(R6); toNight1(g);
+  runNight(g, { wolves: wolfKill('p5'), witch: x => L.nightAct(x, 'p4', { poison: 'p6' }) });
+  const v = L.buildView(g, 'p3');
+  assert.deepEqual(v.dawn.deaths, [{ id: 'p5' }, { id: 'p6' }]);
+  assert.equal(v.seats.find(s => s.id === 'p5').cause, 'night');
+  assert.equal(v.seats.find(s => s.id === 'p6').cause, 'night');
+  g.phase = 'finished'; g.result = { winner: 'wolf', reason: 'all-good-out' }; g.winnerIds = [];
+  assert.equal(L.buildView(g, 'p3').seats.find(s => s.id === 'p6').cause, 'poison');
+});
+
+test('互動入口不傳 rng / now 時，下一階段的 endsAt 必須是有效時間（回歸：曾為 NaN 導致卡在發言）', () => {
+  const g = mk(R9); toNight1(g);
+  runNight(g, { wolves: wolfKill('p6') });
+  L.advance(g); // dawn → 遺言
+  L.endLastWords(g, 'p6');
+  assert.ok(Number.isFinite(g.endsAt), 'hunter endsAt');
+  L.hunterShoot(g, 'p6', null);
+  assert.equal(g.phase, 'speak');
+  assert.ok(Number.isFinite(g.endsAt), 'speak endsAt');
+  L.endSpeech(g, g.speak.order[0]);
+  assert.ok(Number.isFinite(g.endsAt), 'next speaker endsAt');
+  while (g.phase === 'speak') L.advance(g);
+  for (const id of L.voterIds(g)) L.castVote(g, id, 'abstain');
+  assert.equal(g.phase, 'exile');
+  assert.ok(Number.isFinite(g.endsAt), 'exile endsAt');
+});
