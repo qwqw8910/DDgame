@@ -185,6 +185,18 @@ export const tools = [
     tags: ['雙人', '遊戲', '策略'],
   },
   {
+    id: 'quoridor',
+    name: '步步為營',
+    tagline: '搶先走到對面，也能放擋板拉長對手的路',
+    description: '雙人 · 對戰 · 策略\n9×9 棋盤，跳棋與擋板！',
+    emoji: '🧱',
+    color: 'blue',
+    route: '/quoridor',
+    externalUrl: null,
+    status: 'beta',
+    tags: ['雙人', '遊戲', '策略'],
+  },
+  {
     id: 'webp-compress',
     name: '圖片壓縮',
     tagline: '拖進來就壓，圖片不上傳',
