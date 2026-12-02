@@ -39,22 +39,48 @@
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
                 @invite="handleCopyLink" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
-                    <p class="m-0 text-lg text-ink">經典模式 · 2 人</p>
-                    <p class="m-0 mt-2 text-base leading-relaxed text-ink-muted">
-                        先走到對面底線的人獲勝，每人 {{ WALLS_PER_PLAYER }} 片擋板。先手每局輪流交換。
+                    <p :id="playersLabelId" class="m-0 mb-2 text-base text-ink-muted">人數</p>
+                    <ToggleGroupRoot type="single" :model-value="String(opts.players)" :disabled="!roomState.isHost" :loop="false"
+                        :aria-labelledby="playersLabelId" class="grid grid-cols-2 gap-2 max-sm:grid-cols-1"
+                        @update:model-value="v => { if (v) setOptions({ players: Number(v) }) }">
+                        <ToggleGroupItem v-for="c in PLAYER_CHOICES" :key="c.value" :value="String(c.value)"
+                            :disabled="c.value < roomState.players.length" :class="choiceClass">
+                            <span class="text-lg text-ink">{{ c.title }}</span>
+                            <span class="text-base leading-snug text-ink-muted">{{ c.desc }}</span>
+                        </ToggleGroupItem>
+                    </ToggleGroupRoot>
+                    <p v-if="roomState.players.length > 2 && roomState.isHost" class="m-0 mt-2 text-base text-ink-faint">
+                        目前已有 {{ roomState.players.length }} 人入座，無法改成更少人數；要先請人離開或踢人。
+                    </p>
+
+                    <p class="m-0 mt-4 text-base leading-relaxed text-ink-muted">
+                        <template v-if="opts.players === 4">
+                            經典模式 · 4 人：每人 {{ WALLS_BY_PLAYERS[4] }} 片擋板，順時針輪流（下 → 左 → 上 → 右）。
+                            四人從四邊出發，各自要走到正對面的那一邊：下方走到上緣、上方走到下緣、左方走到右緣、右方走到左緣。
+                            中途投降或離開的人棋子退場、擋板留在盤上，剩最後一人時由他獲勝。
+                        </template>
+                        <template v-else>
+                            經典模式 · 2 人：先走到對面底線的人獲勝，每人 {{ WALLS_BY_PLAYERS[2] }} 片擋板。
+                        </template>
+                        先手每局輪流交換。
                     </p>
                 </template>
             </RoomLobby>
 
             <!-- ═════════ 對局／結算 ═════════ -->
             <template v-else>
-                <div class="grid grid-cols-2 gap-3 max-sm:gap-2">
-                    <QdPlayerCard v-for="seat in seats" :key="seat" :seat="seat" :name="nameOfSeat(seat)"
-                        :initial="initials[seat]" :walls-left="view.wallsLeft[seat]" :goal="view.goals[seat]"
-                        :dist="view.dist[seat]" :show-dist="showDist"
-                        :active="phase === 'playing' && view.turn === seat" :is-me="view.mySeat === seat"
-                        :online="isOnlineSeat(seat)" :out="view.active[seat] === false" :outcome="outcomeOfSeat(seat)" />
-                </div>
+                <!-- 玩家卡依回合順序排列（4 人：下 → 左 → 上 → 右），閱讀順序 = 出手順序 -->
+                <ol class="m-0 grid list-none grid-cols-2 gap-3 p-0 max-sm:gap-2" aria-label="玩家，依出手順序">
+                    <li v-for="seat in orderedSeats" :key="seat" class="min-w-0">
+                        <QdPlayerCard :seat="seat" :name="nameOfSeat(seat)"
+                            :initial="initials[seat]" :walls-left="view.wallsLeft[seat]" :goal="view.goals[seat]"
+                            :position="opts.players === 4 ? SEAT_POSITION[seat] : ''"
+                            :dist="view.dist[seat]" :show-dist="showDist"
+                            :active="phase === 'playing' && view.turn === seat" :is-me="view.mySeat === seat"
+                            :online="isOnlineSeat(seat)" :out="view.active[seat] === false"
+                            :skipped="skippedSeats.includes(seat)" :outcome="outcomeOfSeat(seat)" />
+                    </li>
+                </ol>
 
                 <p class="m-0 text-center text-lg text-ink" role="status" aria-live="polite">{{ statusText }}</p>
 
@@ -113,8 +139,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, useId, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
 import { useQuoridor } from '../composables/useQuoridor.js'
 import { useQuoridorSfx } from '../composables/useQuoridorSfx.js'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
@@ -128,14 +155,14 @@ import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import QdBoard from '../components/QdBoard.vue'
 import QdPlayerCard from '../components/QdPlayerCard.vue'
 import QdSoundButton from '../components/QdSoundButton.vue'
-import { END_REASON_TEXT } from '../data/constants.js'
+import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4 } from '../data/constants.js'
 
 const route = useRoute()
 const router = useRouter()
 
 const {
     state, roomState, connect,
-    start, move, placeWall, resign, restart,
+    setOptions, start, move, placeWall, resign, restart,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useQuoridor()
@@ -148,8 +175,8 @@ const primaryBtn = `${btnBase} bg-brand text-on-brand`
 const secondaryBtn = `${btnBase} bg-raised text-ink shadow-(--shadow-tile) enabled:hover:bg-fill`
 const segClass = on => `inline-flex h-9 cursor-pointer items-center justify-center rounded-full border-0 px-4 text-base transition-[background-color] duration-150 ease-soft disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none ${on ? 'bg-brand text-on-brand' : 'bg-transparent text-ink enabled:hover:bg-hairline'}`
 
-// 每人擋板數（2 人局 10 片；與伺服器 WALLS_BY_PLAYERS 一致，只用於大廳說明文字）
-const WALLS_PER_PLAYER = 10
+const choiceClass = 'flex min-h-11 flex-col items-start gap-1 rounded-inset border-0 p-3 text-left transition-[background-color,box-shadow] duration-150 ease-soft enabled:cursor-pointer disabled:cursor-default disabled:opacity-40 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline data-[state=on]:bg-brand-soft data-[state=on]:shadow-[inset_0_0_0_2px_var(--color-brand)] data-[state=on]:enabled:hover:bg-brand-soft'
+const playersLabelId = useId()
 
 // ── Toast ─────────────────────────────────────────────────────────
 const toast = ref({ show: false, msg: '', type: '' })
@@ -198,6 +225,10 @@ const names = computed(() => view.value?.names ?? {})
 const opts = computed(() => view.value?.options ?? { players: 2, mode: 'classic' })
 const isPlayer = computed(() => (view.value?.mySeat ?? -1) >= 0)
 const seats = computed(() => (view.value?.players ?? []).map((_, i) => i))
+// 出手順序：與 server/quoridor/gameLogic.js 的 TURN_ORDERS 一致（只用於排版與提示文字）
+const orderedSeats = computed(() => (seats.value.length === 4 ? TURN_ORDER_4 : seats.value))
+// 剛被自動跳過的座位（留在卡片上直到下一手）
+const skippedSeats = computed(() => (phase.value === 'playing' ? view.value?.last?.passed ?? [] : []))
 
 const nameOfSeat = seat => names.value[view.value?.players?.[seat]] ?? ''
 const isOnlineSeat = seat => view.value?.online?.[view.value?.players?.[seat]] !== false
@@ -219,33 +250,55 @@ const headerProgress = computed(() => {
     return `${v.options.players} 人 · 經典`
 })
 
+// 下一位會輪到的在場玩家（不考慮自動跳過，只用於提示）
+const nextSeat = computed(() => {
+    const v = view.value
+    const order = orderedSeats.value
+    const i = order.indexOf(v.turn)
+    for (let k = 1; k < order.length; k++) {
+        const s = order[(i + k) % order.length]
+        if (v.active[s]) return s
+    }
+    return -1
+})
+const label = seat => (view.value.mySeat === seat ? '你' : nameOfSeat(seat) || '玩家')
+
 const statusText = computed(() => {
     const v = view.value
     if (phase.value === 'finished') return '對局結束'
+    const four = opts.value.players === 4
+    const next = four && nextSeat.value >= 0 && nextSeat.value !== v.turn ? `，下一位是${label(nextSeat.value)}` : ''
     if (v.mySeat >= 0) {
         if (v.active[v.mySeat] === false) return '你已退場，觀看其他人繼續'
-        if (v.turn === v.mySeat) return mode.value === 'wall' ? '放一片擋板，拉長對手的路' : '輪到你了'
-        return `等待 ${nameOfSeat(v.turn) || '對手'} 下棋…`
+        if (v.turn === v.mySeat) return (mode.value === 'wall' ? '放一片擋板，拉長對手的路' : '輪到你了') + next
+        return `輪到 ${label(v.turn)}${four ? `（${SEAT_POSITION[v.turn]}）` : ''}${next}`
     }
-    return `輪到 ${nameOfSeat(v.turn) || '玩家'}`
+    return `輪到 ${label(v.turn)}${four ? `（${SEAT_POSITION[v.turn]}）` : ''}${next}`
 })
 
 const resultTitle = computed(() => {
     const v = view.value
-    if (v.winner === null) return '和局'
-    if (v.mySeat >= 0) return v.winner === v.mySeat ? '你贏了' : '你輸了'
+    if (v.winner === null) return opts.value.players === 4 ? '平手' : '和局'
+    if (v.mySeat === v.winner) return '你贏了'
+    // 4 人局：非贏家不一定「輸」（可能早就退場），統一說誰獲勝
+    if (v.mySeat >= 0 && opts.value.players === 2) return '你輸了'
     return `${nameOfSeat(v.winner)} 獲勝`
 })
 const resultDetail = computed(() => {
     const v = view.value
-    if (v.endReason === 'goal') return `${nameOfSeat(v.winner)} 先走到了對面`
-    return END_REASON_TEXT[v.endReason] ?? ''
+    const four = opts.value.players === 4
+    const w = nameOfSeat(v.winner) || '玩家'
+    if (v.endReason === 'goal') return `${w} 先走到了對面`
+    if (v.endReason === 'stalemate') return four ? '所有人都無路可走，本局平手' : '雙方都無路可走，本局平手'
+    if (four) return `其他玩家都已退場，${w} 是最後留下的人`
+    return v.endReason === 'leave' ? '對手離開了房間' : '對手投降'
 })
 
-// 結算後玩家卡上的結果字樣
+// 結算後玩家卡上的結果字樣（已退場者由卡片自己顯示「已退場」）
 const outcomeOfSeat = seat => {
     const v = view.value
-    if (v.phase !== 'finished' || v.winner === null) return ''
+    if (v.phase !== 'finished') return ''
+    if (v.winner === null) return '平手'
     return v.winner === seat ? '獲勝' : '落敗'
 }
 
@@ -263,7 +316,10 @@ function onDeny() {
 }
 
 function confirmResign() {
-    if (confirm('確定要投降嗎？')) resign()
+    const msg = opts.value.players === 4
+        ? '確定要投降嗎？你的棋子會退場、擋板仍留在盤上，其他人繼續比賽，你只能觀戰。'
+        : '確定要投降嗎？'
+    if (confirm(msg)) resign()
 }
 function confirmAbort() {
     if (confirm('要中止這局嗎？會回到大廳。')) restart()
@@ -280,8 +336,19 @@ let seen = null
 watch(view, (v) => {
     if (!v) { seen = null; return }
     const prev = seen
-    seen = { seq: v.startSeq, moves: v.moveCount, phase: v.phase }
+    seen = { seq: v.startSeq, moves: v.moveCount, phase: v.phase, active: [...(v.active ?? [])] }
     if (!prev) return
+
+    // 4 人局有人退場（投降或離開）：不一定增加 moveCount，所以另外比對在場名單
+    if (v.phase === 'playing' && v.options.players === 4 && v.startSeq === prev.seq) {
+        const gone = v.active.map((on, s) => (!on && prev.active[s] ? s : -1)).filter(s => s >= 0)
+        if (gone.length) {
+            const who = gone.map(label).join('、')
+            // toast 是單行，手機上文字要短
+            const skipped = v.last?.passed?.length ? `；${v.last.passed.map(label).join('、')} 自動跳過` : ''
+            showToast(`${who} 退場，擋板保留${skipped}`, 'info', skipped ? 4500 : 3000)
+        }
+    }
 
     if (v.phase === 'playing' && v.startSeq !== prev.seq) {
         if (v.mySeat === v.turn) playSfx('turn')
@@ -291,7 +358,7 @@ watch(view, (v) => {
         const l = v.last
         playSfx(l.type === 'wall' ? 'wall' : l.jumped ? 'jump' : 'step')
         if (l.seat === v.mySeat) haptic(l.type === 'wall' ? 18 : 10)
-        if (l.passed?.length) showToast(`${l.passed.map(s => nameOfSeat(s) || '玩家').join('、')} 無路可走，自動跳過`, 'info')
+        if (l.passed?.length) showToast(`${l.passed.map(label).join('、')} 無路可走，自動跳過`, 'info')
         // 換成我下：稍等一下再提示，避免和落子聲疊在一起
         if (v.phase === 'playing' && v.turn === v.mySeat) setTimeout(() => playSfx('turn'), 160)
     }
@@ -316,8 +383,12 @@ function goLobby() {
     router.push({ name: 'quoridor' })
 }
 async function goHome() {
-    if (phase.value === 'playing' && isPlayer.value
-        && !confirm('對局進行中離開會視同認輸。確定要離開嗎？')) return
+    if (phase.value === 'playing' && isPlayer.value && view.value.active[view.value.mySeat] !== false) {
+        const msg = opts.value.players === 4
+            ? '對局進行中離開，你的棋子會退場（擋板保留），其他人繼續比賽。確定要離開嗎？'
+            : '對局進行中離開會視同認輸。確定要離開嗎？'
+        if (!confirm(msg)) return
+    }
     await leaveRoom()
     goLobby()
 }

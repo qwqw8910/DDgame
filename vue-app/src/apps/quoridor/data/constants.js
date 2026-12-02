@@ -2,8 +2,17 @@
 // 這裡只放「顯示用」的幾何與樣式；跳棋／擋板合法性一律由伺服器裁決（legalMoves 隨視圖下發）。
 export const APP_ID = 'quoridor'
 export const MIN_PLAYERS = 2
-// 建房時帶給 server/room 的 max_players（4 人局預留）；實際開局人數由 options.players 決定
+// 建房時帶給 server/room 的 max_players（容納 4 人局）；實際開局人數由 options.players 決定
 export const MAX_PLAYERS = 4
+
+// 每人擋板數（與 server/quoridor/gameLogic.js 的 WALLS_BY_PLAYERS 一致，只用於說明文字）
+export const WALLS_BY_PLAYERS = { 2: 10, 4: 5 }
+
+// 大廳的人數選項（房主可改）
+export const PLAYER_CHOICES = [
+  { value: 2, title: '2 人', desc: '經典對戰，每人 10 片擋板' },
+  { value: 4, title: '4 人', desc: '四邊出發，每人 5 片擋板' },
+]
 
 export const N = 9 // 格子邊長
 export const W = 8 // 擋板交點邊長
@@ -69,10 +78,8 @@ export const SEAT_STYLES = [
   { fill: 'fill-ink-muted', text: 'fill-canvas', bg: 'bg-ink-muted', ring: 'shadow-[inset_0_0_0_2px_var(--color-ink-muted)]', soft: 'fill-ink-muted/25', dot: 'fill-ink-muted/60', glow: 'stroke-ink-muted/40' },
 ]
 
-export const GOAL_TEXT = { top: '上緣', bottom: '下緣', left: '左緣', right: '右緣' }
+// 4 人局座位在棋盤上的位置（座位 0/1/2/3 = 下／上／左／右）；回合順序順時針 下 → 左 → 上 → 右
+export const SEAT_POSITION = ['下方', '上方', '左方', '右方']
+export const TURN_ORDER_4 = [0, 2, 1, 3]
 
-export const END_REASON_TEXT = {
-  resign: '對手投降',
-  leave: '對手離開了房間',
-  stalemate: '雙方都無路可走',
-}
+export const GOAL_TEXT = { top: '上緣', bottom: '下緣', left: '左緣', right: '右緣' }

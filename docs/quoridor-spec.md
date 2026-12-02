@@ -1,6 +1,6 @@
 # 步步為營（`quoridor`）規格 v1 草案
 
-> 狀態：規劃中（尚未實作） | 日期：2026-12-02
+> 狀態：2 人經典（PR #108）與 4 人局（`feat/quoridor-4p`）已實作，beta | 日期：2026-12-02
 > 房間：沿用 `server/room`（`registerRoomHandlers`），不修改共用模組
 > 前端路由：`/quoridor`（入口）、`/quoridor/room`（房間）
 > 架構完全比照 [點格棋](dots-boxes-spec.md)：純邏輯 `gameLogic.js` + Socket 轉接 `index.js` + Vue 前端 + Web Audio 合成音效
@@ -19,8 +19,8 @@
 | 擋板 | 長度 2 格，橫放或直放；2 人每人 10 片，4 人每人 5 片 |
 | 擋板限制 | ① 不可與已放擋板重疊或交叉成十字　② **不可把任何一名玩家的路完全堵死**（每位玩家都必須仍有一條可抵達自己目標底線的路徑） |
 | 跳棋 | 棋子與對手相鄰面對面時，可直接**跳過對手**到其後方；若後方有擋板或邊界，改跳到對手左右側（斜向落點） |
-| 放棄 | 投降或中途離開 → 判對手勝（4 人局見 §6） |
-| 先手 | 第一局房主先；每次「回大廳再玩一局」輪轉先手 |
+| 放棄 | 2 人：投降或中途離開 → 判對手勝。4 人：棋子退場、擋板保留，局繼續（見 §6） |
+| 先手 | 第一局房主先；每次「回大廳再玩一局」輪轉先手（座位名單往後轉一位） |
 
 ### 變體模式（房主選）
 
@@ -70,10 +70,10 @@
 waiting ─房主開始（人數 = options.players）→ playing ─有人到達目標／投降／離開→ finished ─任一玩家→ waiting
 ```
 
-- `rooms.app_id = 'quoridor'`，`max_players = 4`；開始條件為「在座人數等於 `options.players`（2 或 4）」。**需先確認 `server/room` 是否支援 max_players 與實際開始人數不同**（點格棋固定 2 人，沒用到）；若不支援，優先在遊戲層判斷，不改共用模組。
-- 等待室：房主可改 `players`（2／4）與 `mode`；非房主唯讀。
+- `rooms.app_id = 'quoridor'`，`max_players = 4`；開始條件為「在座人數等於 `options.players`（2 或 4）」。已確認：`server/room` 只用 `max_players` 擋滿房，實際人數由遊戲層處理——座位數已達 `options.players` 時，後到者自動成為觀戰者（`canJoinAsPlayer`），不需改共用模組。
+- 等待室：房主可改 `players`（2／4）；非房主唯讀。已入座人數大於目標人數時，前端把該選項停用並說明原因（要先請人離開或踢人），server 仍會回 `TOO_MANY_PLAYERS` 當最後防線。`mode` 目前只有 `classic`，大廳不顯示選項。
 - 座位與起點（2 人）：座位 0 在下（目標＝上緣），座位 1 在上（目標＝下緣）。
-  4 人：依序 下、上、左、右，各自目標為對邊；回合順序順時針（下→左→上→右）。
+  4 人：座位 0/1/2/3 = 下、上、左、右，各自目標為對邊；回合順序順時針 0→2→1→3（下→左→上→右）。前端玩家卡依這個順序排列（2×2，閱讀順序＝出手順序）。
 - 斷線：座位保留，重連補發視圖；頭像旁顯示「離線」。**沒有行動計時器**（比照點格棋），對手離線太久可投降或請房主中止。
 - 主動離開房間在進行中視為認輸。
 - 遊戲狀態只存在記憶體；server 重啟後回到大廳。
@@ -97,7 +97,7 @@ waiting ─房主開始（人數 = options.players）→ playing ─有人到達
 | `qd:notice` | S→C | `{ message }` | 一般通知 |
 | `qd:error` | S→C | `{ code, message }` | `NOT_YOUR_TURN`、`ILLEGAL_MOVE`、`WALL_OVERLAP`、`WALL_BLOCKS_PATH`、`NO_WALLS_LEFT`、`FORBIDDEN`、`NEED_PLAYERS`… |
 
-視圖欄位：`phase, options, players[座位順序], mySeat(-1=觀戰), turn, pawns[{r,c}], wallsLeft[], hWalls[], vWalls[], goals[], legalMoves[]（僅輪到自己時）, moveCount, last{type:'move'|'wall', seat, to|wall}, winner(seat|null), endReason('goal'|'resign'|'leave'), startSeq, names, hostId, online`。
+視圖欄位：`phase, options, players[座位順序], mySeat(-1=觀戰), turn, pawns[{r,c}|null（退場者）], wallsLeft[], active[]（4 人局退場後為 false）, hWalls[], vWalls[], goals[], dist[], legalMoves[]（僅輪到自己時）, moveCount, last{type:'move'|'wall'|'out', seat, from|to|wall, jumped?, passed?[]}, winner(seat|null), endReason('goal'|'resign'|'leave'|'stalemate'), startSeq, names, hostId, online`。
 
 > `legalMoves` 由 server 算好隨視圖下發，前端不重複實作跳棋規則，避免兩邊不一致。擋板的合法性前端只做「樂觀預覽」（重疊判斷），**路徑封死由 server 裁決**，被拒時用 `qd:error` 提示。
 
@@ -136,10 +136,18 @@ waiting ─房主開始（人數 = options.players）→ playing ─有人到達
 
 ## 6. 4 人局與特殊情況
 
-- **投降／離開（4 人）**：該玩家棋子退場，**其擋板保留在盤上**，輪到他時自動跳過；剩 1 人時該人獲勝。
-- **平手**：不會出現（先到先贏）；若所有人投降只剩一人即勝。
+- **投降／離開（4 人）**：該玩家棋子退場，**其擋板保留在盤上**，輪到他時自動跳過；剩 1 人時該人獲勝（`endReason` 為 `resign` 或 `leave`）。2 人局仍是判對手勝。
+- **平手**：只會是 `stalemate`——所有在場者都動彈不得（無合法移動且沒有可放的擋板）。結算顯示「平手」，`winner = null`。
+- 退場者本人：卡片灰階顯示「已退場」、棋盤上棋子消失、狀態列寫「你已退場，觀看其他人繼續」、不顯示投降鈕、不能操作；仍留在房間可繼續看，結算後也能「回大廳再玩一局」。
+- 進行中離開房間在 4 人局同樣是退場（不是判負）；前端離開確認文案分 2 人與 4 人。
+- 提示：退場由前端比對視圖的 `active` 名單，toast「丙 退場，擋板保留」；自動跳過的人在卡片上標示「無路可走，已跳過」。server 在 4 人局退場且局繼續時不再另發 `qd:notice`，避免重複。
 - **棋子互擋**：4 人局棋子可能把某人暫時堵在原地；此時若無合法移動，該玩家只能放擋板；若連擋板也沒了，**自動跳過回合**（`passed` 標記於 `last`）。
 - **擋板用完**：只能移動。
+
+### 實作決定（4 人局）
+
+- **棋盤方向：不旋轉**。所有人看到同一張盤面（座位 0 在下、座位 1 在上、左右座位橫向前進），口頭說「左邊那片擋板」大家一致；左右座位的前進方向以玩家卡「左方 → 右緣」、狀態列「輪到 X（左方）」與目標邊色條輔助。評估過「依 `mySeat` 旋轉成自己永遠在下」，因 2 人局已上線的觀感會改變且驗證量大，暫不做；若之後要做，只需改 `QdBoard`（外層旋轉群組、指標與方向鍵換算、橫直擋板對調、卡片方位改相對文字），server 不用動。
+- **座位顏色**：沿用設計系統色，座位 0～3 = 主色、ink、warning-ink、ink-muted；棋子上有暱稱首字，玩家卡寫方位與目標邊，不單靠顏色。已知限制：淺色主題下座位 1（近黑）與座位 3（深灰）的擋板、目標邊色條較接近；若要再區分，可替座位 3 的擋板加斜線紋理（SVG pattern，不增色），目前未做。
 - 行動沒有悔棋。
 
 ---
@@ -181,6 +189,8 @@ vue-app/src/apps/quoridor/           pages（LobbyPage、RoomPage）/ components
 
 整合測試：兩個 socket 完整對局（走、放、被拒、投降、重連補發視圖、觀戰者不能操作）。
 
+4 人局補強（已實作）：回合順序含退場者、連續兩人退場、退場者擋板仍擋路、左右座位 BFS 目標邊與封死拒絕、退場後仍有人無路的自動跳過（`last.passed`，含 `type:'out'`）、`stalemate`；整合測試含 4 人入座開局、輪流走子與放板（0→2→1→3）、中途投降、重連補發、觀戰者不能操作、離開房間、最後一人獲勝、回大廳先手輪轉。
+
 ---
 
 ## 9. 實作順序建議
@@ -189,7 +199,7 @@ vue-app/src/apps/quoridor/           pages（LobbyPage、RoomPage）/ components
 2. `index.js` + 整合測試。
 3. 前端棋盤：先支援移動，再加放擋板預覽與手機操作。
 4. 音效、入口卡片、文件同步。
-5. 4 人模式（邏輯在 1 就設計成 N 人，這步主要是 UI 與測試）。
+5. 4 人模式（邏輯在 1 就設計成 N 人，這步主要是 UI 與測試）。**已完成**。
 6. 山丘之王變體。
 
 ## 10. 之後可以做

@@ -257,3 +257,155 @@ test('人數設定：4 人局未滿不能開、不能改成少於已入座人數
   assert.deepEqual(a.view.wallsLeft, [5, 5, 5, 5]);
   assert.equal(new Set([a, b, c, d].map(p => p.view.mySeat)).size, 4);
 });
+
+// ── 4 人局 ─────────────────────────────────────────────────────
+// 房主先把人數改成 4，其餘人才入座（先進來的人在 2 人局座位滿時會變成觀戰者）
+async function makeRoom4(roomId) {
+  const a = await connect('a');
+  a.socket.emit('room:create', { roomId, nickname: a.name, playerId: a.id, maxPlayers: 4, appId: 'quoridor' });
+  await until(() => a.ack, 'host ack');
+  emit(roomId, a, 'qd:set-options', { options: { players: 4 } });
+  await until(() => a.view?.options?.players === 4, 'options 4');
+  const rest = [];
+  for (const n of ['b', 'c', 'd']) {
+    const p = await join(roomId, n);
+    assert.equal(p.ack.type, 'player', `${n} 應入座`);
+    rest.push(p);
+  }
+  const ps = [a, ...rest];
+  await until(() => ps.every(p => p.view?.phase === 'waiting'), 'waiting views');
+  return ps;
+}
+
+test('4 人完整流程：順序 0→2→1→3、中途投降（局繼續、擋板保留）、重連補發視圖、觀戰者不能操作、離開房間、最後一人獲勝', async () => {
+  const roomId = 'QD0006';
+  const [a, b, c, d] = await makeRoom4(roomId);
+  const all = [a, b, c, d];
+  emit(roomId, a, 'qd:start');
+  await until(() => all.every(p => p.view.phase === 'playing'), '4p playing');
+
+  // 房間名單順序 a,b,c,d → 第一局座位 0,1,2,3；起點 下／上／左／右
+  const seatOf = { 0: a, 1: b, 2: c, 3: d };
+  assert.deepEqual(all.map(p => p.view.mySeat), [0, 1, 2, 3]);
+  assert.deepEqual(a.view.pawns, [{ r: 8, c: 4 }, { r: 0, c: 4 }, { r: 4, c: 0 }, { r: 4, c: 8 }]);
+  assert.deepEqual(a.view.goals, ['top', 'bottom', 'right', 'left']);
+  assert.deepEqual(a.view.wallsLeft, [5, 5, 5, 5]);
+  assert.equal(a.view.turn, 0);
+
+  // 觀戰者中途進來：看得到盤面，但不能操作
+  const e = await join(roomId, 'e');
+  assert.equal(e.ack.type, 'spectator');
+  emit(roomId, e, 'qd:sync'); // 觀戰者不會觸發 onPlayerJoined，前端在 join-ack 後主動索取視圖
+  await until(() => e.view?.phase === 'playing', 'spectator view');
+  assert.equal(e.view.mySeat, -1);
+  emit(roomId, e, 'qd:move', { to: cell(7, 4) });
+  emit(roomId, e, 'qd:wall', { wall: { r: 0, c: 0, o: 'h' } });
+  emit(roomId, e, 'qd:resign');
+  await until(() => e.errors.filter(x => x.code === 'NOT_PLAYER').length >= 2, 'spectator rejected');
+  assert.equal(a.view.moveCount, 0);
+
+  const act = async (seat, ev, data, expectCount) => {
+    assert.equal(a.view.turn, seat, `應輪到座位 ${seat}`);
+    emit(roomId, seatOf[seat], ev, data);
+    await until(() => a.view.moveCount === expectCount, `move ${expectCount}`);
+  };
+
+  // 非輪到的人出手被拒
+  emit(roomId, d, 'qd:move', { to: cell(4, 7) });
+  await until(() => d.errors.some(x => x.code === 'NOT_YOUR_TURN'), 'out of turn rejected');
+
+  // 第一輪：順序 下(0) → 左(2) → 上(1) → 右(3) → 下(0)
+  await act(0, 'qd:move', { to: cell(7, 4) }, 1);
+  await act(2, 'qd:wall', { wall: { r: 3, c: 3, o: 'h' } }, 2);
+  await act(1, 'qd:move', { to: cell(1, 4) }, 3);
+  await act(3, 'qd:move', { to: cell(4, 7) }, 4);
+  assert.equal(a.view.turn, 0);
+  assert.equal(a.view.hWalls[3 * 8 + 3], 2, '擋板記著是座位 2 放的');
+  assert.equal(a.view.wallsLeft[2], 4);
+  assert.ok(a.view.legalMoves.length > 0 && b.view.legalMoves.length === 0, '只有輪到的人收到 legalMoves');
+
+  // 第二輪：座位 0 走完，座位 1 在不是自己回合時投降 → 局繼續，順序略過他
+  await act(0, 'qd:move', { to: cell(6, 4) }, 5);
+  emit(roomId, b, 'qd:resign');
+  await until(() => a.view.active[1] === false, 'seat 1 out');
+  assert.equal(a.view.phase, 'playing');
+  assert.equal(a.view.pawns[1], null, '棋子退場');
+  assert.equal(a.view.hWalls[3 * 8 + 3], 2, '座位 2 的擋板仍在');
+  assert.equal(a.view.turn, 2, '輪次不受影響');
+  assert.equal(e.view.active[1], false, '觀戰者也看到退場');
+  emit(roomId, b, 'qd:move', { to: cell(1, 3) });
+  await until(() => b.errors.some(x => x.code === 'NOT_YOUR_TURN'), 'resigned seat cannot act');
+
+  await act(2, 'qd:move', { to: cell(4, 1) }, 6);
+  assert.equal(a.view.turn, 3, '座位 1 已退場 → 2 之後直接是 3');
+
+  // 退場者斷線重連：補發視圖，仍是座位 1、退場狀態、擋板還在
+  b.socket.close();
+  await until(() => a.view.online[b.id] === false, 'b offline');
+  const b2 = await connect('b2');
+  b2.id = b.id;
+  b2.socket.emit('room:join', { roomId, nickname: b.name, playerId: b.id });
+  await until(() => b2.view?.phase === 'playing', 'view re-sent');
+  assert.equal(b2.ack.type, 'reconnect');
+  assert.equal(b2.view.mySeat, 1);
+  assert.equal(b2.view.active[1], false);
+  assert.equal(b2.view.hWalls[3 * 8 + 3], 2);
+  assert.deepEqual(b2.view.legalMoves, []);
+
+  // 座位 3 直接離開房間：同樣退場；輪次換到座位 0
+  await new Promise(r => d.socket.emit('room:leave', r));
+  await until(() => a.view.active[3] === false, 'seat 3 out by leave');
+  assert.equal(a.view.phase, 'playing');
+  assert.equal(a.view.turn, 0);
+  assert.deepEqual(a.view.active, [true, false, true, false]);
+
+  // 剩 0 與 2：輪流走一步後，座位 2 也離開 → 座位 0 獲勝
+  await act(0, 'qd:move', { to: cell(5, 4) }, 7);
+  assert.equal(a.view.turn, 2);
+  await new Promise(r => c.socket.emit('room:leave', r));
+  await until(() => a.view.phase === 'finished', 'finished by last standing');
+  assert.equal(a.view.winner, 0);
+  assert.equal(a.view.endReason, 'leave');
+  assert.equal(e.view.winner, 0);
+  await until(() => e.canJoin, 'spectator offered a seat');
+});
+
+test('4 人局走到對邊獲勝；回大廳再開一局，先手輪轉', async () => {
+  const roomId = 'QD0007';
+  const ps = await makeRoom4(roomId);
+  const [a] = ps;
+  emit(roomId, a, 'qd:start');
+  await until(() => ps.every(p => p.view.phase === 'playing'), 'playing');
+  const firstGame = a.view.players[0];
+  assert.equal(firstGame, a.id);
+
+  // 每人朝自己的目標邊走：挑能讓「目標軸座標」最靠近目標邊的合法落點（含跳棋）
+  const score = { top: i => Math.floor(i / 9), bottom: i => -Math.floor(i / 9), left: i => i % 9, right: i => -(i % 9) };
+  let guard = 0;
+  while (a.view.phase === 'playing' && guard++ < 300) {
+    const turn = a.view.turn;
+    const p = ps.find(x => x.view.mySeat === turn);
+    const f = score[a.view.goals[turn]];
+    const before = a.view.moveCount;
+    const pick = [...p.view.legalMoves].sort((x, y) => f(x) - f(y) || x - y)[0];
+    emit(roomId, p, 'qd:move', { to: pick });
+    await until(() => a.view.moveCount === before + 1 || a.view.phase === 'finished', 'move applied');
+  }
+  assert.equal(a.view.phase, 'finished', '應在步數上限內分出勝負');
+  assert.equal(a.view.endReason, 'goal');
+  const w = a.view.winner;
+  const wp = a.view.pawns[w];
+  const goal = a.view.goals[w];
+  assert.ok(goal === 'top' ? wp.r === 0 : goal === 'bottom' ? wp.r === 8 : goal === 'left' ? wp.c === 0 : wp.c === 8, '贏家站在自己的目標邊');
+  assert.deepEqual(a.view.legalMoves, []);
+
+  emit(roomId, ps[2], 'qd:restart');
+  await until(() => ps.every(p => p.view.phase === 'waiting'), 'back to lobby');
+  assert.equal(a.view.options.players, 4, '人數設定保留');
+  emit(roomId, a, 'qd:start');
+  await until(() => ps.every(p => p.view.phase === 'playing'), 'second game');
+  assert.notEqual(a.view.players[0], firstGame, '先手輪轉');
+  assert.equal(a.view.turn, 0);
+  assert.deepEqual(a.view.wallsLeft, [5, 5, 5, 5]);
+  assert.ok(a.view.hWalls.every(x => x === -1), '盤面已重置');
+});

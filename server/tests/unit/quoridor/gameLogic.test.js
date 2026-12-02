@@ -339,3 +339,111 @@ test('buildView：legalMoves 只在輪到自己時下發；觀戰者看得到盤
   assert.deepEqual(spec.dist, [8, 8]);
   assert.deepEqual(spec.goals, ['top', 'bottom']);
 });
+
+// ── 4 人局補強 ────────────────────────────────────────────────
+
+test('4 人回合順序：0→2→1→3 循環；中途一人退場後順序略過他', () => {
+  const g = started(4);
+  const order = [];
+  for (let i = 0; i < 5; i++) { order.push(g.turn); L.placeWall(g, idOf(g, g.turn), { r: i, c: 0, o: 'h' }); }
+  assert.deepEqual(order, [0, 2, 1, 3, 0], '下 → 左 → 上 → 右');
+
+  // 座位 1（不是現在輪到的人）退場：順序變成 2 → 3 → 0
+  assert.equal(g.turn, 2);
+  L.forfeit(g, idOf(g, 1), 'resign');
+  assert.equal(g.turn, 2, '退場的不是現在輪到的人，輪次不變');
+  const after = [];
+  for (let i = 0; i < 3; i++) { after.push(g.turn); L.movePawn(g, idOf(g, g.turn), L.legalMoves(g, g.turn)[0]); }
+  assert.deepEqual(after, [2, 3, 0]);
+});
+
+test('連續兩人退場：局繼續，輪次一路略過；第三人也退場才結束', () => {
+  const g = started(4);
+  L.forfeit(g, idOf(g, 2), 'resign');
+  assert.equal(g.turn, 0);
+  L.forfeit(g, idOf(g, 1), 'leave');
+  assert.equal(g.phase, 'playing');
+  assert.deepEqual(g.active, [true, false, false, true]);
+  L.placeWall(g, idOf(g, 0), { r: 2, c: 2, o: 'h' });
+  assert.equal(g.turn, 3, '0 之後直接是 3');
+  L.placeWall(g, idOf(g, 3), { r: 5, c: 5, o: 'v' });
+  assert.equal(g.turn, 0, '3 之後回到 0');
+
+  // 輪到的人（0）退場 → 立即換下一位在場者；只剩 3 → 3 獲勝
+  L.forfeit(g, idOf(g, 0), 'resign');
+  assert.equal(g.phase, 'finished');
+  assert.equal(g.winner, 3);
+  assert.equal(g.endReason, 'resign');
+  assert.equal(codeOf(() => L.movePawn(g, idOf(g, 3), 0)), 'BAD_PHASE');
+});
+
+test('退場者的擋板仍擋路：影響合法移動與其他人的最短路徑', () => {
+  const g = started(4);
+  L.placeWall(g, idOf(g, 0), { r: 6, c: 0, o: 'h' }); // 座位 0 的擋板（輪到座位 2）
+  g.hWalls[L.wallIndex(7, 3)] = 2;                    // 座位 2 的擋板：擋在 (7,3)(7,4) 與 (8,3)(8,4) 之間
+  const before = L.shortestDist(g, 0);
+  assert.equal(before, 9, '座位 0 在 (8,4)，正上方被座位 2 的擋板擋住，要繞一格');
+  L.forfeit(g, idOf(g, 2), 'resign');
+  assert.equal(g.hWalls[L.wallIndex(7, 3)], 2, '退場後擋板仍在');
+  assert.equal(L.shortestDist(g, 0), 9);
+  assert.ok(!L.legalMoves(g, 0).includes(cell(7, 4)), '正上方依然走不過去');
+  assert.equal(L.shortestDist(g, 2), -1, '退場者本人不再有路徑');
+});
+
+test('4 人 BFS：左右座位的目標是對邊；擋板只能被繞過，不能把他們封死', () => {
+  const g = started(4);
+  assert.equal(L.shortestDist(g, 2), 8, '座位 2 從 (4,0) 走到右緣');
+  assert.equal(L.shortestDist(g, 3), 8, '座位 3 從 (4,8) 走到左緣');
+
+  // 在第 3、4 欄之間砌牆（列 0–7），只留最底下一列的通道；再用兩片橫板擋住西側通往最底列的路
+  put(g, 'v', 0, 3); put(g, 'v', 2, 3); put(g, 'v', 4, 3); put(g, 'v', 6, 3);
+  put(g, 'h', 7, 0);
+  assert.ok(L.shortestDist(g, 2) > 8, '座位 2 必須繞到通道');
+  assert.ok(L.shortestDist(g, 3) > 8);
+  // 最後一片會讓西側的座位 2 完全過不去 → 拒絕，即使座位 0、1、3 都還有路
+  g.turn = 0;
+  const bad = L.checkWall(g, 0, { r: 7, c: 2, o: 'h' });
+  assert.equal(bad?.code, 'WALL_BLOCKS_PATH');
+  assert.notEqual(L.shortestDist(g, 3), -1, '座位 3 其實還有路，是座位 2 被封死才拒絕');
+  // 座位 2 退場後，同一片板就合法了（只驗在場玩家）
+  L.forfeit(g, idOf(g, 2), 'resign');
+  assert.equal(L.checkWall(g, 0, { r: 7, c: 2, o: 'h' }), null);
+});
+
+// 把座位 0（(0,0)）與座位 1（(0,1)）擠進左上角死胡同：互相擋住、各自被擋板圍住，且沒有擋板可放
+function stuckCorner(g) {
+  place(g, 0, [0, 0]);
+  place(g, 1, [0, 1]);
+  put(g, 'h', 0, 0, 3);   // (0,0)(0,1) 向下被擋
+  put(g, 'v', 0, 1, 3);   // (0,1)(0,2) 之間被擋（跳不過去）
+  g.wallsLeft[0] = 0;
+  g.wallsLeft[1] = 0;
+}
+
+test('退場後仍有人無路：輪到的人自動跳過，記在 last.passed（含 type=out）', () => {
+  const g = started(4);
+  stuckCorner(g);
+  place(g, 3, [4, 8]);
+  assert.equal(L.legalMoves(g, 0).length, 0);
+  assert.equal(L.legalMoves(g, 1).length, 0);
+  g.turn = 2;
+  L.forfeit(g, idOf(g, 2), 'leave');         // 輪到的座位 2 退場 → 下一位座位 1 無路可走 → 跳過 → 座位 3
+  assert.equal(g.phase, 'playing');
+  assert.equal(g.turn, 3);
+  assert.equal(g.last.type, 'out');
+  assert.deepEqual(g.last.passed, [1]);
+});
+
+test('4 人局 stalemate：所有在場者都無路可走且沒擋板 → 平手結束', () => {
+  const g = started(4);
+  stuckCorner(g);
+  L.forfeit(g, idOf(g, 3), 'resign');        // 座位 3 先退（非輪到者）
+  g.turn = 2;
+  L.forfeit(g, idOf(g, 2), 'resign');        // 座位 2 退場 → 只剩被困的 0、1 → 平手
+  assert.equal(g.phase, 'finished');
+  assert.equal(g.winner, null);
+  assert.equal(g.endReason, 'stalemate');
+  const v = L.buildView(g, idOf(g, 0));
+  assert.equal(v.winner, null);
+  assert.deepEqual(v.legalMoves, []);
+});
