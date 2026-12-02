@@ -2,12 +2,18 @@
 // 規則與設計：docs/werewolf-spec.md
 
 export const APP_ID = 'werewolf'
-export const BOARD_SIZES = [6, 9, 12]
+export const MIN_SIZE = 6
+export const MAX_SIZE = 12
+export const BOARD_SIZES = [6, 7, 8, 9, 10, 11, 12]
 
-// 預設板子（與 server BOARDS 同步，僅用於大廳說明；實際配置以伺服器為準）
+// 依人數自動配置的板子（與 server BOARDS 同步，僅用於大廳說明；實際配置以伺服器為準）
 export const BOARDS = {
   6:  { name: '新手局', roles: { wolf: 2, seer: 1, witch: 1, villager: 2 } },
+  7:  { name: '入門局', roles: { wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 2 } },
+  8:  { name: '進階局', roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 2 } },
   9:  { name: '標準局', roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, prankster: 1, villager: 2 } },
+  10: { name: '豐富局', roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 2 } },
+  11: { name: '熱鬧局', roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 2 } },
   12: { name: '完整局', roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 3 } },
 }
 
@@ -43,7 +49,7 @@ export const REASON_LABELS = {
 }
 
 export const WIN_MODE_LABELS = {
-  auto: '自動（6 人屠城、9 / 12 人屠邊）',
+  auto: '自動（6 人屠城、7 人以上屠邊）',
   edge: '屠邊（神職或平民任一方全滅）',
   city: '屠城（好人全滅）',
 }

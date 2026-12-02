@@ -496,7 +496,7 @@ import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
 import { useWwTags, TAGS } from '../composables/useWwTags.js'
 import {
-    ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
+    ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
     SPEAK_CHOICES, NIGHT_STEP_CHOICES, PRANK_TEXT_MAX, formatSeconds,
 } from '../data/constants.js'
 
@@ -590,10 +590,10 @@ const boardStyle = computed(() => {
 const totalPlayers = computed(() => roomState.players.length + (view.value?.bots.length ?? 0))
 const startBlocker = computed(() => (BOARD_SIZES.includes(totalPlayers.value)
     ? ''
-    : `目前 ${totalPlayers.value} 人，需要剛好 ${BOARD_SIZES.join(' / ')} 人才能開始${view.value?.devBots ? '（可用測試機器人補滿）' : ''}`))
+    : `目前 ${totalPlayers.value} 人，需要 ${MIN_SIZE}～${MAX_SIZE} 人才能開始${view.value?.devBots ? '（可用測試機器人補滿）' : ''}`))
 const boardText = computed(() => {
     const b = BOARDS[totalPlayers.value]
-    if (!b) return `${BOARD_SIZES.join(' / ')} 人各有一套固定板子`
+    if (!b) return `人數 ${MIN_SIZE}～${MAX_SIZE} 人，角色會依人數自動配置`
     return `${b.name}（${totalPlayers.value} 人）：${ROLE_ORDER.filter(k => b.roles[k]).map(k => `${ROLES[k].name}×${b.roles[k]}`).join('、')}`
 })
 const headerProgress = computed(() => {
