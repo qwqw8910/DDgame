@@ -54,7 +54,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 懂我再說 | `/game`、`/room` | `server/server.js` | [設計文件](docs/design/終極二選一_設計文件.md) |
 | 默契字囊團 | `/character-storm` | `server/character-storm/` | [設計文件](docs/design/默契字囊團_設計文件.md)、[UI 修正規格](docs/character-storm-ui-fixes-spec.md)、[詞庫](docs/character-storm-word-list.md)、[詞庫審查](docs/character-storm-word-audit.md) |
 | 山中別館殺人事件 | `/mountain-lodge` | `server/mountain-lodge/` | — |
-| 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md)、[生圖提示詞](docs/werewolf-image-prompts.md) |
+| 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md) |
 | 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |
 | 點格棋 | `/dots-boxes` | `server/dots-boxes/` | [規格](docs/dots-boxes-spec.md) |
