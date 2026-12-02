@@ -92,7 +92,7 @@ const wallMode = computed(() => props.canMove && props.mode === 'wall')
 const cells = computed(() => Array.from({ length: N * N }, (_, i) => ({ i, ...cellPos(Math.floor(i / N), i % N) })))
 
 const goalBars = computed(() => props.goals
-    .map((side, seat) => ({ seat, rect: goalBar(side), cls: [seatStyle(seat).soft, props.active[seat] === false ? 'opacity-30' : ''] }))
+    .map((side, seat) => ({ seat, rect: goalBar(side), cls: seatStyle(seat).dot }))
     .filter(g => props.active[g.seat] !== false))
 
 const wallList = computed(() => {

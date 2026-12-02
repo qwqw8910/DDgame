@@ -133,9 +133,8 @@ function registerNamespace(io, db) {
           notice(roomId, game.winner === null
             ? `${name} 離開了，對局結束。`
             : `${name} 離開了，這局由${game.options.players === 2 ? '你' : '剩下的人'}獲勝。`);
-        } else {
-          notice(roomId, `${name} 離開了，棋子退場，擋板保留。`);
         }
+        // 4 人局有人離開但局繼續：前端比對視圖的 active 名單自己提示，這裡不重複發通知
       }
       pushState(roomId);
       if (seatOpen(roomId)) offerSeatToSpectators(roomId);
