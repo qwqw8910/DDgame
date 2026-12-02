@@ -90,6 +90,10 @@ registerSameWord(io, db);
 const { registerNamespace: registerDotsBoxes } = require('./dots-boxes');
 registerDotsBoxes(io, db);
 
+// ── 步步為營 namespace ────────────────────────────────────────
+const { registerNamespace: registerQuoridor } = require('./quoridor');
+registerQuoridor(io, db);
+
 // ── 寶石塔防 namespace ────────────────────────────────────────
 const { registerNamespace: registerGemTd } = require('./gem-td');
 registerGemTd(io, db);

@@ -64,6 +64,7 @@ vue-app/src/
 │   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
+│   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
 │   └── [未來新 App slug]/          ← 遵循相同結構

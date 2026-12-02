@@ -42,6 +42,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 甜點守衛戰 | 1～6 人塔防：蓋迷宮、合成甜點、守住蛋糕（致敬寶石 TD） | live |
 | 同詞相遇 | 2–12 人每題同時寫一個詞，同詞人越多分越高，最後有合作終局與默契榜 | live |
 | 點格棋 | 2 人線上對戰，4×4／5×5 盤面，普通與進階（格內有分數）兩種計分 | live |
+| 步步為營 | 2 人線上對戰，9×9 棋盤走到對面底線，可放擋板拉長對手的路（跳棋、禁止堵死） | beta |
 | 分帳 | 房間記帳、多種分攤、簡化債務；不用註冊，同名即同人 | live |
 
 ## 各工具技術與文件
@@ -57,6 +58,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |
 | 點格棋 | `/dots-boxes` | `server/dots-boxes/` | [規格](docs/dots-boxes-spec.md) |
+| 步步為營 | `/quoridor` | `server/quoridor/`（純邏輯在 `gameLogic.js`） | [規格](docs/quoridor-spec.md) |
 | 分帳 | `/split-bill` | `server/split-bill/`（Supabase 持久化） | [規格](docs/ideas/split-bill-spec.md) |
 | 爬樓梯抽籤 | `/ladder` | 純前端 | — |
 | 今晚吃什麼 | `/dinner-picker` | 純前端 | [構想](docs/ideas/dinner-picker.md) |
@@ -67,6 +69,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 ## 近期更新
 
 - 新增「月夜村莊」（狼人殺）：6／9／12 人板子，系統擔任法官；9／12 人局加入「搗亂者」（發牌時指定一人必須說的台詞）；Web Audio 合成音效與環境音、日夜眼皮轉場、角色牌與背景素材。
+- 新增「步步為營」（Quoridor，2 人線上對戰，beta）：9×9 棋盤、跳棋、擋板與堵路驗證，Web Audio 合成音效；規則內部以 N 人設計，4 人局之後開放。
 - 新增「點格棋」（2 人線上對戰，含進階計分與合成音效）。
 - 新增「甜點守衛戰」、「同詞相遇」、「分帳」、「爬樓梯抽籤」。
 - 新增 PWA 支援（可安裝、更新提示）。
