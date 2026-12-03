@@ -4,27 +4,33 @@
       沒有 peekable 時固定顯示牌面（結算 / 說明用）。
     -->
     <component :is="peekable ? 'button' : 'div'" :type="peekable ? 'button' : undefined"
-        class="relative flex aspect-[2/3] w-full select-none flex-col items-center justify-center gap-2 overflow-hidden rounded-tile border-0 p-3 text-center touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        :class="[faceUp ? faceClass : 'bg-linear-to-b from-[#16213a] to-[#0b1220] text-ink', peekable ? 'cursor-pointer' : '', flipping ? 'animate-card-flip' : '']"
+        class="relative block aspect-[2/3] w-full select-none rounded-tile border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        :class="peekable ? 'cursor-pointer touch-none [-webkit-touch-callout:none]' : ''"
         :aria-label="peekable ? (faceUp ? `你的身份：${info?.name}` : '按住翻開身份牌') : undefined"
         @pointerdown.prevent="peekable && (held = true)" @pointerup="held = false" @pointerleave="held = false"
-        @pointercancel="held = false" @contextmenu.prevent @animationend="flipping = false"
+        @pointercancel="held = false" @contextmenu.prevent
         @keydown.space.prevent="peekable && (held = true)" @keyup.space="held = false"
         @keydown.enter.prevent="peekable && (held = true)" @keyup.enter="held = false" @blur="held = false">
-        <template v-if="faceUp && info">
-            <img v-if="art" :src="art" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
-            <WwIcon v-else kind="role" :id="role" :size="64" />
-            <div :class="art ? 'absolute inset-x-0 bottom-0 flex flex-col items-center gap-1 bg-linear-to-t from-black/90 via-black/70 to-transparent px-3 pb-3 pt-10' : 'contents'">
-                <span class="text-2xl font-bold">{{ info.name }}</span>
-                <span class="text-base leading-snug opacity-90">{{ info.hint }}</span>
-                <span class="rounded-full bg-black/25 px-3 py-0.5 text-base">{{ TEAM_NAMES[info.team] }}</span>
-            </div>
-        </template>
-        <template v-else>
-            <img v-if="CARD_BACK.img" :src="CARD_BACK.src" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
-            <span v-else class="text-6xl leading-none" aria-hidden="true">{{ CARD_BACK.icon }}</span>
-            <span class="text-base text-ink-muted" :class="CARD_BACK.img ? 'absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-ink' : ''">{{ peekable ? '按住翻開' : '身份未公開' }}</span>
-        </template>
+        <!-- 翻牌動畫只能放在內層：若轉動接收事件的按鈕本身，起始寬度為 0 會觸發 pointerleave，牌立刻蓋回去 -->
+        <span class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden rounded-tile p-3 text-center"
+            :class="[faceUp ? faceClass : 'bg-linear-to-b from-[#16213a] to-[#0b1220] text-ink', flipping ? 'animate-card-flip' : '']"
+            @animationend="flipping = false">
+            <template v-if="faceUp && info">
+                <img v-if="art" :src="art" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
+                <WwIcon v-else kind="role" :id="role" :size="64" />
+                <div :class="art ? ['absolute inset-x-0 bottom-0 flex flex-col items-center gap-1 bg-linear-to-t from-black/90 via-black/70 to-transparent', peekable ? 'px-1 pb-2 pt-6' : 'px-3 pb-3 pt-10'] : 'contents'">
+                    <span class="font-bold" :class="peekable ? 'text-xl' : 'text-2xl'">{{ info.name }}</span>
+                    <!-- 按住翻看的小牌放不下說明，會把身份名稱擠出牌面；說明看「規則說明」 -->
+                    <span v-if="!peekable" class="text-base leading-snug opacity-90">{{ info.hint }}</span>
+                    <span class="whitespace-nowrap rounded-full bg-black/25 py-0.5" :class="peekable ? 'px-2 text-sm' : 'px-3 text-base'">{{ TEAM_NAMES[info.team] }}</span>
+                </div>
+            </template>
+            <template v-else>
+                <img v-if="CARD_BACK.img" :src="CARD_BACK.src" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" />
+                <span v-else class="text-6xl leading-none" aria-hidden="true">{{ CARD_BACK.icon }}</span>
+                <span class="text-base text-ink-muted" :class="CARD_BACK.img ? 'absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-ink' : ''">{{ peekable ? '按住翻開' : '身份未公開' }}</span>
+            </template>
+        </span>
     </component>
 </template>
 
