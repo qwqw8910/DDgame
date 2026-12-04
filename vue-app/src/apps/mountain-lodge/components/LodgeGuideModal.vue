@@ -49,7 +49,8 @@
                                 <ul>
                                     <li v-for="r in roles" :key="r.kind">
                                         <div class="guide-role-img">
-                                            <img :src="r.img" :alt="r.name" draggable="false" />
+                                            <img v-if="r.img" :src="r.img" :alt="r.name" draggable="false" />
+                                            <span v-else aria-hidden="true">{{ r.emoji }}</span>
                                         </div>
                                         <div class="guide-role-text">
                                             <div class="guide-role-head">
@@ -93,14 +94,14 @@ const TABS = [
 
 // 簡介內容對應 docs/design/game-background.md 第五章「遊戲流程」
 const RULES = [
-    { title: '準備', lines: ['每人分到一個地點與一組同色投票牌，客房與鍋爐室固定在盤面最後兩格。', '角色牌數量 = 玩家數 + 1，多出的 1 張最後進客房；本局出現哪些角色會公開。'] },
+    { title: '準備', lines: ['每人分到一個地點與一組同色投票牌，客房與鍋爐室固定在盤面最後兩格。', '發出的角色牌 = 玩家數 + 1，多出的 1 張最後進客房；本局可能出現哪些角色會公開。', 'Level 7、8 另有 2 張角色牌蓋在鍋爐室旁（不含殺人魔），Level 8 再移出 2 張。'] },
     { title: '傳牌', lines: [
         '第一位玩家抽 2 張，偷看後留 1 張，另 1 張傳給任一尚無角色的人，並口頭說出「目擊情報」，可以說謊。',
         '收到牌的人再抽 1 張，二選一留下，剩下的繼續傳；傳給誰不必是隔壁。',
         `最後一位玩家一張自留、一張放進客房。每次選牌有 ${PASS_LOCK_SECONDS} 秒閱牌時間才能確認。`,
     ] },
-    { title: '討論', lines: ['大家用語音討論（約 3 分鐘），可以說任何話，包含「我剛才說謊」。', '把每個人的傳牌路徑串起來，找出矛盾。'] },
-    { title: '投票與結算', lines: ['每人 1 票，投給你認為殺人魔所在的「地點」，可以投自己的地點與客房。', '得票最高地點的角色牌送進鍋爐室；平票時，同票最高的地點全部進去。', '殺人魔進鍋爐室 → 好人獲勝；沒進去 → 殺人魔陣營獲勝；炸彈客自己進去則單獨獲勝。'] },
+    { title: '討論', lines: ['大家用語音討論（約 3 分鐘），可以說任何話，包含「我剛才說謊」。', '把每個人的傳牌路徑串起來，找出矛盾。', '偵探、管家可在此階段公開身份發動能力。'] },
+    { title: '投票與結算', lines: ['每人 1 票，投給你認為殺人魔所在的「地點」，可以投自己的地點與客房；開票後公開誰投了哪裡。', '有律師、富商的局，開票後可公開身份發動能力。', '得票最高地點的角色牌送進鍋爐室；平票時，同票最高的地點全部進去。', '殺人魔進鍋爐室 → 好人獲勝；沒進去 → 殺人魔陣營獲勝；炸彈客自己進去則單獨獲勝。'] },
 ]
 
 const tab = ref(props.initialTab)
@@ -108,7 +109,7 @@ const cardRef = ref(null)
 
 const roles = computed(() => ROLE_GUIDE.map(g => {
     const role = ROLES[g.kind]
-    return { ...g, ...role, img: role.img ?? GUEST_COLORS.yellow.img }
+    return { ...g, ...role, img: role.img ?? (g.kind === 'guest' ? GUEST_COLORS.yellow.img : null) }
 }))
 
 function close() {
@@ -231,6 +232,7 @@ watch(() => props.modelValue, (open) => {
 .guide-roles ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .guide-roles li { display: flex; gap: 12px; padding: 10px; background: #eee; border: 1px solid #d0cac4; }
 .guide-role-img { flex-shrink: 0; width: 64px; height: 90px; overflow: hidden; background: #212121; }
+.guide-role-img span { display: flex; height: 100%; align-items: center; justify-content: center; font-size: 30px; }
 .guide-role-img img { width: 100%; height: 100%; object-fit: cover; }
 .guide-role-text { min-width: 0; }
 .guide-role-text p { margin: 2px 0 0; }

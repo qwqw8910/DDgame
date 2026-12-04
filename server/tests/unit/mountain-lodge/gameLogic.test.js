@@ -14,7 +14,7 @@ function playPassing(game) {
 }
 
 test('牌數 = 玩家數 + 1，Level 1 = 殺人魔 + 全客人', () => {
-  for (let n = 3; n <= 6; n++) {
+  for (let n = 3; n <= 4; n++) {
     const deck = L.buildDeck(1, n);
     assert.equal(deck.length, n + 1);
     assert.equal(deck.filter(c => c.kind === 'killer').length, 1);
@@ -30,13 +30,21 @@ test('Level 2 加入 1 位共犯', () => {
   assert.equal(deck.filter(c => c.kind === 'guest').length, 3);
 });
 
-test('4 人局客人顏色為 黃、藍、紅、綠 各 1', () => {
+test('客人牌只有黃 2、藍 1、紅 1，各 Level 的客人都有顏色', () => {
   const colors = L.buildDeck(1, 4).filter(c => c.kind === 'guest').map(c => c.color).sort();
-  assert.deepEqual(colors, ['blue', 'green', 'red', 'yellow']);
+  assert.deepEqual(colors, ['blue', 'red', 'yellow', 'yellow']);
+  for (const level of L.LEVELS) {
+    for (let n = L.LEVEL_PLAYERS[level][0]; n <= L.LEVEL_PLAYERS[level][1]; n++) {
+      const { deck, aside, removed } = L.buildSetup(level, n);
+      const guests = [...deck, ...aside, ...removed].filter(c => c.kind === 'guest');
+      assert.ok(guests.every(c => L.GUEST_CARDS.includes(c.color)));
+      assert.ok(guests.filter(c => c.color === 'yellow').length <= 2);
+    }
+  }
 });
 
 test('開局：地點不重複且不含客房/鍋爐室；首位抽 2 張', () => {
-  const g = L.createLobby();
+  const g = L.createLobby({ level: 3 });
   L.startGame(g, ids(5));
   assert.equal(g.phase, 'passing');
   assert.equal(new Set(Object.values(g.locations)).size, 5);
@@ -54,8 +62,8 @@ test('人數不足 / 過多 / 重複開始會被拒絕', () => {
 });
 
 test('傳牌：每人恰好留 1 張，最後一張進客房，所有牌守恆', () => {
-  for (let n = 3; n <= 6; n++) {
-    for (const level of [1, 2]) {
+  for (const level of L.LEVELS) {
+    for (let n = L.LEVEL_PLAYERS[level][0]; n <= L.LEVEL_PLAYERS[level][1]; n++) {
       const g = L.createLobby({ level });
       L.startGame(g, ids(n));
       const all = [...g.deck, ...g.hand.map(h => h.card)].map(c => c.id).sort();
@@ -248,33 +256,69 @@ function rigged(level, kinds, votes) {
   return g;
 }
 
-test('Level 3–5 牌組配置與牌數', () => {
+test('Level 3–8 牌組配置與牌數', () => {
   const kinds = (lv, n) => L.buildDeck(lv, n).map(c => c.kind).sort();
   assert.deepEqual(kinds(3, 4), ['accomplice', 'guest', 'guest', 'killer', 'lawyer']);
   assert.deepEqual(kinds(4, 3), ['bomber', 'guest', 'guest', 'killer']);
   assert.deepEqual(kinds(5, 4), ['bomber', 'guest', 'guest', 'killer', 'merchant']);
-  for (const lv of [3, 4, 5]) for (let n = 4; n <= 6; n++) assert.equal(L.buildDeck(lv, n).length, n + 1);
+  assert.deepEqual(kinds(6, 4), ['bomber', 'detective', 'guest', 'guest', 'killer']);
+  for (const lv of L.LEVELS) {
+    for (let n = L.LEVEL_PLAYERS[lv][0]; n <= L.LEVEL_PLAYERS[lv][1]; n++) assert.equal(L.buildDeck(lv, n).length, n + 1);
+  }
 });
 
-test('Level 3、5 至少 4 人，Level 4 三人可開（SOLO_TEST 時不限）', { skip: L.SOLO_TEST }, () => {
-  assert.throws(() => L.startGame(L.createLobby({ level: 3 }), ids(3)), { code: 'NOT_ENOUGH' });
-  assert.throws(() => L.startGame(L.createLobby({ level: 5 }), ids(3)), { code: 'NOT_ENOUGH' });
+test('管家局：2 張蓋在鍋爐室旁、Level 8 另移出 2 張；殺人魔一定在牌堆；客人數符合原版', () => {
+  const guests = { 7: { 4: 0, 5: 1, 6: 2 }, 8: { 4: 2, 5: 3, 6: 4 } };
+  for (const level of [7, 8]) {
+    for (let n = 4; n <= 6; n++) {
+      for (let i = 0; i < 30; i++) {
+        const { deck, aside, removed } = L.buildSetup(level, n);
+        const all = [...deck, ...aside, ...removed];
+        assert.equal(deck.length, n + 1);
+        assert.equal(aside.length, 2);
+        assert.equal(removed.length, level === 8 ? 2 : 0);
+        assert.equal(all.filter(c => c.kind === 'guest').length, guests[level][n]);
+        assert.equal(new Set(all.map(c => c.id)).size, all.length);
+        assert.ok(deck.some(c => c.kind === 'killer'));
+      }
+    }
+  }
+});
+
+test('各 Level 人數上限；超過時拒絕開局', () => {
+  assert.throws(() => L.startGame(L.createLobby({ level: 1 }), ids(5)), { code: 'TOO_MANY' });
+  assert.throws(() => L.startGame(L.createLobby({ level: 4 }), ids(6)), { code: 'TOO_MANY' });
+  assert.doesNotThrow(() => L.startGame(L.createLobby({ level: 8 }), ids(6)));
+});
+
+test('Level 3、5–8 至少 4 人（SOLO_TEST 時不限）', { skip: L.SOLO_TEST }, () => {
+  for (const level of [3, 5, 6, 7, 8]) {
+    assert.throws(() => L.startGame(L.createLobby({ level }), ids(3)), { code: 'NOT_ENOUGH' });
+  }
   assert.doesNotThrow(() => L.startGame(L.createLobby({ level: 4 }), ids(3)));
 });
 
-test('律師作廢指定玩家的票；不能選自己、不能選沒投票的人、不能重複公開', () => {
-  const g = rigged(3, ['lawyer', 'killer', 'guest', 'guest'], { p1: 'p3', p2: 'p3', p3: 'p2' });
+test('律師公開：自己投的地點主人，其 1 票作廢；不能重複公開', () => {
+  const g = rigged(3, ['lawyer', 'killer', 'guest', 'guest'], { p1: 'p2', p2: 'p3', p3: 'p2', p4: 'p3' });
   L.beginReveal(g);
-  assert.throws(() => L.revealAbility(g, 'p1', 'p1'), { code: 'BAD_TARGET' });
-  assert.throws(() => L.revealAbility(g, 'p1', 'p4'), { code: 'BAD_TARGET' });
-  assert.throws(() => L.revealAbility(g, 'p2', 'p3'), { code: 'FORBIDDEN' });
-  L.revealAbility(g, 'p1', 'p2'); // p2 投給 p3 的票作廢
-  assert.throws(() => L.revealAbility(g, 'p1', 'p3'), { code: 'ALREADY_REVEALED' });
+  assert.throws(() => L.revealAbility(g, 'p2'), { code: 'FORBIDDEN' });
+  L.revealAbility(g, 'p1', 'p3'); // 律師投 p2 → 作廢 p2 的票，前端帶的對象無效
+  assert.throws(() => L.revealAbility(g, 'p1'), { code: 'ALREADY_REVEALED' });
   const r = L.resolveGame(g);
-  assert.equal(r.voteCounts.p3, 1);
-  assert.equal(r.voteCounts.p2, 1);
   assert.deepEqual(r.voidedVoterIds, ['p2']);
-  assert.deepEqual(r.boilerIds.sort(), ['p2', 'p3']); // 平票全進
+  assert.equal(r.voteCounts.p3, 1);
+  assert.equal(r.voteCounts.p2, 2);
+});
+
+test('律師投客房或對方沒投票：可公開，但沒有票作廢', () => {
+  for (const votes of [{ p1: L.LODGE_ROOM_ID, p2: 'p3' }, { p1: 'p4', p2: 'p3' }]) {
+    const g = rigged(3, ['lawyer', 'killer', 'guest', 'guest'], votes);
+    L.beginReveal(g);
+    L.revealAbility(g, 'p1');
+    const r = L.resolveGame(g);
+    assert.deepEqual(r.voidedVoterIds, []);
+    assert.equal(r.voteCounts.p3, 1);
+  }
 });
 
 test('富商公開後票算 2 票；不公開算 1 票', () => {
@@ -292,11 +336,11 @@ test('富商公開後票算 2 票；不公開算 1 票', () => {
 });
 
 test('律師可作廢已公開的富商的票（先作廢、後加權）', () => {
-  const g = rigged(5, ['merchant', 'killer', 'guest', 'bomber'], { p1: 'p2', p3: 'p4' });
+  const g = rigged(5, ['merchant', 'killer', 'guest', 'bomber'], { p1: 'p2', p3: 'p1' });
   g.kept.p3 = { id: 'x', kind: 'lawyer' };
   L.beginReveal(g);
   L.revealAbility(g, 'p1');
-  L.revealAbility(g, 'p3', 'p1');
+  L.revealAbility(g, 'p3'); // 律師投富商 p1
   assert.equal(L.resolveGame(g).voteCounts.p2, 0);
 });
 
@@ -325,7 +369,7 @@ test('開票階段視圖：能力資格只給持有者；票與公開能力全�
   assert.equal(L.buildView(g, 'p1').me.canReveal, true);
   assert.equal(L.buildView(g, 'p2').me.canReveal, false);
   assert.equal(L.buildView(g, null).votes.p1, 'p2');
-  L.revealAbility(g, 'p1', 'p2');
+  L.revealAbility(g, 'p1');
   assert.equal(L.buildView(g, 'p1').me.canReveal, false);
   assert.deepEqual(L.buildView(g, 'p3').reveals, [{ playerId: 'p1', kind: 'lawyer', targetId: 'p2' }]);
   assert.equal(JSON.stringify(L.buildView(g, 'p3')).includes('"kind":"killer"'), false);
@@ -357,4 +401,74 @@ test('閱牌倒數：發牌時設定解鎖時間，時間未到不能傳牌，�
   const target = g.remaining.find(id => id !== actor);
   L.keepCard(g, actor, g.hand[0].card.id, target, t0 + 20_000);
   assert.equal(g.endsAt, t0 + 20_000 + L.config.passLockSeconds * 1000);
+});
+
+// ── 偵探 / 管家 ──────────────────────────────────────────────────
+function discussing(level, kinds) {
+  const g = rigged(level, kinds, {});
+  g.phase = 'discussion';
+  return g;
+}
+
+test('偵探：討論時指定一處直接進鍋爐室結算，不看票', () => {
+  const cases = [['p2', 'good'], ['p3', 'bomber'], ['p4', 'killer'], [L.LODGE_ROOM_ID, 'killer']];
+  for (const [target, winner] of cases) {
+    const g = discussing(6, ['detective', 'killer', 'bomber', 'guest']);
+    assert.throws(() => L.revealAbility(g, 'p1', 'p1'), { code: 'BAD_TARGET' });
+    assert.throws(() => L.revealAbility(g, 'p1', 'zzz'), { code: 'BAD_TARGET' });
+    L.revealAbility(g, 'p1', target);
+    const r = L.resolveGame(g);
+    assert.deepEqual(r.boilerIds, [target]);
+    assert.equal(r.winner, winner);
+    assert.deepEqual(r.detective, { playerId: 'p1', kind: 'detective', targetId: target });
+  }
+});
+
+test('偵探只能在討論階段發動；不發動就照常投票', () => {
+  const g = rigged(6, ['detective', 'killer', 'bomber', 'guest'], { p1: 'p2', p3: 'p2' });
+  assert.throws(() => L.revealAbility(g, 'p1', 'p2'), { code: 'BAD_PHASE' });
+  assert.equal(L.resolveGame(g).detective, null);
+});
+
+test('管家：公開後看得到離場的 2 張牌、失去投票權；其他人要等管家公開給大家看', () => {
+  const g = discussing(7, ['butler', 'killer', 'guest', 'guest']);
+  g.asideCards = [{ id: 'a1', kind: 'lawyer' }, { id: 'a2', kind: 'bomber' }];
+  assert.equal(L.buildView(g, 'p1').me.asideCards, null);
+  assert.throws(() => L.showAside(g, 'p1'), { code: 'FORBIDDEN' });
+
+  L.revealAbility(g, 'p1');
+  assert.deepEqual(L.buildView(g, 'p1').me.asideCards.map(c => c.id), ['a1', 'a2']);
+  for (const viewer of ['p2', null]) {
+    const json = JSON.stringify(L.buildView(g, viewer));
+    assert.ok(!json.includes('"a1"') && !json.includes('"a2"'));
+  }
+  L.showAside(g, 'p1');
+  assert.equal(L.buildView(g, 'p2').asideCards.length, 2);
+
+  L.beginVoting(g);
+  assert.throws(() => L.castVote(g, 'p1', 'p2'), { code: 'FORBIDDEN' });
+  L.castVote(g, 'p3', 'p2');
+  L.beginReveal(g);
+  assert.deepEqual(L.buildView(g, 'p2').lostVoteIds, ['p1'], '進開票階段不能清掉管家的公開紀錄');
+});
+
+test('自動開票：有投票權的人離線時要等；全員都沒有投票權才直接開票', () => {
+  const g = discussing(7, ['butler', 'killer', 'guest', 'guest']);
+  L.revealAbility(g, 'p1');
+  L.beginVoting(g);
+  const only = (...online) => id => online.includes(id);
+  assert.equal(L.isVotingComplete(g, only('p1')), false, '只剩管家在線，不能跳過投票');
+  assert.equal(L.isVotingComplete(g, only()), false);
+  L.castVote(g, 'p2', 'p3');
+  assert.equal(L.isVotingComplete(g, only('p1', 'p2')), true);
+  assert.equal(L.isVotingComplete(g, only('p1', 'p2', 'p3')), false);
+
+  const solo = discussing(7, ['butler']);
+  L.revealAbility(solo, 'p1');
+  L.beginVoting(solo);
+  assert.equal(L.isVotingComplete(solo, only('p1')), true);
+});
+
+test('沒有律師 / 富商的 Level 不需要開票階段', () => {
+  assert.deepEqual(L.LEVELS.filter(L.hasRevealPhase), [3, 5, 7, 8]);
 });

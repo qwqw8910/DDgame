@@ -81,6 +81,7 @@ const { roomCache, broadcast } = registerRoomHandlers(...);
 
 | Hook | 型別 | 何時呼叫 | 說明 |
 |------|------|----------|------|
+| `maxPlayers` | `number` | 建立房間時 | 房間人數上限的最大值，前端帶更大的值會被壓回此數；未設定則不限制 |
 | `minPlayers` | `number` | 踢人時 | 踢出後若低於此數則阻止，預設 `2` |
 | `canJoinAsPlayer(roomId)` | `boolean` | 新玩家嘗試加入時 | `false` → 進入觀戰席 |
 | `spectatorCanUpgrade(roomId)` | `boolean` | 觀戰者送出 `room:spectator-join` 時 | `false` → 拒絕升格 |

@@ -112,6 +112,7 @@ export function useMountainLodge() {
     vote:          (targetId) => emit('lodge:vote', { targetId }),
     forceResult:   () => emit('lodge:force-result'),
     revealAbility: (targetId) => emit('lodge:reveal', { targetId }),
+    showAside:     () => emit('lodge:show-aside'),
     playAgain:     () => emit('lodge:again'),
     clearError()  { lodge.error = ''; lodge.errorCode = '' },
     clearNotice() { lodge.notice = '' },

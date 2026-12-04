@@ -4,14 +4,15 @@
 //  山中別館殺人事件 — 純遊戲邏輯（不碰 socket / DB，方便單元測試）
 //
 //  規則來源：docs/design/game-background.md
-//  Open Questions 的暫定值（改規則只需改這裡的常數）：
+//  規則重點（改規則只需改這裡的常數）：
 //    - 殺人魔 / 共犯開局互不相識
 //    - 每人 1 票，可投自己的地點，也可以投客房；鍋爐室不可投
 //    - 平票：所有同票最高的地點（含客房），其角色牌一併進鍋爐室
-//    - Level 配置見 LEVEL_ROLES（必備角色以外全是客人）
-//    - Level 3 / 5 至少 4 人（見 LEVEL_MIN_PLAYERS）
-//    - 開票階段（Level 3+）：律師公開 → 作廢指定玩家的票；富商公開 → 自己的票算 2 票。
-//      兩者皆為自願公開，不公開則沒有能力。律師不能選自己。
+//    - Level 配置見 LEVEL_ROLES（不足的牌補客人），人數範圍見 LEVEL_PLAYERS
+//    - 客人牌共 4 張（黃 2、藍 1、紅 1），每局隨機抽需要的張數
+//    - 討論階段能力：偵探指定一處直接進鍋爐室並結算；管家查看 2 張離場角色但失去投票權
+//    - 開票階段能力：律師公開 → 律師投的那個地點主人，其 1 票作廢；富商公開 → 自己的票算 2 票
+//    - 所有能力皆為自願公開，不公開則沒有能力
 //    - 勝負：炸彈客在鍋爐室 → 炸彈客單獨獲勝（優先），否則看殺人魔
 // ================================================================
 
@@ -20,18 +21,28 @@
 const SOLO_TEST = true;
 const MIN_PLAYERS = SOLO_TEST ? 1 : 3;
 const MAX_PLAYERS = 6;
-const LEVELS = [1, 2, 3, 4, 5];
-// 各 Level 的必備角色（其餘補客人）；角色牌總數 = 玩家數 + 1
+const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
+const FULL_ROLES = ['killer', 'accomplice', 'bomber', 'lawyer', 'merchant', 'detective', 'butler'];
+// 各 Level 的特殊角色（不足的牌補客人）
 const LEVEL_ROLES = {
   1: ['killer'],
   2: ['killer', 'accomplice'],
   3: ['killer', 'accomplice', 'lawyer'],
   4: ['killer', 'bomber'],
   5: ['killer', 'bomber', 'merchant'],
+  6: ['killer', 'bomber', 'detective'],
+  7: FULL_ROLES,
+  8: FULL_ROLES,
 };
-const LEVEL_MIN_PLAYERS = SOLO_TEST ? {} : { 3: 4, 5: 4 };
+// 各 Level 的人數範圍 [最少, 最多]
+const LEVEL_PLAYERS = {
+  1: [3, 4], 2: [3, 5], 3: [4, 6], 4: [3, 5], 5: [4, 6], 6: [4, 6], 7: [4, 6], 8: [4, 6],
+};
+const BUTLER_ASIDE = 2;               // 有管家的局：開局蓋在鍋爐室旁的牌數
+const LEVEL_REMOVED = { 8: 2 };       // 額外祕密移出遊戲的牌數
 const REVEAL_SECONDS = 20; // 開票階段固定時長（不提前結束，避免從時間差推測誰有能力）
-const REVEAL_ROLES = ['lawyer', 'merchant'];
+const DISCUSSION_ROLES = ['detective', 'butler']; // 討論階段發動
+const REVEAL_ROLES = ['lawyer', 'merchant'];      // 開票階段發動
 // 傳牌閱牌時間：牌一發到手就開始倒數，期間不能確認傳牌（endsAt 在 passing 階段即為解鎖時間，全員可見）
 // 以可變物件匯出，讓整合測試可以調成 0
 const config = { passLockSeconds: 10 };
@@ -46,12 +57,16 @@ const PLAYER_LOCATIONS = ['lounge', 'gallery', 'billiards', 'study', 'entrance',
 // 客房的投票目標 id（最後一位玩家多出的牌放在這裡；可被投票，但不是玩家）
 const LODGE_ROOM_ID = 'lodge-room';
 
-// 客人顏色：黃、藍、紅、綠、紫各 1（最多 5 色不重複）；僅 6 人局的第 6 位客人會重複用黃（沒有第 6 種顏色素材）
-const GUEST_COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'yellow'];
+// 客人牌共 4 張：黃 2、藍 1、紅 1
+const GUEST_CARDS = ['yellow', 'yellow', 'blue', 'red'];
 
 const PHASES = ['lobby', 'passing', 'discussion', 'voting', 'reveal', 'result'];
 
-const minPlayersForLevel = level => LEVEL_MIN_PLAYERS[level] ?? MIN_PLAYERS;
+const rolesForLevel = level => LEVEL_ROLES[level] ?? LEVEL_ROLES[1];
+const minPlayersForLevel = level => (SOLO_TEST ? 1 : (LEVEL_PLAYERS[level]?.[0] ?? MIN_PLAYERS));
+const maxPlayersForLevel = level => LEVEL_PLAYERS[level]?.[1] ?? MAX_PLAYERS;
+// 只有本局有律師 / 富商時才需要開票階段
+const hasRevealPhase = level => rolesForLevel(level).some(k => REVEAL_ROLES.includes(k));
 
 function shuffle(arr, rng = Math.random) {
   const a = [...arr];
@@ -83,6 +98,10 @@ function createLobby(settings = {}) {
     deck: [],
     kept: {},
     lodgeRoomCard: null,
+    asideCards: [],     // 管家局：事前離開的角色牌
+    asideShown: false,  // 管家是否已讓所有人看
+    removedCards: [],   // Level 8：移出遊戲的牌
+    levelRoles: [],
     actorId: null,
     hand: [],
     remaining: [],
@@ -96,17 +115,29 @@ function createLobby(settings = {}) {
 }
 
 // ── 牌組 ────────────────────────────────────────────────────────
-// 角色牌數量 = 玩家數 + 1（多出的 1 張最後進客房）
-function buildDeck(level, playerCount, rng = Math.random) {
-  const total = playerCount + 1;
-  const cards = (LEVEL_ROLES[level] ?? LEVEL_ROLES[1]).map(kind => ({ kind }));
-  const guestCount = total - cards.length;
-  for (let i = 0; i < guestCount; i++) {
-    // Level 2 以上客人不分顏色（共用同一張客人牌）
-    cards.push(level >= 2 ? { kind: 'guest' } : { kind: 'guest', color: GUEST_COLORS[i % GUEST_COLORS.length] });
-  }
-  return shuffle(cards, rng).map((c, i) => ({ id: `c${i}`, ...c }));
+// 發出去的牌 = 玩家數 + 1（多出的 1 張最後進客房）。
+// 有管家時另有 2 張蓋在鍋爐室旁、Level 8 再移出 2 張；殺人魔一定留在牌堆。
+function buildSetup(level, playerCount, rng = Math.random) {
+  const roles = rolesForLevel(level);
+  const asideCount = roles.includes('butler') ? BUTLER_ASIDE : 0;
+  const removedCount = LEVEL_REMOVED[level] ?? 0;
+  const total = playerCount + 1 + asideCount + removedCount;
+  const guests = shuffle(GUEST_CARDS, rng)
+    .slice(0, Math.max(0, total - roles.length))
+    .map(color => ({ kind: 'guest', color }));
+  // 洗牌後才編號，避免從 id 推測角色
+  const cards = shuffle([...roles.map(kind => ({ kind })), ...guests], rng)
+    .map((c, i) => ({ id: `c${i}`, ...c }));
+  const killer = cards.find(c => c.kind === 'killer');
+  const others = cards.filter(c => c !== killer);
+  const removed = others.splice(0, removedCount);
+  const aside = others.splice(0, asideCount);
+  // 單人試玩時特殊角色可能多於需要的張數，多的直接不用
+  const deck = shuffle([killer, ...others.slice(0, playerCount)], rng);
+  return { deck, aside, removed, hasGuest: guests.length > 0 };
 }
+
+const buildDeck = (level, playerCount, rng = Math.random) => buildSetup(level, playerCount, rng).deck;
 
 // ── 開局 ────────────────────────────────────────────────────────
 function startGame(game, playerIds, rng = Math.random, now = Date.now()) {
@@ -116,13 +147,15 @@ function startGame(game, playerIds, rng = Math.random, now = Date.now()) {
   if (n > MAX_PLAYERS) throw new GameError('TOO_MANY', `最多 ${MAX_PLAYERS} 位玩家！`);
   const need = minPlayersForLevel(game.level);
   if (n < need) throw new GameError('NOT_ENOUGH', `Level ${game.level} 至少需要 ${need} 位玩家！`);
+  const limit = maxPlayersForLevel(game.level);
+  if (n > limit) throw new GameError('TOO_MANY', `Level ${game.level} 最多 ${limit} 位玩家，請改選其他難度！`);
 
   const order = shuffle(playerIds, rng);
   const locs = shuffle(PLAYER_LOCATIONS, rng).slice(0, n);
   const locations = {};
   playerIds.forEach((pid, i) => { locations[pid] = locs[i]; });
 
-  const deck = buildDeck(game.level, n, rng);
+  const { deck, aside, removed, hasGuest } = buildSetup(game.level, n, rng);
 
   game.gameNo += 1;
   game.phase = 'passing';
@@ -131,6 +164,10 @@ function startGame(game, playerIds, rng = Math.random, now = Date.now()) {
   game.deck = deck;
   game.kept = {};
   game.lodgeRoomCard = null;
+  game.asideCards = aside;
+  game.asideShown = false;
+  game.removedCards = removed;
+  game.levelRoles = [...rolesForLevel(game.level), ...(hasGuest ? ['guest'] : [])];
   game.history = [];
   game.publicLog = [];
   game.votes = {};
@@ -233,39 +270,77 @@ function castVote(game, voterId, targetId) {
   if (targetId !== LODGE_ROOM_ID && !game.order.includes(targetId)) {
     throw new GameError('BAD_TARGET', '只能投給玩家所在的地點或客房');
   }
+  if (hasLostVote(game, voterId)) throw new GameError('FORBIDDEN', '管家公開身份後失去投票權');
   game.votes[voterId] = targetId;
 }
 
-// ── 開票階段（Level 3+）─────────────────────────────────────────
+// ── 角色能力 ────────────────────────────────────────────────────
+const hasLostVote = (game, playerId) => game.reveals.some(r => r.kind === 'butler' && r.playerId === playerId);
+const detectiveReveal = game => game.reveals.find(r => r.kind === 'detective') ?? null;
+
+// 可否自動開票：有投票權且連線中的人都投完。有投票權的人全部離線時繼續等他們重連；
+// 整局沒有任何人有投票權時直接開票。
+function isVotingComplete(game, isOnline) {
+  const eligible = game.order.filter(id => !hasLostVote(game, id));
+  if (!eligible.length) return true;
+  const online = eligible.filter(isOnline);
+  return online.length > 0 && online.every(id => game.votes[id]);
+}
+
+// 目前階段中，這位玩家可否公開身份
+function canReveal(game, playerId) {
+  const kind = game.kept[playerId]?.kind;
+  const usable = game.phase === 'discussion' ? DISCUSSION_ROLES
+    : game.phase === 'reveal' ? REVEAL_ROLES : [];
+  return usable.includes(kind) && !game.reveals.some(r => r.playerId === playerId);
+}
+
 // 票已全數公開；持有律師 / 富商的玩家可在期限內自願公開身份並發動能力（一次、不可撤回）。
 function beginReveal(game, now = Date.now()) {
   game.phase = 'reveal';
   game.endsAt = now + REVEAL_SECONDS * 1000;
-  game.reveals = [];
 }
 
+// 公開身份並發動能力。只有偵探需要 targetId（其他玩家的地點或客房），
+// 偵探發動後應立即呼叫 resolveGame。
 function revealAbility(game, playerId, targetId = null) {
-  if (game.phase !== 'reveal') throw new GameError('BAD_PHASE', '現在不是開票階段');
-  const kind = game.kept[playerId]?.kind;
-  if (!REVEAL_ROLES.includes(kind)) throw new GameError('FORBIDDEN', '你沒有可公開的能力');
+  if (game.phase !== 'discussion' && game.phase !== 'reveal') {
+    throw new GameError('BAD_PHASE', '現在不能發動能力');
+  }
+  if (detectiveReveal(game)) throw new GameError('BAD_PHASE', '偵探已指定，本局即將結算');
   if (game.reveals.some(r => r.playerId === playerId)) {
     throw new GameError('ALREADY_REVEALED', '你已經公開過身份了');
   }
-  if (kind === 'lawyer') {
-    if (targetId === playerId) throw new GameError('BAD_TARGET', '律師不能選擇自己');
-    if (!game.order.includes(targetId) || !(targetId in game.votes)) {
-      throw new GameError('BAD_TARGET', '請選擇一位已投票的玩家');
-    }
+  if (!canReveal(game, playerId)) throw new GameError('FORBIDDEN', '你現在沒有可發動的能力');
+
+  const kind = game.kept[playerId].kind;
+  if (kind === 'detective') {
+    const valid = targetId === LODGE_ROOM_ID || (targetId !== playerId && game.order.includes(targetId));
+    if (!valid) throw new GameError('BAD_TARGET', '請指定其他玩家的地點或客房');
     game.reveals.push({ playerId, kind, targetId });
+  } else if (kind === 'lawyer') {
+    // 作廢對象由律師自己的票決定；投客房或對方沒投票時，沒有票可作廢
+    const voted = game.votes[playerId];
+    game.reveals.push({ playerId, kind, targetId: voted && game.votes[voted] ? voted : null });
   } else {
     game.reveals.push({ playerId, kind });
   }
 }
 
+// 管家可以把看到的 2 張牌讓所有人看
+function showAside(game, playerId) {
+  if (!['discussion', 'voting', 'reveal'].includes(game.phase)) {
+    throw new GameError('BAD_PHASE', '現在不能公開');
+  }
+  if (!hasLostVote(game, playerId)) throw new GameError('FORBIDDEN', '只有公開身份的管家可以這麼做');
+  game.asideShown = true;
+}
+
 // ── 結算 ────────────────────────────────────────────────────────
-// 順序：律師作廢 → 富商加權 → 計票 → 炸彈客優先判定 → 殺人魔判定
+// 偵探指定 → 直接進鍋爐室；否則：律師作廢 → 富商加權 → 計票。最後炸彈客優先判定 → 殺人魔判定
 function resolveGame(game) {
-  const voidedVoterIds = game.reveals.filter(r => r.kind === 'lawyer').map(r => r.targetId);
+  const detective = detectiveReveal(game);
+  const voidedVoterIds = game.reveals.filter(r => r.kind === 'lawyer' && r.targetId).map(r => r.targetId);
   const weights = {};
   for (const r of game.reveals) if (r.kind === 'merchant') weights[r.playerId] = 2;
 
@@ -278,7 +353,8 @@ function resolveGame(game) {
   }
 
   const max = Math.max(0, ...Object.values(voteCounts));
-  const boilerIds = max === 0 ? [] : targets.filter(id => voteCounts[id] === max);
+  const boilerIds = detective ? [detective.targetId]
+    : max === 0 ? [] : targets.filter(id => voteCounts[id] === max);
   const cardOf = id => (id === LODGE_ROOM_ID ? game.lodgeRoomCard : game.kept[id]);
   const boilerCards = boilerIds.map(cardOf);
   const bomberInBoiler = boilerCards.some(c => c.kind === 'bomber');
@@ -300,6 +376,7 @@ function resolveGame(game) {
     votes: { ...game.votes },
     reveals: game.reveals.map(r => ({ ...r })),
     voidedVoterIds,
+    detective: detective ? { ...detective } : null,
     boilerIds,
     winner,
     winnerIds,
@@ -338,28 +415,29 @@ function buildView(game, viewerId = null) {
     endsAt: game.endsAt,
     serverNow: Date.now(), // 讓前端校正與伺服器的時鐘差
     votedIds: game.phase === 'voting' ? Object.keys(game.votes) : [],
-    // 開票階段：票與已公開的能力為全員可見
+    // 開票階段：票全員可見（結算後的票在 result 內）
     votes: game.phase === 'reveal' ? { ...game.votes } : {},
-    reveals: game.phase === 'reveal' ? game.reveals.map(r => ({ ...r })) : [],
-    levelRoles: inGame ? [...(LEVEL_ROLES[game.level] ?? LEVEL_ROLES[1]), 'guest'] : [],
+    // 已公開的身份與能力是公開資訊
+    reveals: inGame ? game.reveals.map(r => ({ ...r })) : [],
+    lostVoteIds: inGame ? game.order.filter(id => hasLostVote(game, id)) : [],
+    asideCount: inGame ? game.asideCards.length : 0,
+    asideCards: inGame && game.asideShown ? game.asideCards.map(cardView) : null,
+    levelRoles: inGame ? [...game.levelRoles] : [],
     deckLeft: game.deck.length,
     me: null,
     result: null,
   };
 
   if (isPlayer) {
-    const me = { isPlayer: true, card: null, hand: [], passTargets: [], myVote: null, canReveal: false };
+    const me = { isPlayer: true, card: null, hand: [], passTargets: [], myVote: null, canReveal: false, asideCards: null };
     if (game.kept[viewerId]) me.card = cardView(game.kept[viewerId]);
     if (game.phase === 'passing' && game.actorId === viewerId) {
       me.hand = game.hand.map(h => ({ ...cardView(h.card), from: h.from, fromPlayerId: h.fromPlayerId ?? null }));
       if (game.remaining.length > 1) me.passTargets = game.remaining.filter(id => id !== viewerId);
     }
-    if (game.phase === 'voting') me.myVote = game.votes[viewerId] ?? null;
-    if (game.phase === 'reveal') {
-      me.myVote = game.votes[viewerId] ?? null;
-      me.canReveal = REVEAL_ROLES.includes(game.kept[viewerId]?.kind)
-        && !game.reveals.some(r => r.playerId === viewerId);
-    }
+    if (game.phase === 'voting' || game.phase === 'reveal') me.myVote = game.votes[viewerId] ?? null;
+    me.canReveal = canReveal(game, viewerId);
+    if (hasLostVote(game, viewerId)) me.asideCards = game.asideCards.map(cardView);
     view.me = me;
   }
 
@@ -370,6 +448,8 @@ function buildView(game, viewerId = null) {
       ...game.result,
       cards,
       lodgeRoomCard: game.lodgeRoomCard ? cardView(game.lodgeRoomCard) : null,
+      asideCards: game.asideCards.map(cardView),
+      removedCards: game.removedCards.map(cardView),
       // 真相回放：每次傳牌「看到什麼、留了什麼、傳給誰」
       replay: game.history.map(h => ({
         step: h.step,
@@ -393,10 +473,11 @@ class GameError extends Error {
 
 module.exports = {
   config, assertPassUnlocked,
-  SOLO_TEST, MIN_PLAYERS, MAX_PLAYERS, LEVELS, LEVEL_ROLES, LEVEL_MIN_PLAYERS, REVEAL_SECONDS, minPlayersForLevel,
+  SOLO_TEST, MIN_PLAYERS, MAX_PLAYERS, LEVELS, LEVEL_ROLES, LEVEL_PLAYERS, REVEAL_SECONDS,
+  minPlayersForLevel, maxPlayersForLevel, hasRevealPhase, hasLostVote, detectiveReveal, showAside, isVotingComplete,
   DISCUSSION_CHOICES, DEFAULT_DISCUSSION_SECONDS,
-  PLAYER_LOCATIONS, GUEST_COLORS, PHASES, LODGE_ROOM_ID,
+  PLAYER_LOCATIONS, GUEST_CARDS, PHASES, LODGE_ROOM_ID,
   GameError, shuffle, normalizeSettings,
-  createLobby, buildDeck, startGame, keepCard, autoPlay,
+  createLobby, buildSetup, buildDeck, startGame, keepCard, autoPlay,
   beginDiscussion, beginVoting, castVote, beginReveal, revealAbility, resolveGame, resetToLobby, buildView,
 };

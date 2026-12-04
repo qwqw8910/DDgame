@@ -180,3 +180,54 @@ test('遊戲中加入者成為觀戰者：看得到公開桌面但沒有手牌�
   c.socket.emit('room:leave');
   await until(() => a.view.phase === 'lobby', 'aborted to lobby');
 });
+
+test('房間人數上限不可超過 6 人', async () => {
+  const a = await connect('a3');
+  a.socket.emit('room:create', { roomId: 'LODGE3', nickname: 'a3', playerId: a.id, maxPlayers: 99, appId: 'mountain-lodge' });
+  await until(() => a.ack, 'ack');
+  assert.equal(a.ack.room.max_players, 6);
+});
+
+test('偵探於討論階段指定後直接結算', async () => {
+  const roomId = 'LODGE4';
+  const all = await Promise.all(['a4', 'b4', 'c4', 'd4'].map(connect));
+  const [a, b, c, d] = all;
+  a.socket.emit('room:create', { roomId, nickname: 'a4', playerId: a.id, maxPlayers: 4, appId: 'mountain-lodge' });
+  await until(() => a.ack, 'ack');
+  for (const p of [b, c, d]) {
+    p.socket.emit('room:join', { roomId, nickname: p.name, playerId: p.id });
+    await until(() => p.ack, 'ack');
+  }
+  a.socket.emit('lodge:settings', { roomId, level: 6 });
+  await until(() => a.view?.level === 6, 'settings');
+
+  const byId = Object.fromEntries(all.map(p => [p.id, p]));
+  let detective = null;
+  // 偵探可能落在客房，重開到有玩家拿到為止
+  for (let game = 0; game < 30 && !detective; game++) {
+    a.socket.emit('lodge:start', { roomId });
+    await until(() => all.every(p => p.view.phase === 'passing'), 'passing');
+    for (let step = 0; step < 4; step++) {
+      const actor = byId[a.view.actorId];
+      await until(() => actor.view.me.hand.length === 2, 'hand');
+      const count = a.view.keptIds.length;
+      actor.socket.emit('lodge:keep', { roomId, cardId: actor.view.me.hand[0].id, passTo: actor.view.me.passTargets[0] ?? null });
+      await until(() => a.view.keptIds.length === count + 1, 'step');
+    }
+    await until(() => all.every(p => p.view.phase === 'discussion'), 'discussion');
+    detective = all.find(p => p.view.me.card.kind === 'detective') ?? null;
+    if (!detective) {
+      a.socket.emit('lodge:end-discussion', { roomId });
+      await until(() => a.view.phase === 'voting', 'voting');
+      a.socket.emit('lodge:force-result', { roomId });
+      await until(() => a.view.phase === 'result', 'result');
+      a.socket.emit('lodge:again', { roomId });
+      await until(() => all.every(p => p.view.phase === 'lobby'), 'lobby');
+    }
+  }
+  assert.ok(detective, '30 局內應有玩家拿到偵探');
+  detective.socket.emit('lodge:reveal', { roomId, targetId: 'lodge-room' });
+  await until(() => all.every(p => p.view.phase === 'result'), 'detective result');
+  assert.deepEqual(a.view.result.boilerIds, ['lodge-room']);
+  assert.equal(a.view.result.detective.playerId, detective.id);
+});

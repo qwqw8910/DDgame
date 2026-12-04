@@ -11,11 +11,16 @@
             <template v-if="cards.length">
                 <LodgeCard v-for="(c, i) in cards" :key="i" :card="c" revealed compact fluid />
             </template>
+            <!-- 管家局：結算前顯示事前離開的牌（看得到內容的人直接開著） -->
+            <template v-else-if="asideCount">
+                <LodgeCard v-for="i in asideCount" :key="`aside-${i}`" :card="asideCards?.[i - 1] ?? null" :revealed="!!asideCards" compact fluid />
+            </template>
             <LodgeCard v-else compact fluid empty class="opacity-30" />
         </div>
 
         <div class="absolute inset-x-0 bottom-0 flex flex-col items-center px-1 pb-1">
             <span class="max-w-full truncate font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] text-[clamp(11px,4.2cqw,17px)]">{{ BOILER.name }}</span>
+            <span v-if="asideCount && !cards.length" class="text-white/80 text-[clamp(9px,3.2cqw,12px)]">事前離開的角色</span>
             <span v-if="empty" class="hidden text-white/80 text-[clamp(9px,3.2cqw,12px)] @[100px]:inline">沒有人被送進來</span>
         </div>
     </div>
@@ -28,5 +33,7 @@ import { BOILER } from '../data/constants.js'
 defineProps({
     cards: { type: Array, default: () => [] },   // 已揭曉的角色牌
     empty: { type: Boolean, default: false },    // 已結算但沒有人被送進來
+    asideCount: { type: Number, default: 0 },    // 事前離開的牌數（結算前）
+    asideCards: { type: Array, default: null },  // 我有權看到時才有內容
 })
 </script>
