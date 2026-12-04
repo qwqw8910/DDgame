@@ -107,105 +107,9 @@
         </div>
 
         <!-- 等待大廳 -->
-        <main v-else-if="view?.phase === 'waiting'" class="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
-            <div>
-                <h1 class="m-0 font-sans text-3xl font-bold text-(--gt-ink)">等待玩家</h1>
-                <p class="mt-2 mb-0 text-3xl font-bold tabular-nums text-(--gt-accent-ink)" aria-label="房號">{{ roomState.roomId }}</p>
-                <button class="gt-btn mt-3 w-full sm:w-auto" :class="copied && 'gt-btn--on'" @click="handleCopyLink">{{ copied ? '已複製 ✓' : '複製邀請連結' }}</button>
-            </div>
-
-            <ul class="m-0 flex list-none flex-col gap-2 p-0">
-                <li v-for="(p, i) in roomState.players" :key="p.id" class="gt-row">
-                    <span class="size-2.5 shrink-0 rounded-full" :style="{ background: p.is_online ? PLAYER_MARKS[i % PLAYER_MARKS.length] : 'var(--gt-faint)' }" aria-hidden="true" />
-                    <span class="min-w-0 flex-1 truncate text-(--gt-ink)">{{ p.nickname }}</span>
-                    <span v-if="p.id === roomState.room?.host_player_id" class="text-(--gt-muted)">房主</span>
-                    <span v-if="p.id === roomState.myPlayerId" class="text-(--gt-muted)">我</span>
-                </li>
-            </ul>
-
-            <!-- 房主：先挑一組快速設定，要細調再展開進階；其他人只看目前的設定 -->
-            <section v-if="roomState.isHost" class="flex flex-col gap-3" aria-label="房間設定">
-                <div>
-                    <p class="m-0 mb-1.5 text-(--gt-muted)">快速設定</p>
-                    <div class="grid grid-cols-3 gap-2" role="group" aria-label="快速設定">
-                        <button v-for="p in PRESETS" :key="p.id" class="gt-btn flex flex-col items-center justify-center !px-2 !py-2 leading-tight"
-                            :class="activePreset === p.id && 'gt-btn--on'" :aria-pressed="activePreset === p.id" @click="setOptions(p.options)">
-                            <span>{{ p.label }}</span>
-                            <span class="text-sm font-normal text-(--gt-muted)">{{ p.hint }}</span>
-                        </button>
-                    </div>
-                    <p class="mt-2 mb-0 text-(--gt-muted)">{{ activePreset ? '' : '自訂：' }}{{ settingsLine }}</p>
-                </div>
-                <label class="flex flex-col gap-1 text-(--gt-muted)">
-                    模式
-                    <select class="gt-input cursor-pointer" :value="view.options.mode" @change="setOptions({ mode: $event.target.value })">
-                        <option v-for="c in MODE_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                    </select>
-                </label>
-                <label v-if="view.options.mode === 'single'" class="flex flex-col gap-1 text-(--gt-muted)">
-                    地圖
-                    <select class="gt-input cursor-pointer" :value="view.options.map ?? 0"
-                        @change="setOptions({ map: $event.target.value === 'random' ? 'random' : Number($event.target.value) })">
-                        <option v-for="c in mapChoices" :key="c.value" :value="c.value">{{ c.label }}</option>
-                    </select>
-                </label>
-                <label v-if="view.options.mode === 'relay'" class="flex flex-col gap-1 text-(--gt-muted)">
-                    區域數
-                    <select class="gt-input cursor-pointer" :value="roomState.players.length > 1 ? roomState.players.length : view.options.zones" :disabled="roomState.players.length > 1"
-                        @change="setOptions({ zones: Number($event.target.value) })">
-                        <option v-for="c in ZONE_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                    </select>
-                    <span class="text-sm">{{ roomState.players.length > 1 ? `多位真人時，區域數 = 玩家數（${roomState.players.length} 區）。` : '只有一位真人時，其餘區域由電腦控制；單人可切換到任何一區操作。' }}強制共用血量。</span>
-                </label>
-                <p v-if="coop" class="m-0 text-sm" :class="coopCountOk ? 'text-(--gt-muted)' : 'text-(--gt-accent-ink)'" role="status">
-                    合作迷宮需要 {{ coopLimits.minPlayers }}～{{ coopLimits.maxPlayers }} 位玩家（目前 {{ roomState.players.length }} 位）；{{ coopLimits.minPlayers }} 人 35×35、{{ coopLimits.maxPlayers }} 人 40×40 的大地圖，全隊共用血量，每人各自的金幣與研究。僅限電腦遊玩。
-                </p>
-                <details class="gt-fold">
-                    <summary class="gt-heading !mb-0">進階設定<GemHeaderIcon name="chevron" class="gt-fold-arrow text-(--gt-muted)" /></summary>
-                    <div class="flex flex-col gap-3 pt-2">
-                        <label class="flex flex-col gap-1 text-(--gt-muted)">
-                            難度
-                            <select class="gt-input cursor-pointer" :value="view.options.difficulty" @change="setOptions({ difficulty: $event.target.value })">
-                                <option v-for="c in DIFFICULTY_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                            </select>
-                        </label>
-                        <label v-if="view.options.mode === 'single'" class="flex flex-col gap-1 text-(--gt-muted)">
-                            血量模式
-                            <select class="gt-input cursor-pointer" :value="view.options.livesMode" @change="setOptions({ livesMode: $event.target.value })">
-                                <option v-for="c in LIVES_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                            </select>
-                        </label>
-                        <label class="flex flex-col gap-1 text-(--gt-muted)">
-                            波數
-                            <select class="gt-input cursor-pointer" :value="view.options.waves" @change="setOptions({ waves: Number($event.target.value) })">
-                                <option v-for="c in WAVE_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                            </select>
-                        </label>
-                        <label class="flex flex-col gap-1 text-(--gt-muted)">
-                            每回合建造時間
-                            <select class="gt-input cursor-pointer" :value="view.options.buildSeconds" @change="setOptions({ buildSeconds: Number($event.target.value) })">
-                                <option v-for="c in BUILD_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</option>
-                            </select>
-                        </label>
-                    </div>
-                </details>
-            </section>
-            <section v-else class="flex flex-col gap-2" aria-label="房間設定">
-                <h2 class="gt-heading !mb-0">房間設定<span class="ml-2 font-normal text-(--gt-muted)">房主決定</span></h2>
-                <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                    <template v-for="r in settingRows" :key="r[0]">
-                        <dt class="text-(--gt-muted)">{{ r[0] }}</dt>
-                        <dd class="m-0 text-(--gt-ink)">{{ r[1] }}</dd>
-                    </template>
-                </dl>
-            </section>
-
-            <p v-if="coop && isPhone" class="m-0 text-(--gt-accent-ink)" role="status">合作迷宮的大地圖請用電腦遊玩。</p>
-            <button v-if="roomState.isHost" class="gt-btn gt-btn--lamp" :disabled="coop && !coopCountOk" @click="startGame">{{ coop && !coopCountOk ? `合作迷宮需要 ${coopLimits.minPlayers}～${coopLimits.maxPlayers} 位玩家` : '開始遊戲' }}</button>
-            <p v-else-if="roomState.isSpectator" class="m-0 text-(--gt-muted)">你正在觀戰。
-                <button class="gt-btn gt-btn--small" @click="upgradeFromSpectator">加入遊戲</button></p>
-            <p v-else class="m-0 text-(--gt-muted)">等房主開始遊戲。</p>
-        </main>
+        <GemLobby v-else-if="view?.phase === 'waiting'" :view="view" :room-state="roomState" :catalog="state.catalog"
+            :is-phone="isPhone" :copied="copied"
+            @copy="handleCopyLink" @set-options="setOptions" @start="startGame" @join="upgradeFromSpectator" />
 
         <!-- 合作迷宮的大地圖沒有手機版：顯示提示而不是壞掉的畫面 -->
         <main v-else-if="isCoop && isPhone && view?.board" class="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
@@ -352,73 +256,10 @@
             </div>
         </div>
 
-        <!-- 結算：內容在中間捲動，主按鈕固定在卡片底部，不用捲到最下面才找得到 -->
-        <div v-if="view?.phase === 'finished' && view.result" class="overlay gt-modal">
-            <div class="flex max-h-full w-full max-w-[460px] flex-col border border-(--gt-line) bg-(--gt-surface) text-(--gt-text)">
-                <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-                    <img :src="view.result.win ? RESULT_WIN_IMAGE : RESULT_LOSE_IMAGE" alt="" class="mx-auto block h-auto max-h-36 w-auto max-w-full object-contain" />
-                    <h2 class="m-0 font-sans text-4xl font-black text-(--gt-ink)">{{ resultTitle }}</h2>
-                    <p class="m-0">{{ resultText }}</p>
-                    <!-- 合作迷宮：血量與漏怪是全隊共用的，個人成績看下面的「隊伍貢獻」 -->
-                    <p v-if="coopRows.length" class="m-0 text-(--gt-muted)">全隊漏掉 {{ view.result.scores[0].leaked }} 隻。</p>
-                    <details v-if="coopRows.length" class="gt-fold" open>
-                        <summary class="gt-heading !mb-1">隊伍貢獻<GemHeaderIcon name="chevron" class="gt-fold-arrow text-(--gt-muted)" /></summary>
-                        <table class="w-full border-collapse text-center text-sm tabular-nums">
-                            <thead><tr class="text-(--gt-muted)"><th class="py-1 text-left font-normal">玩家</th><th class="font-normal">擊殺金</th><th class="font-normal">擊殺</th><th class="font-normal">傷害</th><th class="font-normal">塔</th></tr></thead>
-                            <tbody>
-                                <tr v-for="r in coopRows" :key="r.id" class="border-t border-(--gt-line-soft) align-top">
-                                    <th scope="row" class="py-1 text-left font-semibold">
-                                        <span class="flex items-center gap-1.5"><span class="size-2.5 shrink-0 rounded-full" :style="{ background: r.mark }" aria-hidden="true" /><span class="truncate">{{ nameOf(r.id) }}</span></span>
-                                        <span class="mt-1 block h-1 w-full overflow-hidden rounded-full bg-(--gt-line-soft)" role="img" :aria-label="`傷害占全隊 ${Math.round(r.share * 100)}%`"><span class="block h-full rounded-full" :style="{ width: `${Math.round(r.share * 100)}%`, background: r.mark }" /></span>
-                                    </th>
-                                    <td v-for="k in ['killGold', 'kills', 'damage', 'towers']" :key="k" class="px-1 py-1 whitespace-nowrap" :class="r.s[k] > 0 && r.s[k] === coopMax[k] ? 'font-black text-(--gt-ink)' : ''" :title="r.s[k].toLocaleString()">{{ fmtBig(r.s[k]) }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </details>
-                    <ul v-else class="m-0 flex list-none flex-col gap-1 p-0">
-                        <li v-for="s in view.result.scores" :key="s.id" class="flex justify-between gap-3">
-                            <span class="truncate">{{ view.names?.[s.id] ?? '玩家' }}</span>
-                            <span class="shrink-0 tabular-nums">{{ scoreText(s) }}</span>
-                        </li>
-                    </ul>
-                    <p v-if="view.result.topTower && state.catalog" class="m-0 flex items-center gap-2">
-                        <GemIcon :kind="view.result.topTower.kind" :level="view.result.topTower.level" :size="32" />
-                        <span>最強的塔：{{ nameOf(view.result.topTower.owner) }} 的{{ topTowerName }}，打出 {{ view.result.topTower.damage.toLocaleString() }} 傷害</span>
-                    </p>
-
-                    <GemTestBoard :test="view.result.test" :names="view.names" />
-
-                    <details v-if="awardRows.length" class="gt-fold" open>
-                        <summary class="gt-heading !mb-1">本局指標<GemHeaderIcon name="chevron" class="gt-fold-arrow text-(--gt-muted)" /></summary>
-                        <ul class="m-0 flex list-none flex-col gap-1 p-0">
-                            <li v-for="a in awardRows" :key="a.label" class="flex justify-between gap-3">
-                                <span class="shrink-0 text-(--gt-muted)">{{ a.label }}</span>
-                                <span class="min-w-0 truncate text-right">{{ a.text }}</span>
-                            </li>
-                        </ul>
-                    </details>
-
-                    <details v-if="view.result.relay" class="gt-fold">
-                        <summary class="gt-heading !mb-1">分區統計<GemHeaderIcon name="chevron" class="gt-fold-arrow text-(--gt-muted)" /></summary>
-                        <table class="w-full border-collapse text-center text-sm tabular-nums">
-                            <thead><tr class="text-(--gt-muted)"><th class="py-1 text-left font-normal">區</th><th class="font-normal">擊殺</th><th class="font-normal">傳後援</th><th class="font-normal">補救</th><th class="font-normal">漏怪</th><th class="font-normal">傷害</th></tr></thead>
-                            <tbody>
-                                <tr v-for="z in view.result.relay.zones" :key="z.id" class="border-t border-(--gt-line-soft)">
-                                    <th scope="row" class="py-1 text-left font-semibold">P{{ z.index + 1 }} {{ nameOf(z.id) }}</th>
-                                    <td v-for="k in ['kills', 'handoff', 'relief', 'leaks', 'damage']" :key="k" :class="z[k] > 0 && z[k] === relayMax[k] ? 'font-black text-(--gt-ink)' : ''">{{ z[k].toLocaleString() }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </details>
-                </div>
-                <div class="flex flex-col gap-2 border-t border-(--gt-line-soft) p-4">
-                    <button v-if="roomState.isHost" class="gt-btn gt-btn--lamp" @click="restart">回大廳再來一局</button>
-                    <p v-else class="m-0 text-center text-(--gt-muted)">等房主開新的一局。</p>
-                    <button v-if="roomState.isSpectator && roomState.spectatorCanJoin" class="gt-btn" @click="upgradeFromSpectator">加入下一局</button>
-                </div>
-            </div>
-        </div>
+        <!-- 結算 -->
+        <GemResult v-if="view?.phase === 'finished' && view.result" :view="view" :catalog="state.catalog" :my-id="roomState.myPlayerId"
+            :is-host="roomState.isHost" :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
+            @restart="restart" @join="upgradeFromSpectator" />
 
         <Transition name="toast">
             <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
@@ -437,7 +278,7 @@ import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
 import { useGemTd } from '../composables/useGemTd.js'
 import { useGemTdCues, useGemTdSfx } from '../composables/useGemTdSfx.js'
 import { useGemTdKeys } from '../composables/useGemTdKeys.js'
-import { canHitAir, COOP_LIMITS, PRESETS, WAVE_CHOICES, BUILD_CHOICES, LIVES_CHOICES, DIFFICULTY_CHOICES, MODE_CHOICES, ZONE_CHOICES, nextSpeed, PLAYER_MARKS, isSpecial, RESULT_WIN_IMAGE, RESULT_LOSE_IMAGE } from '../data/gems.js'
+import { canHitAir, nextSpeed, PLAYER_MARKS } from '../data/gems.js'
 import GemBoard from '../components/GemBoard.vue'
 import GemRingBoard from '../components/GemRingBoard.vue'
 import GemRelayInfo from '../components/GemRelayInfo.vue'
@@ -453,7 +294,8 @@ import GemIcon from '../components/GemIcon.vue'
 import GemVolumePanel from '../components/GemVolumePanel.vue'
 import GemWaveInfo from '../components/GemWaveInfo.vue'
 import GameGuideModal from '@/shared/components/GameGuideModal.vue'
-import GemTestBoard from '../components/GemTestBoard.vue'
+import GemLobby from '../components/GemLobby.vue'
+import GemResult from '../components/GemResult.vue'
 import GemConfirm from '../components/GemConfirm.vue'
 import GemSection from '../components/GemSection.vue'
 import { desktop as layoutDesktop, lgLayout } from '../composables/useGemLayout.js'
@@ -581,11 +423,6 @@ const myJob = computed(() => {
     if (!mineView?.job) return null
     const live = builders.value?.builders?.find(b => b.id === roomState.myPlayerId)
     return { ...mineView.job, p: mineView.job.started ? (live?.p ?? mineView.job.p) : 0 }
-})
-const coopLimits = computed(() => state.catalog?.coop ?? COOP_LIMITS)
-const coopCountOk = computed(() => {
-    const n = roomState.players.length
-    return n >= coopLimits.value.minPlayers && n <= coopLimits.value.maxPlayers
 })
 const teamRows = computed(() => {
     const v = view.value
@@ -798,69 +635,9 @@ const phaseHint = computed(() => {
 })
 const waveNumber = computed(() => view.value?.nextWave?.number ?? view.value?.wave ?? 0)
 
-const topTowerName = computed(() => {
-    const t = view.value?.result?.topTower
-    if (!t) return ''
-    if (isSpecial(t.kind)) return state.catalog.specials[t.kind].name
-    return `Lv${t.level} ${state.catalog.levelNames[t.level - 1]}${state.catalog.gems[t.kind].name}`
-})
-
-// ── 結算文字 ─────────────────────────────────────────────────────
+// 結算畫面的文字與統計在 components/GemResult.vue
 const nameOf = id => view.value?.names?.[id] ?? '玩家'
 
-const resultTitle = computed(() => {
-    const r = view.value?.result
-    if (!r) return ''
-    if (!r.versus) return r.win ? '蛋糕守住了' : '蛋糕被搬光了'
-    if (!r.win) return '沒有贏家'
-    if (r.winnerIds.length > 1) return `${r.winnerIds.map(nameOf).join('、')} 並列第一`
-    return r.winnerIds[0] === roomState.myPlayerId ? '你贏了' : `${nameOf(r.winnerIds[0])} 獲勝`
-})
-
-const resultText = computed(() => {
-    const r = view.value?.result
-    if (!r) return ''
-    if (r.versus) return r.win ? `打到第 ${r.wave} 波，最高還剩 ${r.lives} 點血。` : `撐到第 ${r.wave} 波。`
-    return r.win ? `撐過全部 ${view.value.options.waves} 波，還剩 ${r.lives} 點血。` : `撐到第 ${r.wave} 波。`
-})
-
-// 合作迷宮的結算：各人的擊殺金、擊殺、傷害、塔數與傷害占比（顏色與地圖上塔的顏色一致）；每欄最高的加粗
-const coopRows = computed(() => {
-    const v = view.value
-    const scores = v?.result?.scores
-    if (!scores?.length || scores[0].killGold === undefined) return []
-    const total = scores.reduce((n, s) => n + s.damage, 0)
-    return v.playerIds.map((id, i) => ({ id, mark: PLAYER_MARKS[i % PLAYER_MARKS.length], s: scores.find(s => s.id === id) })).filter(r => r.s).map(r => ({ ...r, share: total > 0 ? r.s.damage / total : 0 }))
-})
-// 結算表的大數字：百萬以上用精簡寫法（98.8M），不然傷害欄會擠到隔壁；完整數字放在 title
-const fmtBig = n => (n >= 1e6 ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n) : n.toLocaleString())
-const coopMax = computed(() => Object.fromEntries(['killGold', 'kills', 'damage', 'towers'].map(k => [k, Math.max(0, ...coopRows.value.map(r => r.s[k]))])))
-
-// 結算的分區統計：每欄最高的格子加粗
-const relayMax = computed(() => {
-    const zones = view.value?.result?.relay?.zones ?? []
-    return Object.fromEntries(['kills', 'handoff', 'relief', 'leaks', 'damage'].map(k => [k, Math.max(0, ...zones.map(z => z[k]))]))
-})
-
-// 結算的本局指標：沒有人得獎的項目不顯示
-const awardRows = computed(() => {
-    const a = view.value?.result?.awards
-    if (!a) return []
-    const rows = []
-    if (a.saver) rows.push({ label: '最會存錢', text: `${nameOf(a.saver.id)}（峰值 ${a.saver.value.toLocaleString()} 金）` })
-    if (a.killer) rows.push({ label: '擊殺王', text: `${nameOf(a.killer.id)}（${a.killer.value.toLocaleString()} 殺）` })
-    if (a.dealer) rows.push({ label: '輸出王', text: `${nameOf(a.dealer.id)}（${a.dealer.value.toLocaleString()} 傷）` })
-    if (a.lifeBuyer) rows.push({ label: '最愛買命', text: `${nameOf(a.lifeBuyer.id)}（${a.lifeBuyer.value} 次）` })
-    if (a.perfectIds.length) rows.push({ label: '完美防守', text: `${a.perfectIds.map(nameOf).join('、')}（零漏怪）` })
-    if (a.leaker) rows.push({ label: '漏怪王', text: `${nameOf(a.leaker.id)}（漏 ${a.leaker.value} 隻）` })
-    return rows
-})
-
-function scoreText(s) {
-    const score = `${s.kills} 殺，${s.damage.toLocaleString()} 傷，漏 ${s.leaked}`
-    if (!view.value?.result?.versus) return score
-    return `${s.out ? `第 ${s.outWave} 波出局` : `♥ ${s.lives}`}，${score}`
-}
 
 // 只在有倒數時更新時間：波次中不必每 250ms 重繪整頁
 const nowTick = ref(Date.now())
@@ -1120,32 +897,7 @@ function handleFinish() {
     }, finishNow)
 }
 
-// 地圖選項：清單由伺服器型錄提供，最前面是原本的經典圖（0 號），最後加「隨機」
-const mapChoices = computed(() => [
-    ...(state.catalog?.maps ?? [{ id: 0, name: '經典對角' }]).map(m => ({ value: m.id, label: m.name })),
-    { value: 'random', label: '隨機（九宮格，每局不同）' },
-])
-
-// ── 等待大廳：目前設定的摘要（房主看一行，其他人看清單）與快速設定 ──
-const shortLabel = (choices, value) => (choices.find(c => c.value === value)?.label ?? '').replace(/（.*$/, '')
-const settingRows = computed(() => {
-    const o = view.value?.options
-    if (!o) return []
-    const relay = o.mode === 'relay'
-    const zones = roomState.players.length > 1 ? roomState.players.length : o.zones
-    return [
-        ['模式', shortLabel(MODE_CHOICES, o.mode)],
-        ...(o.mode === 'coop' ? [['人數', `${coopLimits.value.minPlayers}～${coopLimits.value.maxPlayers} 人`]] : relay ? [['區域數', `${zones} 區`]] : [['地圖', shortLabel(mapChoices.value, o.map ?? 0)], ['血量', shortLabel(LIVES_CHOICES, o.livesMode)]]),
-        ['難度', shortLabel(DIFFICULTY_CHOICES, o.difficulty)],
-        ['波數', shortLabel(WAVE_CHOICES, o.waves)],
-        ['建造時間', shortLabel(BUILD_CHOICES, o.buildSeconds)],
-    ]
-})
-const settingsLine = computed(() => settingRows.value.map(r => r[1]).join('・'))
-const activePreset = computed(() => {
-    const o = view.value?.options
-    return PRESETS.find(p => Object.entries(p.options).every(([k, v]) => o?.[k] === v))?.id ?? null
-})
+// 等待大廳的設定摘要、快速設定、地圖選項在 components/GemLobby.vue
 
 onMounted(() => {
     if (!route.query.id) { router.replace({ name: 'gem-td' }); return }

@@ -1,0 +1,4 @@
+/* PWA standalone on iOS (status-bar-style black-translucent) draws under the status bar. */
+body {
+  padding-top: env(safe-area-inset-top);
+}

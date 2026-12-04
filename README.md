@@ -47,11 +47,11 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 
 ## 各工具技術與文件
 
-多人房間類遊戲共用 `server/room` 房間模組（建房、加入、重連、房主轉移），各遊戲在 `server/<app>/` 以獨立 Socket.io namespace 註冊；前端在 `vue-app/src/apps/<app>/`。
+多人房間類遊戲共用 `server/room` 房間模組（建房、加入、重連、房主轉移）與 `server/lib/gameNamespace.js` 遊戲框架，各遊戲在 `server/<app>/` 以獨立 Socket.io namespace 註冊（`server.js` 的 `GAMES` 註冊表）；前端在 `vue-app/src/apps/<app>/`，路由與首頁卡片寫在各自的 `manifest.js`，socket 用戶端用 `shared/composables/createGameClient.js`。前後端共用的事件名稱在 `server/protocol/`。
 
 | 工具 | 前端路由 | 後端 | 規格／設計文件 |
 |------|----------|------|----------------|
-| 懂我再說 | `/game`、`/room` | `server/server.js` | [設計文件](docs/design/終極二選一_設計文件.md) |
+| 懂我再說 | `/game`、`/room` | `server/know-me/`（題庫管理 API：`admin.js`） | [設計文件](docs/design/終極二選一_設計文件.md) |
 | 默契字囊團 | `/character-storm` | `server/character-storm/` | [設計文件](docs/design/默契字囊團_設計文件.md)、[UI 修正規格](docs/character-storm-ui-fixes-spec.md)、[詞庫](docs/character-storm-word-list.md)、[詞庫審查](docs/character-storm-word-audit.md) |
 | 山中別館殺人事件 | `/mountain-lodge` | `server/mountain-lodge/` | — |
 | 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md) |

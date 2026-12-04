@@ -10,27 +10,19 @@
             <div class="game-card animate-bounce-in max-w-[420px] w-full text-center [cursor:default] hover:!translate-y-0">
                 <div class="text-5xl mb-2">🔐</div>
                 <h2 class="neon-heading text-[22px] mb-1 [letter-spacing:-0.22px] text-heading">題庫管理後台</h2>
-                <p class="text-[13px] mb-5 text-body">請輸入 Supabase 連線資訊</p>
+                <p class="text-[13px] mb-5 text-body">請輸入管理密碼</p>
 
-                <div class="text-left mb-3">
-                    <label class="text-xs font-medium mb-1 block text-label">Supabase URL</label>
-                    <div class="input-wrapper">
-                        <span class="input-icon">🌐</span>
-                        <input v-model="url" ref="urlInputRef" class="game-input pl-9" placeholder="https://xxx.supabase.co"
-                            @keydown.enter="() => keyInputRef?.focus()" />
-                    </div>
-                </div>
                 <div class="text-left mb-5">
-                    <label class="text-xs font-medium mb-1 block text-label">Service Role Key</label>
+                    <label class="text-xs font-medium mb-1 block text-label">管理密碼</label>
                     <div class="input-wrapper">
                         <span class="input-icon">🔑</span>
-                        <input v-model="key" ref="keyInputRef" type="password" class="game-input pl-9" placeholder="eyJhbGciOi…"
-                            @keydown.enter="connectDB" />
+                        <input v-model="password" ref="passwordInputRef" type="password" class="game-input pl-9"
+                            autocomplete="current-password" @keydown.enter="connectDB" />
                     </div>
                 </div>
 
                 <button class="btn-primary" :disabled="connecting" @click="connectDB">
-                    {{ connecting ? '連線中…' : '連線' }}
+                    {{ connecting ? '驗證中…' : '登入' }}
                 </button>
                 <p v-if="connectError" class="text-xs mt-2 text-error-fg">{{ connectError }}</p>
             </div>
@@ -43,7 +35,7 @@
             <div class="flex items-center justify-between mb-5 flex-wrap gap-2">
                 <div>
                     <h1 class="neon-heading text-[22px] [letter-spacing:-0.22px] m-0 text-heading">🔧 題庫管理</h1>
-                    <p class="text-xs mt-0.5 m-0 text-body">本機專用工具</p>
+                    <p class="text-xs mt-0.5 m-0 text-body">透過後端 API 讀寫，密碼為伺服器的 KM_ADMIN_PASSWORD</p>
                 </div>
                 <div class="flex gap-2 items-center">
                     <span class="badge text-[13px] rounded-md py-1 px-3 bg-accent-tint text-accent">{{ allQuestions.length ? `${allQuestions.length} 題` : '— 題' }}</span>
@@ -220,7 +212,7 @@
 
 <script setup>
 import { ref, computed, nextTick } from 'vue'
-import { createClient } from '@supabase/supabase-js'
+import { questionAdmin } from '../data/adminApi.js'
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose } from 'reka-ui'
 
 // ── 主題切換 ──────────────────────────────────────────────────────
@@ -242,30 +234,24 @@ function showToast(msg, type = '') {
     _toastTimer = setTimeout(() => { toast.value.show = false }, 2500)
 }
 
-// ── 連線（每次執行期輸入，不寫死、不進 env、不進 build）───────────
-// service_role key 可繞過 RLS，只在瀏覽器記憶體中存活，重整即消失
+// ── 登入（密碼只存在記憶體，重整即消失；讀寫全部經過後端 /api/km/admin）──
 const connected = ref(false)
-const url = ref('')
-const key = ref('')
+const password = ref('')
 const connecting = ref(false)
 const connectError = ref('')
-const urlInputRef = ref(null)
-const keyInputRef = ref(null)
-let db = null
+const passwordInputRef = ref(null)
 
 async function connectDB() {
     connectError.value = ''
-    if (!url.value.trim() || !key.value.trim()) { connectError.value = '請填入完整資訊'; return }
+    if (!password.value) { connectError.value = '請輸入密碼'; return }
 
     connecting.value = true
     try {
-        db = createClient(url.value.trim(), key.value.trim(), { auth: { persistSession: false } })
-        const { error } = await db.from('questions').select('id').limit(1)
-        if (error) throw error
+        await questionAdmin.login(password.value)
         connected.value = true
         await loadQuestions()
     } catch (e) {
-        connectError.value = '連線失敗：' + e.message
+        connectError.value = '登入失敗：' + e.message
     } finally {
         connecting.value = false
     }
@@ -277,9 +263,11 @@ const activeFilter = ref('')
 const searchTerm = ref('')
 
 async function loadQuestions() {
-    const { data, error } = await db.from('questions').select('*').order('topic_id')
-    if (error) { showToast('讀取失敗：' + error.message, 'error'); return }
-    allQuestions.value = data || []
+    try {
+        allQuestions.value = await questionAdmin.list(password.value)
+    } catch (e) {
+        showToast('讀取失敗：' + e.message, 'error')
+    }
 }
 
 const topicList = computed(() => [...new Set(allQuestions.value.map(q => q.topic_id))].sort())
@@ -300,8 +288,9 @@ const filteredQuestions = computed(() => {
 
 async function deleteOne(id) {
     if (!confirm('確定要刪除這題嗎？')) return
-    const { error } = await db.from('questions').delete().eq('id', id)
-    if (error) { showToast('刪除失敗：' + error.message, 'error'); return }
+    try {
+        await questionAdmin.remove(password.value, id)
+    } catch (e) { showToast('刪除失敗：' + e.message, 'error'); return }
     showToast('已刪除', 'success')
     await loadQuestions()
 }
@@ -418,56 +407,23 @@ function cancelPreview() {
     if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
-function chunk(arr, size) {
-    const out = []
-    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
-    return out
-}
-
-// ── 批次提交（合併為最少 API 請求）─────────────────────────────
+// ── 批次提交（後端分批寫入，回傳各類成功筆數與錯誤）─────────────────
 async function submitBatch() {
     submitting.value = true
     submitResult.value = null
 
+    const pick = r => ({ id: r.id, topic_id: r.topic_id, option_a: r.option_a, option_b: r.option_b, title: r.title, author: r.author })
     let inserted = 0, updated = 0, deleted = 0
-    const errors = []
-
-    const inserts = pendingRows.value.filter(r => r._action === 'insert')
-    const updates = pendingRows.value.filter(r => r._action === 'update')
-    const deletes = pendingRows.value.filter(r => r._action === 'delete')
-
-    // 1) 批次新增（每批 100 筆）
-    if (inserts.length) {
-        for (const batch of chunk(inserts, 100)) {
-            const payloads = batch.map(r => {
-                const p = { topic_id: r.topic_id, option_a: r.option_a, option_b: r.option_b, title: r.title || null, author: r.author || null }
-                if (r.id) p.id = r.id
-                return p
-            })
-            const { error } = await db.from('questions').insert(payloads)
-            if (error) errors.push('新增失敗: ' + error.message)
-            else inserted += batch.length
-        }
-    }
-
-    // 2) 批次修改（每批 200 筆 upsert）
-    if (updates.length) {
-        for (const batch of chunk(updates, 200)) {
-            const payloads = batch.map(r => ({
-                id: r.id, topic_id: r.topic_id, option_a: r.option_a, option_b: r.option_b, title: r.title || null, author: r.author || null
-            }))
-            const { error } = await db.from('questions').upsert(payloads, { onConflict: 'id' })
-            if (error) errors.push('修改失敗: ' + error.message)
-            else updated += batch.length
-        }
-    }
-
-    // 3) 批次刪除（一次 delete + in）
-    if (deletes.length) {
-        const ids = deletes.map(r => r.id)
-        const { error } = await db.from('questions').delete().in('id', ids)
-        if (error) errors.push('刪除失敗: ' + error.message)
-        else deleted = deletes.length
+    let errors = []
+    try {
+        const res = await questionAdmin.batch(password.value, {
+            inserts: pendingRows.value.filter(r => r._action === 'insert').map(pick),
+            updates: pendingRows.value.filter(r => r._action === 'update').map(pick),
+            deletes: pendingRows.value.filter(r => r._action === 'delete').map(r => r.id),
+        })
+        ;({ inserted, updated, deleted, errors } = res)
+    } catch (e) {
+        errors = [e.message]
     }
 
     submitting.value = false
@@ -538,13 +494,12 @@ async function saveEdit() {
 
     saving.value = true
     try {
+        const fields = { topic_id, option_a, option_b, title, author: authorVal }
         if (id) {
-            const { error } = await db.from('questions').update({ topic_id, option_a, option_b, title, author: authorVal }).eq('id', id)
-            if (error) throw error
+            await questionAdmin.update(password.value, id, fields)
             showToast('✅ 已儲存', 'success')
         } else {
-            const { error } = await db.from('questions').insert({ topic_id, option_a, option_b, title, author: authorVal })
-            if (error) throw error
+            await questionAdmin.create(password.value, fields)
             showToast('✅ 已新增', 'success')
         }
         closeModal()

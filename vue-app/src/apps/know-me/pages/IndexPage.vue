@@ -8,8 +8,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import RoomEntry from '@/shared/components/room/RoomEntry.vue'
-import { getOrCreatePlayerId, generateRoomId } from '@/shared/data/identity.js'
-import { DB } from '../data/db.js'
+import { generateRoomId } from '@/shared/data/identity.js'
 
 const router = useRouter()
 
@@ -21,24 +20,11 @@ const RULES = [
     '全部揭曉後換下一位，看誰最懂誰。',
 ]
 
-// 懂我再說的房間先寫進資料庫，再進房間頁連線
-async function createRoom(nickname, maxPlayers) {
-    const roomId = generateRoomId()
-    try {
-        await DB.createRoom(roomId, getOrCreatePlayerId(), maxPlayers)
-    } catch (err) {
-        throw new Error(`建立失敗：${err.message}`)
-    }
-    router.push({ name: 'room', query: { id: roomId, nickname } })
+// 建房與加入都在房間頁透過 socket（room:create / room:join）完成，前端不直接寫資料庫
+function createRoom(nickname, maxPlayers) {
+    router.push({ name: 'room', query: { id: generateRoomId(), nickname, create: '1', max: String(maxPlayers) } })
 }
-
-async function joinRoom(code, nickname) {
-    try {
-        await DB.getRoom(code)
-    } catch (err) {
-        const notFound = (err.message || '').includes('No rows') || err.code === 'PGRST116'
-        throw new Error(notFound ? '找不到這個房間，請確認房間代碼' : `加入失敗：${err.message}`)
-    }
+function joinRoom(code, nickname) {
     router.push({ name: 'room', query: { id: code, nickname } })
 }
 </script>

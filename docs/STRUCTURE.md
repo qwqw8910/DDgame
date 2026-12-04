@@ -43,12 +43,15 @@ vue-app/src/
 │
 ├── apps/                          ← 各 App 自包含目錄（核心規則）
 │   │
-│   ├── portal/                    ← 平台入口（甜甜的小秘密首頁）
-│   │   ├── pages/PortalPage.vue
-│   │   ├── components/ToolCard.vue
-│   │   └── data/tools.js          ← 所有工具清單（入口資料源）
+│   ├── registry.js                ← 彙整所有 apps/*/manifest.js → 路由表與首頁卡片清單
 │   │
-│   ├── know-me/                   ← App: 懂我再說（含 AdminPage.vue 題庫管理，路由 /admin，不登記進 tools.js）
+│   ├── portal/                    ← 平台入口（甜甜的小秘密首頁）
+│   │   ├── manifest.js            ← 首頁路由（PortalPage 靜態 import，打包進主 bundle）
+│   │   ├── pages/PortalPage.vue   ← 卡片清單來自 apps/registry.js 的 tools
+│   │   └── components/ToolCard.vue
+│   │
+│   ├── know-me/                   ← App: 懂我再說（含 AdminPage.vue 題庫管理，路由 /admin，tool 卡片不含它）
+│   │   ├── manifest.js            ← 這個 App 的路由與首頁卡片（每個 App 都有）
 │   │   ├── pages/                 ← 該 App 的頁面元件
 │   │   ├── components/            ← 該 App 專屬 UI 元件
 │   │   ├── composables/           ← 該 App 專屬 composable（如 useSocket.js）
@@ -68,6 +71,7 @@ vue-app/src/
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
 │   └── [未來新 App slug]/          ← 遵循相同結構
+│       ├── manifest.js
 │       ├── pages/
 │       ├── components/
 │       ├── composables/
@@ -75,9 +79,12 @@ vue-app/src/
 │
 ├── shared/                        ← 跨 App 共用邏輯（被 2 個以上 App 使用才放這裡）
 │   ├── api/config.js              ← 後端 URL 等共用設定（讀 VITE_* 環境變數）
+│   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
 │   ├── data/identity.js           ← localStorage UUID / 暱稱管理
 │   ├── composables/
-│   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底
+│   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
+│   │   ├── createGameClient.js    ← 遊戲 socket 用戶端工廠：socket、狀態、<prefix>:state/notice/error、重連
+│   │   ├── createSfxEngine.js     ← Web Audio 合成音效引擎：偏好、解鎖、tone/noise/chord、震動
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
 │       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
@@ -85,9 +92,10 @@ vue-app/src/
 │       └── PwaPrompt.vue          ← PWA 更新提示 / 安裝按鈕
 │
 ├── router/
-│   └── index.js                   ← 路由設定（import 指向 apps/；AdminPage 用動態 import 獨立打包）
+│   └── index.js                   ← 建立 router（路由表來自 apps/registry.js）、chunk 失效自動重載
 ├── assets/
-│   └── main.css                   ← Tailwind 4 入口：@theme token + @layer components（見下一節）
+│   ├── main.css                   ← Tailwind 4 入口：只依序 @import styles/ 底下的分檔（見下一節）
+│   └── styles/                    ← tokens、base、keyframes、components-*、lodge-theme、gem-td、pwa
 ├── App.vue                        ← 根元件（只放 <RouterView />）
 └── main.js                        ← app 初始化
 ```
@@ -96,7 +104,9 @@ vue-app/src/
 
 ## 樣式規範（Tailwind CSS 4）
 
-專案全面採用 Tailwind CSS 4（`@tailwindcss/vite` 插件），唯一樣式入口是 `vue-app/src/assets/main.css`。
+專案全面採用 Tailwind CSS 4（`@tailwindcss/vite` 插件），唯一樣式入口是 `vue-app/src/assets/main.css`，
+它只負責依序 `@import` `assets/styles/` 底下的分檔（順序就是覆蓋順序，不要隨意調整）。下文提到「`main.css` 的 `@theme`」
+指的是 `styles/tokens.css`，「`@layer components`」指的是 `styles/components-*.css` 與 `styles/gem-td.css`。
 
 - **禁止使用 `<style scoped>`**：所有樣式一律用 Tailwind utility class 直接寫在 template 上。
 - **設計 token**：顏色、字體家族定義在 `main.css` 的 `@theme` 區塊（如 `--color-neon-rose`、`--color-heading`、`--font-sans`），Tailwind 會自動產生對應的 `bg-*`／`text-*`／`border-*` utility class。新增顏色 token 時，避免把顏色用途的字重複塞進 token 名稱裡（例如不要命名成 `--color-bg-card`，因為那會產生 `bg-bg-card` 這種多餘前綴的 class；改用 `--color-card`，對應 `bg-card`）。
@@ -113,12 +123,12 @@ vue-app/src/
 
 | 項目 | 規則 | 範例 |
 |------|------|------|
-| **目錄名稱** | kebab-case，和 `tools.js` 的 `id` 一致 | `know-me`、`dinner-picker` |
+| **目錄名稱** | kebab-case，和 `manifest.js` 的 `id` 一致 | `know-me`、`dinner-picker` |
 | **路由 path** | 和目錄名稱一致 | `/game`（懂我再說例外，已建立）|
 | **Page 元件** | PascalCase + `Page` 結尾 | `IndexPage.vue`、`RoomPage.vue` |
 | **元件** | PascalCase + 功能描述 | `AnswerSection.vue`、`PlayerList.vue` |
 | **Composable** | camelCase + `use` 前綴 | `useSocket.js`、`useGeolocation.js` |
-| **資料檔** | camelCase | `questions.js`、`tools.js` |
+| **資料檔** | camelCase | `questions.js`、`constants.js` |
 
 ---
 
@@ -138,8 +148,8 @@ vue-app/src/
 ### Always（一律遵守）
 - App 專屬邏輯放在 `apps/[slug]/` 內，不外洩
 - 跨 App 共用邏輯放在 `shared/`
-- `router/index.js` 是唯一可以 import 所有 App pages 的地方
-- 每個 App 必須在 `apps/portal/data/tools.js` 登記一筆資料（管理用的 AdminPage 例外，不登記）
+- App 的頁面只由自己的 `apps/<slug>/manifest.js` import；`apps/registry.js` 彙整所有 manifest，router 與首頁都從它讀
+- 每個 App 必須有 `manifest.js`；要出現在首頁就填 `tool`（管理用的 AdminPage 只放在 routes，不放 tool）
 
 ### Ask First（需先討論）
 - 新增一個被多個 App 依賴的 `shared/` composable 或 component
@@ -170,30 +180,36 @@ apps/
     └── data/              ← 如有專屬靜態資料
 ```
 
-### Step 2：在 `apps/portal/data/tools.js` 登記
+### Step 2：建立 `apps/my-new-app/manifest.js`
+
+路由與首頁卡片寫在同一個檔案，`apps/registry.js` 會自動收進來，**不需要再改 `router/index.js` 或首頁**。
 
 ```js
-{
+export default {
   id: 'my-new-app',           // 必須和目錄名稱一致
-  name: '工具名稱',
-  tagline: '一句話副標（15字以內）',
-  description: '說明文字（30字以內）',
-  emoji: '🎯',
-  color: 'blue',              // purple | rose | blue | cyan | orange
-  route: '/my-new-app',
-  externalUrl: null,
-  status: 'coming-soon',      // coming-soon | beta | live
-  tags: ['標籤'],
+  order: 200,                 // 首頁排序（小的在前）
+  tool: {                     // 首頁卡片；null = 不上首頁
+    name: '工具名稱',
+    tagline: '一句話副標（15字以內）',
+    description: '說明文字（30字以內）',
+    emoji: '🎯',
+    color: 'blue',            // （已停用）保留欄位
+    route: '/my-new-app',
+    externalUrl: null,
+    status: 'coming-soon',    // coming-soon | beta | live
+    tags: ['標籤'],           // 含「多人」的放首頁上方
+  },
+  routes: [
+    { path: '/my-new-app', name: 'my-new-app', component: () => import('./pages/MyNewAppPage.vue') },
+  ],
 }
 ```
 
-### Step 3：在 `router/index.js` 新增路由
+### Step 3：多人遊戲接上共用框架
 
-```js
-import MyNewAppPage from '../apps/my-new-app/pages/MyNewAppPage.vue'
-
-{ path: '/my-new-app', name: 'my-new-app', component: MyNewAppPage }
-```
+- 前端：`useMyNewApp()` 用 `shared/composables/createGameClient.js`，只列出遊戲動作（`emit('move', {...})` 會自動補前綴與 roomId）
+- 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
+- 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表
 
 ### Step 4：開發完成後將 status 改為 `'beta'`（測試中）或 `'live'`
 
@@ -203,8 +219,14 @@ import MyNewAppPage from '../apps/my-new-app/pages/MyNewAppPage.vue'
 
 ```
 server/
-├── server.js              ← Express + Socket.io 主程式；「懂我再說」事件在此；掛載下列各 namespace
+├── server.js              ← 入口：環境變數、Express / Socket.io 初始化、遊戲註冊表（GAMES）、啟動
+├── protocol/              ← 前後端共用協定（room.json：房間事件名稱與錯誤碼）；前端以 @protocol 讀取
+├── lib/
+│   ├── gameNamespace.js   ← 遊戲 namespace 共用框架（推送視圖、錯誤回報、房主檢查、計分、封存清理）
+│   ├── socketGuard.js     ← 每條連線的限流與 payload 結構檢查（由 room 模組自動安裝）
+│   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
 ├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events）；細節見 room/README.md
+├── know-me/               ← 懂我再說（預設 namespace '/'；admin.js = 題庫管理 API /api/km/admin）
 ├── character-storm/       ← namespace /character-storm（index.js、filterLogic.js、roleAssign.js、seed.js、sql/）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
 ├── werewolf/              ← 月夜村莊 / 狼人殺（index.js、gameLogic.js）
@@ -217,7 +239,8 @@ server/
 └── README.md              ← 環境變數、部署、懂我再說事件總覽
 ```
 
-- 每個遊戲模組匯出 `registerNamespace(io, db)`，由 `server.js` 掛載；遊戲規則純邏輯放 `gameLogic.js`
+- 每個遊戲模組匯出 `registerNamespace(io, db)`，在 `server.js` 的 `GAMES` 註冊表登記；遊戲規則純邏輯放 `gameLogic.js`
+- 房間制遊戲優先用 `lib/gameNamespace.js`，index.js 只寫 hooks 與 actions（參考 `dots-boxes/index.js`）
 - 測試：單元測試放 `tests/unit/<模組>/<檔名>.test.js`，socket 整合測試放 `tests/integration/<模組>.test.js`；放進去就會被 `npm test`（在 `server/` 下）跑到，不需改 `package.json`
 - 「今晚吃什麼」「話題產生器」等純前端工具不經過此 server
 - 新 App 需要後端時，在同一 server 加 namespace 模組，避免多 server 管理成本
@@ -230,10 +253,10 @@ server/
 
 ```env
 # vue-app/.env（本地開發用，不 commit）
-VITE_SUPABASE_URL=https://xxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJ...
 VITE_SOCKET_URL=http://localhost:3000
 ```
+
+- 前端**不直接連 Supabase**：所有讀寫都經過後端（service_role key 只存在 server 的環境變數）
 
 - `.env` 已在 `.gitignore` 中，commit 時只帶 `.env.example`
 - 新增環境變數時，同步更新 `.env.example`
@@ -255,7 +278,7 @@ VITE_SOCKET_URL=http://localhost:3000
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
 | `gem-td` | 甜點守衛戰 | 🟡 beta | `/gem-td`, `/gem-td/room` |
 
-另有 `apps/know-me/pages/AdminPage.vue`（題庫管理後台，路由 `/admin`）：不登記進 `tools.js`／Portal 首頁，知道網址才能到。
+另有 `apps/know-me/pages/AdminPage.vue`（題庫管理後台，路由 `/admin`）：只在 know-me 的 manifest routes，不上首頁。登入用伺服器的 `KM_ADMIN_PASSWORD`（未設則沿用 `CS_ADMIN_PASSWORD`），讀寫經過後端 `/api/km/admin`。
 
 ---
 

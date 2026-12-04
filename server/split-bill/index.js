@@ -33,7 +33,7 @@
 // ================================================================
 
 const crypto = require('node:crypto');
-const { registerRoomHandlers } = require('../room');
+const { registerRoomHandlers, socketsInRoom } = require('../room');
 const { createSupabaseStore } = require('./store');
 const L = require('./logic');
 
@@ -491,10 +491,9 @@ function registerNamespace(io, db, opts = {}) {
       await store.purgeRoom(roomId);
 
       broadcast(roomId, EV.ROOM_DELETED, { roomId });
+      // 先清 data 再離開頻道（socketsInRoom 讀的是頻道索引）
+      for (const s of socketsInRoom(ns, roomId)) s.data = {};
       ns.in(roomId).socketsLeave(roomId);
-      for (const s of ns.sockets.values()) {
-        if (s.data?.roomId === roomId) s.data = {};
-      }
       roomCache.delete(roomId);
       console.log(`[SplitBill] 房間 ${roomId} 已由管理員刪除`);
     });

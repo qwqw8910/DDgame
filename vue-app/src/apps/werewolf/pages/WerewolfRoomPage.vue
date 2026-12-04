@@ -72,44 +72,8 @@
                 :players-count="`${totalPlayers} 人${view.bots.length ? `（含 ${view.bots.length} 個機器人）` : ''}`"
                 @invite="handleCopyLink" @start="startGame" @join="upgradeFromSpectator">
                 <template #settings>
-                    <div class="flex flex-col gap-4">
-                        <p class="m-0 text-base text-ink-muted">
-                            板子：{{ boardText }}
-                        </p>
-                        <label class="flex flex-col gap-1 text-base text-ink">
-                            勝負模式
-                            <select :class="selectClass" :disabled="!roomState.isHost" :value="view.settings.winMode"
-                                @change="setSettings({ winMode: $event.target.value })">
-                                <option v-for="(label, k) in WIN_MODE_LABELS" :key="k" :value="k">{{ label }}</option>
-                            </select>
-                        </label>
-                        <label class="flex flex-col gap-1 text-base text-ink">
-                            每人發言時間
-                            <select :class="selectClass" :disabled="!roomState.isHost" :value="view.settings.speakSeconds"
-                                @change="setSettings({ speakSeconds: Number($event.target.value) })">
-                                <option v-for="s in SPEAK_CHOICES" :key="s" :value="s">{{ s }} 秒</option>
-                            </select>
-                        </label>
-                        <label class="flex flex-col gap-1 text-base text-ink">
-                            夜晚每一步時間（狼人那一步多 10 秒）
-                            <select :class="selectClass" :disabled="!roomState.isHost" :value="view.settings.nightStepSeconds"
-                                @change="setSettings({ nightStepSeconds: Number($event.target.value) })">
-                                <option v-for="s in NIGHT_STEP_CHOICES" :key="s" :value="s">{{ s }} 秒</option>
-                            </select>
-                        </label>
-                        <label class="flex min-h-11 items-center gap-3 text-base text-ink">
-                            <input type="checkbox" class="size-5 cursor-pointer accent-[var(--color-brand)]" :disabled="!roomState.isHost"
-                                :checked="view.settings.deadSeeAll" @change="setSettings({ deadSeeAll: $event.target.checked })" />
-                            出局的人可以看到所有人的身份
-                        </label>
-                        <p class="m-0 text-base text-ink-faint">夜晚每一步的時間是固定的（有人行動完也要等），這樣沒人能從節奏猜出誰有能力。</p>
-
-                        <div v-if="view.devBots && roomState.isHost" class="flex flex-wrap items-center gap-2">
-                            <span class="text-base text-ink-muted">測試用機器人補滿：</span>
-                            <button v-for="n in BOARD_SIZES" :key="n" type="button" :class="ghostBtnClass" @click="setBots(n)">{{ n }} 人</button>
-                            <button type="button" :class="ghostBtnClass" @click="setBots(0)">移除</button>
-                        </div>
-                    </div>
+                    <WolfLobbySettings :view="view" :is-host="roomState.isHost" :board-text="boardText"
+                        @settings="setSettings" @bots="setBots" />
                 </template>
             </RoomLobby>
 
@@ -264,115 +228,10 @@
                             </template>
 
                             <!-- 夜晚 -->
-                            <template v-else-if="phase === 'night'">
-                                <!-- 夜晚進度：所有人看到一樣的回合順序與目前位置 -->
-                                <!-- 手機直式輪到自己行動時收起，讓行動按鈕留在畫面內（狀態列仍顯示目前回合） -->
-                                <div v-if="view.night" class="flex-col gap-2 border-b border-hairline pb-3" :class="actingNow ? 'hidden side:flex' : 'flex'">
-                                    <ol class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="今晚的回合順序">
-                                        <li v-for="(k, i) in view.night.steps" :key="k" :aria-current="!inPrelude && i === view.night.stepNo - 1 ? 'step' : undefined"
-                                            class="rounded-full px-3 py-1 text-base"
-                                            :class="!inPrelude && i === view.night.stepNo - 1 ? 'bg-brand font-semibold text-on-brand' : !inPrelude && i < view.night.stepNo - 1 ? 'text-ink-faint' : 'bg-fill text-ink'">
-                                            <span v-if="!inPrelude && i < view.night.stepNo - 1" aria-label="已結束">✓ </span>
-                                            <span v-else-if="!inPrelude && i === view.night.stepNo - 1" aria-hidden="true">▶ </span>{{ NIGHT_STEPS[k].name }}
-                                        </li>
-                                    </ol>
-                                    <p class="m-0 text-base" role="status">{{ nightStepText }}</p>
-                                </div>
-
-                                <template v-if="me?.prompt && me.alive && !inPrelude">
-                                    <!-- 守衛 -->
-                                    <template v-if="me.prompt.step === 'guard'">
-                                        <p class="m-0 text-lg font-semibold"><WwIcon id="guard" :size="22" /> 今晚要守護誰？</p>
-                                        <p class="m-0 text-base text-ink-muted">在左邊點一個座位{{ me.prompt.forbiddenId ? `（不能連續守 ${seatLabel(me.prompt.forbiddenId)}）` : '' }}。</p>
-                                        <template v-if="!me.prompt.done">
-                                            <button type="button" :class="primaryBtnClass" :disabled="!picked"
-                                                @click="nightAct({ target: picked })">{{ picked ? `守護 ${seatLabel(picked)}` : '先選一個座位' }}</button>
-                                            <button type="button" :class="ghostBtnClass" @click="nightAct({ skip: true })">今晚不守</button>
-                                        </template>
-                                    </template>
-
-                                    <!-- 狼人 -->
-                                    <template v-else-if="me.prompt.step === 'wolves'">
-                                        <p class="m-0 text-lg font-semibold"><WwIcon id="wolfAttack" :size="22" /> 今晚要刀誰？</p>
-                                        <p class="m-0 text-base text-ink-muted">點座位提名，點同一個再按一次可取消。多數決，平票隨機。可以空刀、也可以刀自己人。</p>
-                                        <p class="m-0 text-base">
-                                            提名：<span class="text-ink-muted">{{ marksText }}</span>
-                                        </p>
-                                    </template>
-
-                                    <!-- 女巫 -->
-                                    <template v-else-if="me.prompt.step === 'witch'">
-                                        <p class="m-0 text-lg font-semibold"><WwIcon id="antidote" :size="22" /> 女巫行動</p>
-                                        <p class="m-0 text-base">
-                                            {{ me.prompt.attackedId ? `今晚被襲擊的是 ${seatLabel(me.prompt.attackedId)}` : '今晚平安，沒有人被襲擊' }}
-                                        </p>
-                                        <template v-if="!me.prompt.done">
-                                            <button type="button" :class="primaryBtnClass" :disabled="!canSave"
-                                                @click="nightAct({ save: true })">
-                                                {{ me.witch.antidote ? (canSave ? '使用解藥救他' : '無法使用解藥') : '解藥已用完' }}
-                                            </button>
-                                            <button type="button" :class="witchPoisonMode ? primaryBtnClass : ghostBtnClass" :disabled="!me.witch.poison"
-                                                @click="togglePoison">
-                                                {{ me.witch.poison ? (witchPoisonMode ? '取消下毒' : '使用毒藥…') : '毒藥已用完' }}
-                                            </button>
-                                            <button v-if="witchPoisonMode" type="button" :class="primaryBtnClass" :disabled="!picked"
-                                                @click="nightAct({ poison: picked })">{{ picked ? `毒殺 ${seatLabel(picked)}` : '在左邊選一個座位' }}</button>
-                                            <button type="button" :class="ghostBtnClass" @click="nightAct({ skip: true })">這晚不用藥</button>
-                                        </template>
-                                    </template>
-
-                                    <!-- 預言家 -->
-                                    <template v-else-if="me.prompt.step === 'seer'">
-                                        <p class="m-0 text-lg font-semibold"><WwIcon id="seerCheck" :size="22" /> 今晚要查驗誰？</p>
-                                        <template v-if="!me.prompt.done">
-                                            <button type="button" :class="primaryBtnClass" :disabled="!picked"
-                                                @click="nightAct({ target: picked })">{{ picked ? `查驗 ${seatLabel(picked)}` : '先選一個座位' }}</button>
-                                            <button type="button" :class="ghostBtnClass" @click="nightAct({ skip: true })">今晚不查</button>
-                                        </template>
-                                        <p v-else-if="latestSeer" class="m-0 text-lg">
-                                            {{ seatLabel(latestSeer.targetId) }}：<b :class="latestSeer.isWolf ? 'text-ruby' : 'text-success-text'">{{ latestSeer.isWolf ? '狼人' : '好人' }}</b>
-                                        </p>
-                                    </template>
-
-                                    <p v-if="me.prompt.done" class="m-0 text-base text-success-text">已完成，請等這一步結束（每一步時間固定）。</p>
-                                </template>
-                                <template v-else>
-                                    <p class="m-0 text-lg font-semibold"><WwIcon id="mute" :size="22" /> 天黑請閉眼</p>
-                                    <p class="m-0 text-base text-ink-muted">請在 Discord 關閉麥克風，等天亮。</p>
-                                </template>
-
-                                <!-- 夜間預測小遊戲：所有人（含死者、沒有技能的人、有技能的人）看到一模一樣的面板，只是好玩，不影響遊戲 -->
-                                <div v-if="me" class="flex flex-col gap-2 border-t border-hairline pt-3">
-                                    <p class="m-0 text-base font-semibold">🔮 猜猜今晚誰會出局 <span class="font-normal text-ink-faint">（只是好玩，不影響遊戲）</span></p>
-                                    <div class="flex flex-wrap gap-2" role="group" aria-label="預測今晚出局的人">
-                                        <button v-for="s in aliveSeatList" :key="s.id" type="button" :aria-pressed="me.guess === s.id"
-                                            :aria-label="`預測 ${seatLabel(s.id)}`"
-                                            class="inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-0 text-base font-bold tabular-nums transition-[background-color,scale] duration-150 active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
-                                            :class="me.guess === s.id ? 'bg-brand text-on-brand' : 'bg-fill text-ink hover:bg-hairline'"
-                                            @click="guessSeat(s.id)">{{ s.seatNo }}</button>
-                                    </div>
-                                    <p class="m-0 text-base text-ink-muted">
-                                        {{ me.guess ? `你猜：${seatLabel(me.guess)}（再點一次取消）` : '點號碼猜一個，也可以不猜。' }}
-                                        <span v-if="me.guessStats.total" class="text-ink-faint">　累計猜中 {{ me.guessStats.hits }} / {{ me.guessStats.total }} 夜</span>
-                                    </p>
-                                </div>
-
-                                <!-- 狼人夜間頻道：整個夜晚都在，不因輪到誰而變化 -->
-                                <div v-if="me?.role === 'wolf' && me.alive" class="flex flex-col gap-2 border-t border-hairline pt-3">
-                                    <p class="m-0 text-base font-semibold">狼人頻道（只有狼人看得到）</p>
-                                    <ul ref="wolfChatEl" class="m-0 flex max-h-32 list-none flex-col gap-1 overflow-y-auto p-0 text-base">
-                                        <li v-for="m in me.wolfChat ?? []" :key="m.id" class="break-words">
-                                            <span class="text-ink-muted">{{ seatLabel(m.from) }}：</span>{{ m.text }}
-                                        </li>
-                                        <li v-if="!(me.wolfChat ?? []).length" class="text-ink-faint">還沒有訊息</li>
-                                    </ul>
-                                    <form class="flex gap-2" @submit.prevent="sendWolfChat">
-                                        <input v-model="chatText" type="text" maxlength="200" placeholder="跟同伴說…" aria-label="狼人頻道訊息"
-                                            :class="inputClass" />
-                                        <button type="submit" :class="ghostBtnClass">送出</button>
-                                    </form>
-                                </div>
-                            </template>
+                            <WolfNightPanel v-else-if="phase === 'night'" :view="view" :me="me" :my-id="myId" :picked="picked"
+                                :in-prelude="inPrelude" :acting-now="actingNow" :night-step-text="nightStepText"
+                                :witch-poison-mode="witchPoisonMode" :seat-label="seatLabel"
+                                @night-act="nightAct" @toggle-poison="togglePoison" @guess="guessSeat" @wolf-chat="wolfChat" />
 
                             <!-- 天亮 -->
                             <template v-else-if="phase === 'dawn'">
@@ -496,7 +355,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWerewolf } from '../composables/useWerewolf.js'
 import { useWerewolfDarkTheme } from '../composables/useWerewolfDarkTheme.js'
@@ -517,12 +376,16 @@ import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
 import WolfSoundPanel from '../components/WolfSoundPanel.vue'
 import WolfEyelids from '../components/WolfEyelids.vue'
+import WolfNightPanel from '../components/WolfNightPanel.vue'
+import WolfLobbySettings from '../components/WolfLobbySettings.vue'
 import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
+import { useWwPhaseCues } from '../composables/useWwPhaseCues.js'
+import { inputClass, ghostBtnClass, primaryBtnClass } from '../data/ui.js'
 import { useWwTags, TAGS } from '../composables/useWwTags.js'
 import {
-    ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
-    SPEAK_CHOICES, NIGHT_STEP_CHOICES, NIGHT_STEPS, PRANK_TEXT_MAX, formatSeconds,
+    ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, TEAM_NAMES, REASON_LABELS, PHASE_LABELS,
+    NIGHT_STEPS, PRANK_TEXT_MAX, formatSeconds,
 } from '../data/constants.js'
 
 import { BG } from '../data/assets.js'
@@ -539,18 +402,12 @@ const {
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useWerewolf()
 
-// ── 音效 / 轉場 ───────────────────────────────────────────────────
-// 夜晚每一步的音效與轉場對所有人一致（只依階段觸發），不會洩漏誰有能力。
-const { play, setAmbient, stopAll } = useWwSound()
+// ── 音效（階段音效、轉場、通知在 useWwPhaseCues，見下方）─────────────
+const sound = useWwSound()
+const { play } = sound
 const { notify } = useWwNotify()
-const lidKey = ref(0)
-const lidText = ref('')
 
-// ── 樣式 ──────────────────────────────────────────────────────────
-const selectClass = 'h-11 w-full rounded-inset border-0 bg-fill px-3 text-base text-ink shadow-[inset_0_0_0_1px_var(--color-hairline)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
-const inputClass = 'h-11 min-w-0 flex-1 rounded-inset border-0 bg-fill px-3 text-base text-ink shadow-[inset_0_0_0_1px_var(--color-hairline)] outline-none placeholder:text-ink-faint focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]'
-const ghostBtnClass = 'inline-flex h-11 cursor-pointer items-center justify-center rounded-full border-0 bg-fill px-4 text-base text-ink transition-[background-color,scale] duration-150 ease-soft hover:bg-hairline active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none'
-const primaryBtnClass = 'inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full border-0 bg-brand px-4 text-base font-medium text-on-brand transition-[opacity,scale] duration-150 ease-soft active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none'
+// 樣式 class 字串在 data/ui.js（selectClass、inputClass、ghostBtnClass、primaryBtnClass）
 
 // ── Toast ─────────────────────────────────────────────────────────
 const toast = ref({ show: false, msg: '', type: '' })
@@ -707,10 +564,6 @@ const chosenId = computed(() => {
     return picked.value
 })
 
-const canSave = computed(() => {
-    const p = me.value?.prompt
-    return !!(p && me.value.witch?.antidote && p.attackedId && (p.attackedId !== myId.value || p.canSaveSelf))
-})
 const canVote = computed(() => phase.value === 'vote' && !!me.value?.alive && view.value.vote.voterIds.includes(myId.value))
 
 // 目前能在盤面上點選的目標：{ ok(id) } 或 null
@@ -758,7 +611,6 @@ watch(() => view.value?.gameNo, () => { focusId.value = null })
 watch(phase, (p) => { if (p === 'lobby') focusId.value = null })
 
 // ── 夜間預測 / 搗亂者判定 ─────────────────────────────────────────
-const aliveSeatList = computed(() => (view.value?.seats ?? []).filter(s => s.alive))
 function guessSeat(id) {
     guess(me.value?.guess === id ? null : id)
     play('select')
@@ -830,11 +682,6 @@ watch(() => [phase.value, view.value?.round, me.value?.prompt?.step, view.value?
     witchPoisonMode.value = false
 })
 
-const marksText = computed(() => {
-    const marks = Object.entries(me.value?.wolfMarks ?? {})
-    return marks.length ? marks.map(([w, t]) => `${seatLabel(w)}→${seatLabel(t)}`).join('、') : '還沒有人提名（空刀）'
-})
-
 // 座位上的數字徽章：狼人提名數（夜晚）、得票數（放逐結果）
 function seatCount(id) {
     if (phase.value === 'night' && me.value?.prompt?.step === 'wolves') {
@@ -845,79 +692,16 @@ function seatCount(id) {
 }
 
 // 預言家查驗結果掛在座位上
-const latestSeer = computed(() => {
-    const log = me.value?.seerLog ?? []
-    return log.length ? log[log.length - 1] : null
-})
 function checkOf(id) {
     const log = me.value?.seerLog
     if (!log || !seatById.value[id]?.alive || seatById.value[id].role) return null
     return [...log].reverse().find(r => r.targetId === id) ?? null
 }
 
-// ── 狼人頻道 ──────────────────────────────────────────────────────
-const chatText = ref('')
-const wolfChatEl = ref(null)
-function sendWolfChat() {
-    const t = chatText.value.trim()
-    if (!t) return
-    wolfChat(t)
-    chatText.value = ''
-}
-watch(() => me.value?.wolfChat?.length, () => nextTick(() => {
-    const el = Array.isArray(wolfChatEl.value) ? wolfChatEl.value[0] : wolfChatEl.value
-    if (el) el.scrollTop = el.scrollHeight
-}))
-
-// 階段 → 環境音與音效
-watch(phase, (p, old) => {
-    setAmbient(p === 'dealing' || p === 'night' ? 'night' : p === 'lobby' || p === 'finished' ? null : 'day')
-    if (p === 'dealing') play('flip')
-    else if (p === 'night') play('night')
-    else if (p === 'dawn') play('dawn')
-    else if (p === 'vote' && old !== 'vote') play('vote')
-    else if (p === 'exile') play('exile')
-    else if (p === 'finished') play(!me.value || iWon.value ? 'win' : 'lose')
-}, { immediate: true })
-// 日夜交替：眼皮轉場（開局發牌、結算、回大廳不播）
-watch(isNight, (n) => {
-    if (phase.value === 'lobby' || phase.value === 'dealing' || phase.value === 'finished') return
-    lidText.value = n ? '天黑請閉眼' : '天亮了'
-    lidKey.value += 1
+// ── 階段提示：環境音、音效、眼皮轉場、輪到我時閃爍與通知 ───────────────
+const { lidKey, lidText, edgeFlash } = useWwPhaseCues({
+    phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify,
 })
-// 倒數最後 5 秒：滴答聲（所有人同步，不分角色）
-watch(remaining, (n) => {
-    if (inPrelude.value) { if (n >= 1) play('count'); return } // 入夜緩衝：3-2-1 短音
-    if (n >= 1 && n <= 5 && view.value?.endsAt && phase.value !== 'lobby' && phase.value !== 'finished') play('tick')
-})
-
-// 輪流發言換人 = 「過麥」：全員聽到交棒音；輪到我時畫面邊緣閃一下，並（選配）跳出瀏覽器通知
-const edgeFlash = ref(false)
-let _flashTimer = null
-function flashEdge() {
-    edgeFlash.value = true
-    clearTimeout(_flashTimer)
-    _flashTimer = setTimeout(() => { edgeFlash.value = false }, 2400)
-}
-watch(() => ((phase.value === 'speak' || phase.value === 'pk') && view.value?.speak ? `${phase.value}|${view.value.speak.idx}` : ''), (k, old) => {
-    if (!k) return
-    const sameStage = !!old && old.split('|')[0] === k.split('|')[0]
-    if (sameStage) play('pass')
-    if (isSpeaker(myId.value)) {
-        setTimeout(() => play(me.value?.mission ? 'prank' : 'turn'), sameStage ? 260 : 0)
-        flashEdge()
-        notify('輪到你發言了', '回到月夜村莊，開口說話吧')
-    }
-})
-// 其他「輪到我」的時刻：只在分頁不在前景時才會真的跳通知
-watch(phase, (p) => {
-    if (p === 'vote' && canVote.value) notify('開始投票了', '回到月夜村莊投票')
-    else if (p === 'lastwords' && view.value?.actorId === myId.value) notify('輪到你留遺言', '回到月夜村莊')
-    else if (p === 'hunter' && view.value?.actorId === myId.value) notify('輪到你開槍', '回到月夜村莊決定')
-})
-// 有人被獵人帶走
-watch(() => (view.value?.seats ?? []).filter(s => s.cause === 'shot').length, (n, old) => { if (n > (old ?? 0)) play('shot') })
-onBeforeUnmount(stopAll)
 
 // ── 通知 / 錯誤 ───────────────────────────────────────────────────
 watch(() => state.notice, (msg) => {
@@ -971,7 +755,6 @@ onMounted(() => {
 onUnmounted(() => {
     clearInterval(_tick)
     clearTimeout(_toastTimer)
-    clearTimeout(_flashTimer)
     clearTimeout(_prankNoticeTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })

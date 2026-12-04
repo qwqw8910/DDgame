@@ -4,115 +4,13 @@
 //  useGemTdSfx()：音量與 playSfx；useGemTdCues()：比對 gt:state / gt:frame 決定何時出聲
 //  聲音跟著畫面走：戰鬥音效只播正在看的那張地圖
 // ================================================================
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { isSpecial } from '../data/gems.js'
+import { createSfxEngine } from '@/shared/composables/createSfxEngine.js'
 
-const PREF_KEY = 'gem-td-sfx'
-const clamp01 = v => (Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0.5)
-
-function loadPrefs() {
-  const base = { muted: false, volume: 0.5 }
-  try { return { ...base, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') } }
-  catch { return base }
-}
-
-const prefs = loadPrefs()
-const isSfxMuted = ref(!!prefs.muted)
-const sfxVolume = ref(clamp01(prefs.volume))
-
-let ctx = null
-let master = null
-let noiseBuffer = null
-
-watch([isSfxMuted, sfxVolume], () => {
-  try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ muted: isSfxMuted.value, volume: sfxVolume.value }))
-  } catch { /* 略過 */ }
-  applyMasterGain()
-})
-
-function applyMasterGain() {
-  if (!master || !ctx) return
-  const target = isSfxMuted.value ? 0 : sfxVolume.value * 0.55
-  master.gain.setTargetAtTime(target, ctx.currentTime, 0.02)
-}
-
-function ensureContext() {
-  if (ctx || typeof window === 'undefined') return ctx
-  const AudioCtx = window.AudioContext || window.webkitAudioContext
-  if (!AudioCtx) return null
-  ctx = new AudioCtx()
-
-  // master → 壓縮器 → 輸出：波次中音效密集，疊加時不爆音
-  const comp = ctx.createDynamicsCompressor()
-  comp.threshold.value = -14
-  comp.knee.value = 12
-  comp.ratio.value = 4
-  master = ctx.createGain()
-  master.connect(comp)
-  comp.connect(ctx.destination)
-  applyMasterGain()
-  return ctx
-}
-
-function getNoise() {
-  if (noiseBuffer) return noiseBuffer
-  noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
-  const data = noiseBuffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-  return noiseBuffer
-}
-
-function envelope(t, gain, attack, dur) {
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(gain, t + attack)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  g.connect(master)
-  return g
-}
-
-// ── 基本音色 ────────────────────────────────────────────────────
-function tone(t, { freq, to, type = 'sine', dur = 0.12, gain = 0.15, attack = 0.004, lp }) {
-  const osc = ctx.createOscillator()
-  osc.type = type
-  osc.frequency.setValueAtTime(freq, t)
-  if (to) osc.frequency.exponentialRampToValueAtTime(to, t + dur)
-  const out = envelope(t, gain, attack, dur)
-  if (lp) {
-    const f = ctx.createBiquadFilter()
-    f.type = 'lowpass'
-    f.frequency.value = lp
-    osc.connect(f)
-    f.connect(out)
-  } else {
-    osc.connect(out)
-  }
-  osc.start(t)
-  osc.stop(t + dur + 0.03)
-}
-
-function noise(t, { dur = 0.1, gain = 0.2, type = 'bandpass', freq = 1000, to, q = 1, attack = 0.003 }) {
-  const src = ctx.createBufferSource()
-  src.buffer = getNoise()
-  const f = ctx.createBiquadFilter()
-  f.type = type
-  f.Q.value = q
-  f.frequency.setValueAtTime(freq, t)
-  if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur)
-  src.connect(f)
-  f.connect(envelope(t, gain, attack, dur))
-  src.start(t, Math.random() * 0.5)
-  src.stop(t + dur + 0.03)
-}
-
-function chord(t, freqs, opts) {
-  freqs.forEach(freq => tone(t, { ...opts, freq }))
-}
-
-function arpeggio(t, freqs, step, opts) {
-  freqs.forEach((freq, i) => tone(t + i * step, { ...opts, freq }))
-}
+// 偏好、AudioContext、解鎖都在共用引擎；本檔只定義音色與「何時出聲」
+const engine = createSfxEngine({ prefKey: 'gem-td-sfx', getSounds: () => SOUNDS })
+const { tone, noise, chord, arpeggio } = engine.synth
 
 // ── 音效表 ──────────────────────────────────────────────────────
 const C5 = 523.25, E5 = 659.25, G5 = 783.99, A5 = 880, C6 = 1046.5, E6 = 1318.5, G6 = 1568
@@ -254,42 +152,9 @@ const SOUNDS = {
   },
 }
 
-function unlockAudio() {
-  const c = ensureContext()
-  if (c && c.state === 'suspended') c.resume().catch(() => {})
-}
-
-function playSfx(name, delay = 0) {
-  if (isSfxMuted.value) return
-  const c = ensureContext()
-  if (!c || c.state !== 'running') return
-  SOUNDS[name]?.(c.currentTime + 0.005 + delay)
-}
-
-let listeners = 0
-
-function startSfx() {
-  if (typeof window === 'undefined') return
-  if (listeners++ > 0) return
-  window.addEventListener('pointerdown', unlockAudio, { passive: true })
-  window.addEventListener('keydown', unlockAudio)
-}
-
-function stopSfx() {
-  if (typeof window === 'undefined' || listeners === 0) return
-  if (--listeners > 0) return
-  window.removeEventListener('pointerdown', unlockAudio)
-  window.removeEventListener('keydown', unlockAudio)
-}
-
-function toggleSfxMute() {
-  isSfxMuted.value = !isSfxMuted.value
-  if (!isSfxMuted.value) {
-    unlockAudio()
-    setTimeout(() => playSfx('click'), 30)
-  }
-  return isSfxMuted.value
-}
+const { isSfxMuted, sfxVolume, unlockAudio, startSfx, stopSfx, toggleSfxMute } = engine
+// delay（秒）：同一幀的多個聲音錯開
+const playSfx = (name, delay = 0) => engine.playAt(name, delay)
 
 export function useGemTdSfx() {
   return { isSfxMuted, sfxVolume, unlockSfx: unlockAudio, toggleSfxMute, playSfx }

@@ -89,6 +89,10 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@/apps': fileURLToPath(new URL('./src/apps', import.meta.url)),
       '@/shared': fileURLToPath(new URL('./src/shared', import.meta.url)),
+      // 前後端共用協定（事件名稱、錯誤碼）；放在 server/ 底下是因為 Render 只部署 server 資料夾
+      '@protocol': fileURLToPath(new URL('../server/protocol', import.meta.url)),
     },
   },
+  // 允許 dev server 讀取 vue-app 以外的 ../server/protocol
+  server: { fs: { allow: ['..'] } },
 })

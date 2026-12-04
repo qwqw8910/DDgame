@@ -1,0 +1,144 @@
+/* 題庫管理、故事關係圖、晚餐、首頁、山中別館背景 */
+@layer components {
+  /* ── Admin: 題庫管理 ── */
+  .admin-table { @apply w-full border-collapse text-[13px]; }
+  .admin-table th {
+    @apply text-left sticky top-0 z-[1] font-medium;
+    background: rgba(20,20,45,0.8); color: var(--color-label);
+    padding: 8px 10px; border-bottom: 2px solid rgba(139,92,246,0.15);
+  }
+  .admin-table td {
+    @apply align-top break-words;
+    padding: 8px 10px; max-width: 280px;
+    color: var(--color-heading);
+    border-bottom: 1px solid rgba(139,92,246,0.08);
+  }
+  .admin-table tr:hover td { background: rgba(139,92,246,0.04); }
+  .admin-row--insert td { background: rgba(16,185,129,0.08) !important; }
+  .admin-row--update td { background: rgba(251,191,36,0.08) !important; }
+  .admin-row--delete td { @apply line-through opacity-70; background: rgba(244,63,94,0.08) !important; }
+  [data-theme="light"] .admin-table th { background: rgba(241,245,249,0.9); color: #475569; border-bottom-color: rgba(100,116,139,0.12); }
+  [data-theme="light"] .admin-table td { color: #1E293B; border-bottom-color: rgba(100,116,139,0.08); }
+  [data-theme="light"] .admin-table tr:hover td { background: rgba(124,58,237,0.03); }
+
+  .admin-filter-btn {
+    @apply rounded-md text-xs font-medium cursor-pointer transition-all duration-150 bg-transparent;
+    padding: 4px 12px;
+    border: 1px solid var(--color-border);
+    color: var(--color-body);
+  }
+  .admin-filter-btn:hover { border-color: var(--color-border-glow); color: var(--color-neon-purple-light); }
+  .admin-filter-btn.is-active { background: rgba(139,92,246,0.12); border-color: var(--color-neon-purple); color: var(--color-neon-purple-light); }
+  [data-theme="light"] .admin-filter-btn:hover { color: var(--color-neon-purple); }
+  [data-theme="light"] .admin-filter-btn.is-active { background: rgba(124,58,237,0.06); color: var(--color-neon-purple); }
+
+  .admin-edit-cell { @apply cursor-pointer relative; }
+  .admin-edit-cell:hover { background: rgba(139,92,246,0.06) !important; }
+  .admin-edit-cell:hover::after {
+    content: '✏️'; @apply absolute text-[10px] opacity-50;
+    right: 4px; top: 50%; transform: translateY(-50%);
+  }
+
+  .admin-dropzone {
+    @apply text-center rounded-xl cursor-pointer transition-all duration-150;
+    padding: 40px 24px;
+    background: rgba(15,15,35,0.6);
+    border: 2px dashed rgba(139,92,246,0.25);
+  }
+  .admin-dropzone.is-active { border-color: var(--color-neon-purple) !important; background: rgba(139,92,246,0.06) !important; }
+
+  /* ── Character Storm: cold-start wakeup overlay Vue <Transition name="wakeup">
+     (class names below are injected by Vue itself during enter/leave, so they
+     must exist as real, named CSS rules — everything else about this overlay
+     is inlined as Tailwind utilities directly in the template) ── */
+  .wakeup-enter-active, .wakeup-leave-active { transition: opacity 220ms ease; }
+  .wakeup-enter-active .wakeup-card, .wakeup-leave-active .wakeup-card { transition: transform 220ms ease, opacity 220ms ease; }
+  .wakeup-enter-from, .wakeup-leave-to { @apply opacity-0; }
+  .wakeup-enter-from .wakeup-card, .wakeup-leave-to .wakeup-card { transform: translateY(12px) scale(0.96); @apply opacity-0; }
+
+  /* ── Story Canvas: node connector handles (Vue Flow's own CSS ships
+     specificity that needs !important to override; group-hover replaces
+     the old `.story-node:hover .node-handle` descendant rule) ── */
+  .node-handle {
+    @apply !w-2 !h-2 !rounded-full opacity-0 transition-opacity duration-200 group-hover:opacity-100;
+    background: var(--node-color, #a78bfa) !important;
+    border: 2px solid #0d0d1a !important;
+  }
+
+  /* ── Dinner Invite ── */
+  .dinner-invite-card {
+    @apply w-full rounded-3xl p-7 pt-9 box-border backdrop-blur-lg;
+    background: var(--color-card);
+    border: 1px solid var(--color-border-rose);
+    box-shadow: 0 0 40px var(--color-shadow-rose);
+  }
+  .dinner-invite-slot-btn {
+    @apply inline-flex items-center justify-center w-full rounded-2xl border-0 cursor-pointer text-white font-bold text-[17px] py-3.5 px-6 box-border transition-[transform,box-shadow,opacity] duration-150;
+    background: linear-gradient(135deg, #F59E0B, #F97316);
+    box-shadow: 0 4px 20px rgba(249,115,22,0.35);
+  }
+  .dinner-invite-slot-btn:hover:not(:disabled) { @apply scale-[1.04]; box-shadow: 0 6px 28px rgba(249,115,22,0.5); }
+  .dinner-invite-slot-btn:disabled { @apply opacity-80 cursor-default; }
+  .dinner-invite-slot-text {
+    @apply text-xl font-extrabold [letter-spacing:1px];
+    animation: slot-flash 0.08s step-start infinite;
+  }
+
+  /* ── Dinner Picker ── */
+  .dinner-btn-primary {
+    @apply border-0 cursor-pointer font-semibold transition-[transform,box-shadow] duration-200;
+    background: linear-gradient(135deg, #FBBF24, #F97316);
+    color: #1a1a1a;
+  }
+  .radius-btn-active { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.5); color: #FBBF24; }
+  .radius-btn-inactive { background: var(--color-subtle); border-color: var(--color-border); color: var(--color-body); }
+  .dinner-spinner {
+    @apply w-11 h-11 rounded-full;
+    border: 3px solid rgba(251,191,36,0.18);
+    border-top-color: #FBBF24;
+    animation: dinner-spin 0.75s linear infinite;
+  }
+  .drum-text { transition: filter 0.06s; }
+  .drum-fast { @apply opacity-75 [filter:blur(1.8px)]; }
+  .drum-slow { @apply opacity-100; filter: none; }
+  .dot-pulse {
+    @apply w-[7px] h-[7px] rounded-full;
+    background: rgba(251,191,36,0.55);
+    animation: dot-bounce 0.9s ease-in-out infinite both;
+  }
+
+  /* ── Portal（首頁）：糖果口味色 + 莓果夜／糖紙底色。只作用在 .portal，不影響各遊戲 ── */
+  .portal {
+    --p-berry: #ff6b81; --p-grape: #a58bff; --p-blue: #6fa8ff; --p-mint: #4fd8b4; --p-orange: #ffa24d; --p-lemon: #ffd84d;
+    --p-paper: #fff3e8; --p-surface: #2a1830; --p-ink: #fff3e8; --p-ink-soft: #d9c4cf;
+    color: var(--p-ink);
+    background-color: #1c0f22;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(255,107,129,.10) 0 3px, transparent 4px),
+      radial-gradient(circle at 78% 32%, rgba(255,216,77,.09) 0 3px, transparent 4px),
+      radial-gradient(circle at 40% 72%, rgba(79,216,180,.08) 0 3px, transparent 4px),
+      radial-gradient(ellipse 70% 40% at 50% 0%, rgba(255,107,129,.16), transparent 70%);
+    background-size: 120px 120px, 160px 160px, 140px 140px, 100% 100%;
+  }
+  .portal--light {
+    --p-berry: #e8405c; --p-grape: #7c5cf0; --p-blue: #3b82f6; --p-mint: #14a98a; --p-orange: #f2750f; --p-lemon: #ffd23f;
+    --p-paper: #fff7f0; --p-surface: #fffaf5; --p-ink: #3a1d2c; --p-ink-soft: #6b4a5a;
+    background-color: #fff1ea;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(232,64,92,.10) 0 3px, transparent 4px),
+      radial-gradient(circle at 78% 32%, rgba(242,117,15,.10) 0 3px, transparent 4px),
+      radial-gradient(circle at 40% 72%, rgba(20,169,138,.09) 0 3px, transparent 4px),
+      radial-gradient(ellipse 70% 40% at 50% 0%, rgba(232,64,92,.12), transparent 70%);
+  }
+
+  /* 山中別館：固定深色背景（底色 + 暈影 + 平鋪花紋）。
+     容器本身就是捲動區（h-[100dvh] overflow-y-auto），背景不會隨內容捲動，不需要 background-attachment: fixed（iOS Safari 不穩） */
+  .lodge-bg {
+    background-color: var(--color-lodge);
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(167, 90, 26, 0.2), transparent 55%),
+      radial-gradient(ellipse at 50% 35%, transparent 30%, rgba(0, 0, 0, 0.65) 100%),
+      var(--lodge-pattern);
+    background-size: 100% 100%, 100% 100%, 320px 320px;
+  }
+}

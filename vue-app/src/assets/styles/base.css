@@ -1,0 +1,48 @@
+/* ================================================================
+   Base element resets
+   ================================================================ */
+@layer base {
+  * { box-sizing: border-box; }
+  html {
+    @apply m-0 h-full max-w-[100vw] overflow-hidden;
+  }
+  body {
+    @apply m-0 h-full max-w-[100vw] overflow-hidden font-sans text-base antialiased;
+    color: var(--color-heading);
+    background: var(--color-dark);
+  }
+  #app { @apply min-h-full; }
+  button, input, textarea, select { @apply font-sans text-base; }
+  /* 全域字體大小下限：內容文字不得小於 16px（裝飾性 emoji/icon 例外） */
+  p, span, a, li, label,
+  button, input, select, textarea,
+  td, th, dt, dd, caption {
+    font-size: max(var(--text-base), 1em);
+  }
+
+  body::before {
+    content: '';
+    @apply fixed inset-0 -z-10 pointer-events-none;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(139,92,246,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 85%, rgba(225,29,72,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse 50% 40% at 50% 50%, rgba(59,130,246,0.06) 0%, transparent 50%),
+      linear-gradient(180deg, #0a0a1a 0%, #0d0d24 40%, #12081f 70%, #0a0a1a 100%);
+  }
+  [data-theme="light"] body { background: transparent; }
+  [data-theme="light"] body::before {
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(124,58,237,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 85%, rgba(219,39,119,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse 50% 40% at 50% 50%, rgba(37,99,235,0.08) 0%, transparent 50%),
+      linear-gradient(180deg, #F8FAFC 0%, #EDE9FE 30%, #FCE7F3 55%, #EFF6FF 75%, #F1F5F9 100%);
+  }
+
+  ::-webkit-scrollbar { @apply w-[5px]; }
+  ::-webkit-scrollbar-track { background: var(--color-dark); }
+  ::-webkit-scrollbar-thumb { @apply rounded-[3px]; background: rgba(139,92,246,0.3); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(139,92,246,0.5); }
+  [data-theme="light"] ::-webkit-scrollbar-track { background: #F1F5F9; }
+  [data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.2); }
+  [data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,0.35); }
+}

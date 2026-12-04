@@ -38,14 +38,17 @@
 // 地圖畫布：只負責畫面與輸入。座標以「格」為單位，格子中心是 (x + .5, y + .5)。
 // 手機點一下先預覽、同一格再點一下才放；滑鼠直接放。按鈕或雙指縮放（滾輪不縮放），放大後拖曳平移。
 import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
-import { CAKE_IMAGE, CHECKPOINT_IMAGE, NEST_IMAGE, GEM_LOOK, MONSTER_LOOK, PLAYER_MARKS, BUILDER_SKINS, gemScale, isSpecial, monsterImage, towerImage } from '../data/gems.js'
-import { fullPathLength } from '../data/pathing.js'
+import { CAKE_IMAGE, CHECKPOINT_IMAGE, NEST_IMAGE, GEM_LOOK, MONSTER_LOOK, PLAYER_MARKS, gemScale, isSpecial, monsterImage, towerImage } from '../data/gems.js'
+import {
+    BOARD_COLOR, createImageCache, createClothCache, createPathPreview, createFlashDrawer, createBuilderSprites,
+    countReached, drawRankGlow, drawRankPips,
+} from './board/boardShared.js'
 import GemTableDecor from './GemTableDecor.vue'
 import GemMiniMap from './GemMiniMap.vue'
 import { MAX_ZOOM, createCameraController, normalizePointer, normalizeWheel, screenToCell, cellSizeOf, visibleRect, offscreenMarker } from '../composables/useGemCamera.js'
-import { spawnHit, spawnDeath, spawnDust, clearFx, drawFx, hasFx } from '../composables/usePixelFx.js'
-import { recolorAccent, skinIndexOf } from '../composables/useGemBuilderSkin.js'
-import { createPrediction, predictMove, predictJob, stopPrediction, stepPrediction, reconcilePrediction } from '../composables/useGemBuilderPrediction.js'
+import { spawnHit, spawnDeath, clearFx, drawFx, hasFx } from '../composables/usePixelFx.js'
+import { createPrediction, predictMove, predictJob, stopPrediction } from '../composables/useGemBuilderPrediction.js'
+import { createBuilderRenderer } from './board/drawBuilders.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -90,10 +93,14 @@ let observer = null
 let dirty = true
 const invalidate = () => { dirty = true }
 
-const COLOR = {
-    cloth: '#FFFFFF', tint: '#FBE3E8', cross: '#F5C9D3', ink: '#4A2C2A',
-    path: '#D6305A', cookie: '#D9A066', cookieEdge: '#A86B3C', chip: '#6B3F26',
-}
+// 共用繪圖工具（components/board/boardShared.js），每個實例各自的快取
+const imageOf = createImageCache(invalidate)
+const clothOf = createClothCache()
+const pathPreview = createPathPreview()
+const drawFlash = createFlashDrawer()
+const builderSprite = createBuilderSprites(imageOf)
+
+const COLOR = BOARD_COLOR
 
 // ── 尺寸與相機 ────────────────────────────────────────────────────
 // 縮放、平移、手勢全在 useGemCamera.js（純函式）；這裡只把 DOM 事件正規化後交給它
@@ -380,42 +387,6 @@ function monsterPos(id, m, t) {
 }
 
 // ── 圖片 ─────────────────────────────────────────────────────────
-const images = new Map()
-
-function imageOf(url) {
-    let img = images.get(url)
-    if (!img) {
-        img = new Image()
-        img.onload = invalidate
-        img.src = url
-        images.set(url, img)
-    }
-    return img.complete && img.naturalWidth ? img : null
-}
-
-// 建造者外觀：第 i 位用第 i % 5 款小烘焙師，帽帶與圍裙換成他的玩家色；每款×顏色只換一次，之後直接用快取的畫布
-const builderSprites = new Map()
-function builderSprite(playerIndex, color) {
-    const skin = BUILDER_SKINS[skinIndexOf(playerIndex, BUILDER_SKINS.length)]
-    const base = imageOf(skin.image)
-    if (!base) return null
-    const key = `${skin.id}|${color}`
-    let c = builderSprites.get(key)
-    if (!c) {
-        c = document.createElement('canvas')
-        c.width = base.naturalWidth
-        c.height = base.naturalHeight
-        const g = c.getContext('2d', { willReadFrequently: true })
-        g.drawImage(base, 0, 0)
-        try {
-            const data = g.getImageData(0, 0, c.width, c.height)
-            recolorAccent(data.data, skin, color)
-            g.putImageData(data, 0, 0)
-        } catch { /* 讀不到像素就用原色 */ }
-        builderSprites.set(key, c)
-    }
-    return c
-}
 
 function drawGem(kind, level, cx, cy, cell, alpha = 1) {
     const special = isSpecial(kind)
@@ -431,28 +402,6 @@ function drawGem(kind, level, cx, cy, cell, alpha = 1) {
         ctx.arc(cx, cy, drawn / 2.4, 0, Math.PI * 2)
         ctx.fill()
     }
-    ctx.globalAlpha = 1
-}
-
-// 受擊閃白：把圖片的不透明部分染成白色，疊在原圖上
-let flashCanvas = null
-function drawFlash(img, x, y, w, h, alpha) {
-    if (!flashCanvas) flashCanvas = document.createElement('canvas')
-    const fw = Math.max(1, Math.ceil(w))
-    const fh = Math.max(1, Math.ceil(h))
-    if (flashCanvas.width !== fw || flashCanvas.height !== fh) {
-        flashCanvas.width = fw
-        flashCanvas.height = fh
-    }
-    const c = flashCanvas.getContext('2d')
-    c.globalCompositeOperation = 'source-over'
-    c.clearRect(0, 0, fw, fh)
-    c.drawImage(img, 0, 0, fw, fh)
-    c.globalCompositeOperation = 'source-atop'
-    c.fillStyle = '#FFFFFF'
-    c.fillRect(0, 0, fw, fh)
-    ctx.globalAlpha = alpha
-    ctx.drawImage(flashCanvas, x, y, w, h)
     ctx.globalAlpha = 1
 }
 
@@ -475,26 +424,6 @@ function drawRange(kind, level, cx, cy, cell, color) {
 }
 
 // ── 繪製 ─────────────────────────────────────────────────────────
-// 格紋桌布每幀都一樣：先畫成「一格一像素」的小圖，之後每幀一次 drawImage 放大貼上
-// （關閉平滑，放大後仍是銳利的方格），取代每幀 25×25 次 fillRect
-let clothCache = null
-function clothOf(board) {
-    if (clothCache?.board === board) return clothCache.canvas
-    const canvas = document.createElement('canvas')
-    canvas.width = board.width
-    canvas.height = board.height
-    const c = canvas.getContext('2d')
-    for (let y = 0; y < board.height; y++) {
-        for (let x = 0; x < board.width; x++) {
-            // 直條與橫條交疊處最深
-            c.fillStyle = [COLOR.cloth, COLOR.tint, COLOR.cross][(x % 2) + (y % 2)]
-            c.fillRect(x, y, 1, 1)
-        }
-    }
-    clothCache = { board, canvas }
-    return canvas
-}
-
 // 路線依「起點→1→2→…→終點」分段上色，每段中間標箭頭與「起→1」「1→2」「3→終」，一眼看出這條線是哪兩點之間
 const SEGMENT_COLORS = ['#E8541E', '#2E9E5B', '#2F7DD1', '#9B59D0', '#D6305A', '#C99A00']
 function drawSegmentedRoute(path, board, cell) {
@@ -670,7 +599,7 @@ function drawTowers(view, catalog, cell, now) {
             ctx.globalAlpha = 1
         }
         const rank = showRank ? countReached(steps, t.kills) : 0
-        if (rank) drawRankGlow(cx, cy, cell, rank, steps.length)
+        if (rank) drawRankGlow(ctx, cx, cy, cell, rank, steps.length)
         drawGem(t.kind, t.level, cx, cy, cell * (1 + 0.025 * rank))
         if (showLevel && !isSpecial(t.kind)) {
             const badge = cell * 0.2
@@ -684,75 +613,8 @@ function drawTowers(view, catalog, cell, now) {
             ctx.font = `700 ${cell * 0.3}px 'Noto Sans TC', sans-serif`
             ctx.fillText(String(t.level), bx, by + cell * 0.01)
         }
-        if (rank) drawRankPips(x, y, cell, rank, steps.length)
+        if (rank) drawRankPips(ctx, x, y, cell, rank, steps.length)
     }
-}
-
-// 熟練度外觀：階數越高，光暈越亮；頂端的星依階數增加，滿階換成皇冠
-function drawRankGlow(cx, cy, cell, rank, max) {
-    const t = rank / max
-    const r = cell * (0.5 + 0.12 * t)
-    const g = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r)
-    g.addColorStop(0, `rgba(255, 214, 79, ${0.25 + 0.4 * t})`)
-    g.addColorStop(1, 'rgba(255, 214, 79, 0)')
-    ctx.fillStyle = g
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.fill()
-}
-
-function drawRankPips(x, y, cell, rank, max) {
-    const cx = x + cell / 2
-    if (rank >= max) {
-        // 皇冠
-        const w = cell * 0.46
-        const h = cell * 0.26
-        const left = cx - w / 2
-        const top = y - cell * 0.02
-        ctx.beginPath()
-        ctx.moveTo(left, top + h)
-        ctx.lineTo(left, top + h * 0.25)
-        ctx.lineTo(left + w * 0.25, top + h * 0.6)
-        ctx.lineTo(cx, top)
-        ctx.lineTo(left + w * 0.75, top + h * 0.6)
-        ctx.lineTo(left + w, top + h * 0.25)
-        ctx.lineTo(left + w, top + h)
-        ctx.closePath()
-        ctx.fillStyle = '#F2B632'
-        ctx.fill()
-        ctx.strokeStyle = COLOR.ink
-        ctx.lineWidth = Math.max(1, cell * 0.05)
-        ctx.lineJoin = 'round'
-        ctx.stroke()
-        return
-    }
-    const r = cell * 0.09
-    const gap = r * 2.3
-    const startX = cx - ((rank - 1) * gap) / 2
-    const cy = y + r + cell * 0.02
-    ctx.fillStyle = '#F2B632'
-    ctx.strokeStyle = COLOR.ink
-    ctx.lineWidth = Math.max(1, cell * 0.04)
-    ctx.lineJoin = 'round'
-    for (let i = 0; i < rank; i++) {
-        const px = startX + i * gap
-        ctx.beginPath()
-        for (let k = 0; k < 10; k++) {
-            const rr = k % 2 ? r * 0.45 : r
-            const a = -Math.PI / 2 + (k * Math.PI) / 5
-            ctx.lineTo(px + Math.cos(a) * rr, cy + Math.sin(a) * rr)
-        }
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
-    }
-}
-
-// 達到幾個熟練度門檻（門檻由小到大）；每幀每座塔都會呼叫，不建立新陣列
-function countReached(steps, kills) {
-    let n = 0
-    while (n < steps.length && kills >= steps[n]) n++
-    return n
 }
 
 function drawMonsters(catalog, cell, now) {
@@ -789,12 +651,12 @@ function drawMonsters(catalog, cell, now) {
                 ctx.translate(0, -r * 0.8 - hop * r * gait.hop)
                 ctx.drawImage(img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5)
                 const left = (flashes.get(id) ?? 0) - now
-                if (left > 0) drawFlash(img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
+                if (left > 0) drawFlash(ctx, img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
                 ctx.restore()
             } else {
                 ctx.drawImage(img, cx - r * 1.25, cy - r * 1.25, r * 2.5, r * 2.5)
                 const left = (flashes.get(id) ?? 0) - now
-                if (left > 0) drawFlash(img, cx - r * 1.25, cy - r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
+                if (left > 0) drawFlash(ctx, img, cx - r * 1.25, cy - r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
             }
         } else {
             ctx.fillStyle = look.color
@@ -995,21 +857,6 @@ function drawSkillFx(now) {
     }
 }
 
-// 放置預覽的路線長度：只跟「游標在哪一格」與「場上的塔」有關。塔只會隨伺服器推送的新 view 改變，
-// 所以用 view 物件本身＋格子座標當快取鍵，游標換格才重跑兩次尋路（原本每幀都跑）
-let preview = { view: null, x: -1, y: -1, label: '', blocked: false }
-function pathPreview(view, ghost) {
-    if (preview.view === view && preview.x === ghost.x && preview.y === ghost.y) return preview
-    const { board } = view
-    const taken = new Set(view.towers.map(t => t.y * board.width + t.x))
-    for (const b of view.builders ?? []) if (b.job?.started && b.job.type === 'build') taken.add(b.job.y * board.width + b.job.x)
-    const now = fullPathLength(board, (x, y) => taken.has(y * board.width + x))
-    const next = fullPathLength(board, (x, y) => taken.has(y * board.width + x) || (x === ghost.x && y === ghost.y))
-    const blocked = next < 0
-    preview = { view, x: ghost.x, y: ghost.y, blocked, label: blocked ? '封路，不能放' : `路線 ${next - now >= 0 ? '+' : ''}${next - now}` }
-    return preview
-}
-
 function drawOverlays(view, cell) {
     // 合成選位置：材料塔打上金框，點哪一座，合成後的塔就出現在那裡
     for (const id of props.highlightIds) {
@@ -1100,177 +947,14 @@ function drawWallBars(cell) {
     }
 }
 
-// ── 建造者與施工中的工作 ───────────────────────────────────────────
-// 畫面上的位置往伺服器的最新快照靠過去（10Hz → 平滑）；自己的建造者在送出指令後先用前端預測的位置
-// （見 useGemBuilderPrediction.js）。縮得太小（每格 < BUILDER_MIN_CELL 像素）就只畫玩家色圓點加名字。
-// 動畫：待機輕輕浮動呼吸；走路一蹦一蹦、落地壓扁、身體往前傾、腳邊揚灰塵；施工時左右搖晃、一下一下敲，
-// 工地冒灰塵，完成時一大團。偏好減少動態時全部關掉（只剩位置移動）。
-const BUILDER_MIN_CELL = 14
-const bst = new Map() // 建造者 id → 畫面位置與動畫狀態 { x, y, vx, speed, phase, stepAt, workAt, job, p }
+// ── 建造者與施工中的工作：繪製與動畫狀態在 board/drawBuilders.js ─────────────
+const builderRenderer = createBuilderRenderer({ builderSprite, reducedMotion })
+const bst = builderRenderer.bst // 建造者 id → 畫面位置與動畫狀態（鏡頭跟隨、預測起點也讀這裡）
 function drawBuilders(view, cell, now, dt) {
-    const list = view.builders
-    if (!list?.length) { bst.clear(); stopPrediction(pred); return }
-    const live = new Map((props.builders?.builders ?? []).map(b => [b.id, b]))
-    const k = 1 - Math.exp(-dt * 14)
-    const small = zoom.value * cell < BUILDER_MIN_CELL
-    const px = 1 / zoom.value // 一個螢幕像素有幾個世界單位
-    const speedCfg = props.catalog?.coop?.builderSpeed ?? 4
-    const mineView = list.find(b => b.id === props.myId)
-    if (mineView) {
-        const s = live.get(mineView.id) ?? mineView
-        reconcilePrediction(pred, { x: s.x, y: s.y, job: mineView.job }, now)
-        stepPrediction(pred, dt, speedCfg)
-    }
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'alphabetic'
-    for (const [i, b] of list.entries()) {
-        const color = ownerColors.value?.[b.id] ?? COLOR.ink
-        const src = live.get(b.id) ?? b
-        const mine = b.id === props.myId
-        let st = bst.get(b.id)
-        if (!st) { st = { x: src.x, y: src.y, vx: 0, speed: 0, phase: i * 1.7, stepAt: 0, workAt: 0, job: null, p: 0 }; bst.set(b.id, st) }
-        const lastX = st.x
-        const lastY = st.y
-        if (mine && pred.active) { st.x = pred.x; st.y = pred.y } else { st.x += (src.x - st.x) * k; st.y += (src.y - st.y) * k }
-        if (mine && window.__gtBuilderLog) window.__gtBuilderLog.push([now, st.x, st.y, src.x, src.y, pred.active]) // 量測用：畫面位置 vs 伺服器位置
-        const step = Math.hypot(st.x - lastX, st.y - lastY)
-        st.speed += (step / Math.max(dt, 0.001) - st.speed) * Math.min(1, dt * 12)
-        st.vx += ((st.x - lastX) / Math.max(dt, 0.001) - st.vx) * Math.min(1, dt * 10)
-
-        // 要畫的工作：伺服器還沒回報時，自己剛下的指令先用預測的目標格頂著（點了立刻有反應）
-        const job = b.job ?? (mine && pred.job ? { ...pred.job, started: false, p: 0 } : null)
-        if (job) {
-            const jx = job.x * cell
-            const jy = job.y * cell
-            const demolish = job.type === 'demolish'
-            if (job.started) {
-                const p = live.get(b.id)?.p ?? job.p
-                ctx.fillStyle = `${color}59`
-                ctx.fillRect(jx, jy, cell, cell)
-                ctx.fillStyle = COLOR.ink
-                ctx.fillRect(jx, jy + cell * 0.8, cell, cell * 0.2)
-                ctx.fillStyle = color
-                ctx.fillRect(jx, jy + cell * 0.8, cell * p, cell * 0.2)
-                st.p = p
-                if (demolish) {
-                    ctx.strokeStyle = '#F0506E'
-                    ctx.lineWidth = Math.max(2, cell * 0.12)
-                    ctx.beginPath()
-                    ctx.moveTo(jx + cell * 0.2, jy + cell * 0.2)
-                    ctx.lineTo(jx + cell * 0.8, jy + cell * 0.7)
-                    ctx.moveTo(jx + cell * 0.8, jy + cell * 0.2)
-                    ctx.lineTo(jx + cell * 0.2, jy + cell * 0.7)
-                    ctx.stroke()
-                }
-            } else {
-                // 還在路上：虛線框標出目標格，再拉一條虛線連到建造者
-                ctx.strokeStyle = color
-                ctx.lineWidth = Math.max(1.5, cell * 0.07)
-                ctx.setLineDash([cell * 0.2, cell * 0.14])
-                ctx.strokeRect(jx + cell * 0.06, jy + cell * 0.06, cell * 0.88, cell * 0.88)
-                ctx.beginPath()
-                ctx.moveTo(st.x * cell, st.y * cell)
-                ctx.lineTo((job.x + 0.5) * cell, (job.y + 0.5) * cell)
-                ctx.globalAlpha = 0.5
-                ctx.stroke()
-                ctx.globalAlpha = 1
-                ctx.setLineDash([])
-            }
-        } else if (mine && pred.active && !pred.job) {
-            // 右鍵移動：目的地畫一圈小記號
-            ctx.strokeStyle = `${color}B3`
-            ctx.lineWidth = Math.max(1.5, cell * 0.07)
-            ctx.beginPath()
-            ctx.arc(pred.tx * cell, pred.ty * cell, cell * (0.3 + 0.06 * Math.sin(now / 140)), 0, Math.PI * 2)
-            ctx.stroke()
-        }
-
-        // 施工剛完成：工地噴一大團灰塵（上一幀還在施工、進度快滿，這一幀工作沒了）
-        if (st.job && !b.job && st.p > 0.7 && !small && !reducedMotion) spawnDust(st.job.x + 0.5, st.job.y + 0.85, true)
-        st.job = b.job?.started ? b.job : null
-        if (!b.job?.started) st.p = 0
-
-        const working = !!b.job?.started
-        const walking = !working && st.speed > 0.8
-        let hop = 0 // 往上離地的高度（格）
-        let sx = 1
-        let sy = 1
-        let rot = 0
-        if (!reducedMotion) {
-            if (working) {
-                const beat = now / 115 + i
-                const hit = Math.abs(Math.sin(beat))
-                rot = Math.sin(beat * 2) * 0.1 + Math.sign(b.job.x + 0.5 - st.x) * 0.05
-                sy = 1 - 0.07 * hit
-                sx = 1 + 0.05 * hit
-                if (!small && now >= st.workAt) {
-                    spawnDust(b.job.x + 0.5 + (Math.random() - 0.5) * 0.4, b.job.y + 0.85)
-                    st.workAt = now + 260
-                }
-            } else if (walking) {
-                st.phase += dt * (7 + st.speed * 1.3)
-                const w = Math.abs(Math.sin(st.phase))
-                hop = w * 0.13
-                sy = 1 + (w - 0.5) * 0.1
-                sx = 1 - (w - 0.5) * 0.08
-                rot = Math.sin(st.phase) * 0.05 + Math.max(-1, Math.min(1, st.vx / speedCfg)) * 0.1
-                if (!small && now >= st.stepAt) {
-                    spawnDust(st.x, st.y + 0.38)
-                    st.stepAt = now + 170
-                }
-            } else {
-                st.phase += dt * 2.4
-                const s = Math.sin(st.phase)
-                hop = (s * 0.5 + 0.5) * 0.05
-                sy = 1 + s * 0.015
-                sx = 1 - s * 0.012
-            }
-        }
-        const cx = st.x * cell
-        const foot = st.y * cell + cell * 0.36
-        const img = small ? null : builderSprite(i, color)
-        let labelY
-        if (img) {
-            ctx.fillStyle = `${color}99`
-            ctx.beginPath()
-            ctx.ellipse(cx, foot + cell * 0.02, cell * 0.42 * (1 - hop * 0.8), cell * 0.16 * (1 - hop * 0.8), 0, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.strokeStyle = color
-            ctx.lineWidth = Math.max(1.5, cell * 0.07)
-            ctx.stroke()
-            ctx.save()
-            ctx.translate(cx, foot - hop * cell)
-            ctx.rotate(rot)
-            ctx.scale(sx, sy)
-            ctx.drawImage(img, -cell * 0.6, -cell * 1.2, cell * 1.2, cell * 1.2)
-            ctx.restore()
-            labelY = foot - hop * cell + cell * 0.22
-        } else {
-            const cy = st.y * cell - hop * cell
-            const rad = Math.max(cell * 0.4, 4 * px)
-            ctx.fillStyle = color
-            ctx.strokeStyle = '#FFFFFF'
-            ctx.lineWidth = 1.5 * px
-            ctx.beginPath()
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.stroke()
-            // 縮小時圓點只差兩三格、名字會疊在一起：名字放在圓點下方，依序往下錯開（上方貼近地圖邊緣會被切掉）
-            labelY = cy + rad + (11 * px) * (1 + 1.05 * (i % 3))
-        }
-        const name = view.names?.[b.id] ?? ''
-        if (name && (small || mine || zoom.value * cell >= 22)) {
-            const fs = Math.max(11 * px, cell * 0.38)
-            const ty = img ? labelY + fs * 0.7 : labelY
-            ctx.font = `700 ${fs}px 'Noto Sans TC', sans-serif`
-            ctx.lineJoin = 'round'
-            ctx.lineWidth = fs * 0.28
-            ctx.strokeStyle = '#FFFFFF'
-            ctx.strokeText(name, cx, ty)
-            ctx.fillStyle = color
-            ctx.fillText(name, cx, ty)
-        }
-    }
+    builderRenderer.draw(ctx, {
+        view, cell, now, dt, zoom: zoom.value, liveList: props.builders?.builders,
+        catalog: props.catalog, myId: props.myId, ownerColors: ownerColors.value, pred,
+    })
 }
 
 let lastDraw = 0

@@ -253,14 +253,16 @@ export function useSocket(callbacks = {}) {
     })
   }
 
-  function connectAndJoin(roomId, playerId, nickname) {
+  // createMax 有值 → 建立新房間（人數上限 = createMax）；否則加入既有房間
+  function connectAndJoin(roomId, playerId, nickname, createMax = null) {
     state.roomId      = roomId
     state.myPlayerId  = playerId
     state.myNickname  = nickname
     state.loading     = true
-    state.loadingText = '連線中…'
+    state.loadingText = createMax ? '建立房間中…' : '連線中…'
     state.error       = ''
-    room.joinRoom({ roomId, playerId, nickname })
+    if (createMax) room.createRoom({ roomId, playerId, nickname, maxPlayers: createMax, appId: 'know-me' })
+    else room.joinRoom({ roomId, playerId, nickname })
   }
 
   function emit(event, payload) {

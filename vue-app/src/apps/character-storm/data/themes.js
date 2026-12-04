@@ -1,4 +1,5 @@
 import { SERVER_URL } from '@/shared/api/config.js'
+import { createAdminRequest } from '@/shared/api/adminClient.js'
 
 // themePreference 特殊值（與後端 server/character-storm/index.js 一致）
 export const THEME_RANDOM = -1 // 每局隨機挑一個主題
@@ -29,23 +30,7 @@ export async function fetchThemes() {
 }
 
 // ── 題庫管理 API（需管理密碼）──────────────────────────────────
-async function adminRequest(password, method, path, body) {
-  const res = await fetch(`${SERVER_URL}/api/cs/admin${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-admin-password': password,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const err = new Error(data.error ?? `請求失敗（${res.status}）`)
-    err.status = res.status
-    throw err
-  }
-  return data
-}
+const adminRequest = createAdminRequest('/api/cs/admin')
 
 export const bankAdmin = {
   login: (pw) => adminRequest(pw, 'POST', '/login'),

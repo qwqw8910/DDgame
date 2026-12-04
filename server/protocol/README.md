@@ -1,0 +1,17 @@
+# 前後端共用協定（`server/protocol/`）
+
+前端與後端共用的常數放這裡，兩邊都從同一份 JSON 讀取，避免手動同步。
+
+| 檔案 | 內容 | 後端讀取 | 前端讀取 |
+|------|------|----------|----------|
+| `room.json` | 房間模組的 Socket 事件名稱（`events`）與錯誤碼（`errors`） | `server/room/events.js` | `vue-app/src/shared/composables/useRoom.js`（`@protocol/room.json`） |
+
+## 為什麼放在 `server/` 底下
+
+Render 的 Root Directory 設為 `server`，部署時只看得到這個資料夾；
+前端在 GitHub Actions 建置時會 checkout 整個 repo，所以由前端用 Vite alias `@protocol` 跨資料夾讀取。
+
+## 規則
+
+- 只放 **純資料**（JSON），不放程式碼：後端是 CommonJS、前端是 ESM，JSON 兩邊都能直接 import。
+- 改名或刪除事件時，前後端會同時生效；新增事件後記得兩邊都實作。

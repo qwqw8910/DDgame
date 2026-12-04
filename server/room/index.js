@@ -27,6 +27,7 @@
 
 const { RoomCache } = require('./RoomCache');
 const EV = require('./events');
+const { guardSocket } = require('../lib/socketGuard');
 
 // 房主斷線後自動轉移的等待時間（毫秒）
 const HOST_TRANSFER_DELAY_MS = 30 * 1000;
@@ -38,6 +39,28 @@ const CONNECTION_STATE_RECOVERY = {
   maxDisconnectionDuration: 2 * 60 * 1000,
   skipMiddlewares: true,
 };
+
+// ── 房間頻道內的 socket ─────────────────────────────────────────
+// 直接讀 adapter 的房間索引（Set<socketId>），只走這個房間的連線，不掃整個 namespace。
+// 再以 socket.data.roomId 過濾一次：離房流程中 data 已清空但尚未 leave 的連線不算在內。
+function socketsInRoom(namespace, roomId) {
+  const ids = namespace.adapter.rooms.get(roomId);
+  if (!ids) return [];
+  const out = [];
+  for (const id of ids) {
+    const s = namespace.sockets.get(id);
+    if (s && s.data?.roomId === roomId) out.push(s);
+  }
+  return out;
+}
+
+// ── 身分欄位的基本格式（暱稱前端上限 20 字，這裡留一點餘裕）────────
+const LIMITS = { roomId: 40, playerId: 64, nickname: 24 };
+function validIdentity({ roomId, nickname, playerId }) {
+  return typeof roomId === 'string' && roomId.length > 0 && roomId.length <= LIMITS.roomId
+    && typeof playerId === 'string' && playerId.length > 0 && playerId.length <= LIMITS.playerId
+    && typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname;
+}
 
 // DB 寫入不擋廣播：cache 已是真相來源，DB 只供伺服器重啟後重建
 function persist(promise, label) {
@@ -62,27 +85,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
       : playerId;
   }
 
-  // ── 取得在線人數（玩家 socket 是否在 room channel） ────────────
-  function getOnlineSockets(roomId) {
-    return Array.from(namespace.sockets.values()).filter(
-      s => s.data?.roomId === roomId
-    );
-  }
-
-  // ── 找到某 playerId 對應的 socket ───────────────────────────
-  function findSocket(playerId) {
-    for (const s of namespace.sockets.values()) {
-      if (s.data?.playerId === playerId) return s;
-    }
-    return null;
-  }
-
   // ── 同一 playerId 在同房間是否還有「另一條」存活的連線 ──────
   function hasOtherLiveSocket(self, roomId, playerId) {
-    for (const s of namespace.sockets.values()) {
-      if (s !== self && s.data?.playerId === playerId && s.data?.roomId === roomId) return true;
-    }
-    return false;
+    return socketsInRoom(namespace, roomId).some(s => s !== self && s.data.playerId === playerId);
   }
 
   // ── 廣播給玩家 + 觀戰者 ─────────────────────────────────────
@@ -128,12 +133,18 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
 
   // ── 連線 ────────────────────────────────────────────────────
   namespace.on('connection', (socket) => {
+    // 限流與 payload 結構檢查（同一條 socket 只裝一次，所有 room:* 與遊戲事件都會經過）
+    guardSocket(socket);
+
     // 短暫斷線後恢復：client 不會再送 room:join，由伺服器直接接回
     if (socket.recovered) handleRecovered(socket);
 
     // ── 建立房間 ────────────────────────────────────────────
     socket.on(EV.ROOM_CREATE, async ({ roomId, nickname, playerId, maxPlayers = 6, appId = '', options = {} }) => {
       if (!roomId || !nickname || !playerId) return;
+      if (!validIdentity({ roomId, nickname, playerId })) {
+        return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
+      }
       // 人數上限由前端帶入，遊戲模組有設定 hooks.maxPlayers 時不可超過
       if (hooks.maxPlayers) {
         maxPlayers = Math.min(Math.max(1, Math.floor(Number(maxPlayers)) || hooks.maxPlayers), hooks.maxPlayers);
@@ -271,7 +282,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     });
 
     // ── 踢人（房主）────────────────────────────────────────
-    socket.on(EV.ROOM_KICK, async ({ targetPlayerId }) => {
+    socket.on(EV.ROOM_KICK, async ({ targetPlayerId } = {}) => {
       const { roomId, playerId } = socket.data ?? {};
       if (!roomId || !playerId || !targetPlayerId) return;
 
@@ -293,8 +304,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
             `踢出後只剩 ${onlinePlayers.length} 人，本遊戲至少需要 ${minPlayers} 人！`);
         }
 
-        const targetSocket = findSocket(targetPlayerId);
-        if (targetSocket) {
+        // 同一人可能開了多個分頁：本房間內他的每條連線都要踢
+        for (const targetSocket of socketsInRoom(namespace, roomId)) {
+          if (targetSocket.data.playerId !== targetPlayerId) continue;
           targetSocket.emit(EV.ROOM_KICKED, { reason: '你被房主踢出了房間' });
           targetSocket.leave(roomId);
           targetSocket.data = {};
@@ -319,7 +331,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     });
 
     // ── 房主主動轉移 ────────────────────────────────────────
-    socket.on(EV.ROOM_TRANSFER_HOST, async ({ targetPlayerId }) => {
+    socket.on(EV.ROOM_TRANSFER_HOST, async ({ targetPlayerId } = {}) => {
       const { roomId, playerId } = socket.data ?? {};
       if (!roomId || !playerId || !targetPlayerId) return;
 
@@ -344,7 +356,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     });
 
     // ── 切換準備狀態 ────────────────────────────────────────
-    socket.on(EV.ROOM_READY, async ({ ready }) => {
+    socket.on(EV.ROOM_READY, async ({ ready } = {}) => {
       const { roomId, playerId } = socket.data ?? {};
       if (!roomId || !playerId) return;
       roomCache.updatePlayer(roomId, playerId, { is_ready: !!ready });
@@ -374,12 +386,6 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
           broadcast(roomId, EV.ROOM_SPECTATORS_UPDATED, { spectators: roomCache.getSpectators(roomId) });
           return;
         }
-
-        // 同一 playerId 還有別條連線在線（例如手機＋電腦同名登入）→ 不算離線
-        const stillConnected = Array.from(namespace.sockets.values()).some(
-          s => s.id !== socket.id && s.data?.roomId === roomId && s.data?.playerId === playerId
-        );
-        if (stillConnected) return;
 
         // 正式玩家：標記離線（不移除）
         // is_online 為 transient 狀態，只更新記憶體，不寫 DB
@@ -418,6 +424,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   // ── 加入房間（含重連、觀戰）：ROOM_JOIN 與 create 的 duplicate 降級共用 ──
   async function handleJoin(socket, { roomId, nickname, playerId } = {}) {
     if (!roomId || !nickname || !playerId) return;
+    if (!validIdentity({ roomId, nickname, playerId })) {
+      return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
+    }
     playerId = resolveId(roomId, nickname, playerId);
     try {
       // 從 cache（或 DB 重建）取得房間
@@ -643,7 +652,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   }
 
   // ── 對外暴露 cache（供遊戲邏輯讀寫）────────────────────────
-  return { roomCache, broadcast };
+  return { roomCache, broadcast, socketsInRoom: roomId => socketsInRoom(namespace, roomId) };
 }
 
-module.exports = { registerRoomHandlers, CONNECTION_STATE_RECOVERY };
+module.exports = { registerRoomHandlers, socketsInRoom, CONNECTION_STATE_RECOVERY };
