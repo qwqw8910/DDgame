@@ -62,7 +62,7 @@ const WOLF_CHAT_CAP = 200;
 
 // 以可變物件匯出，讓測試可以把時間調成 0
 const config = {
-  dealingSeconds: 12,
+  dealingSeconds: 45,        // 要夠新手讀完任務卡；全員確認就提早入夜
   dawnSeconds: 6,
   exileSeconds: 8,
   lastWordsSeconds: 60,
@@ -755,7 +755,11 @@ function buildView(game, viewerId = null, now = Date.now()) {
       round: game.vote.round, candidates: game.vote.candidates,
       votedIds: Object.keys(game.vote.votes), voterIds: voterIds(game),
     } : null,
-    night: game.night ? { stepNo: game.night.idx + 1, stepTotal: game.night.steps.length, startsAt: game.night.startsAt } : null,
+    // 現在輪到哪個回合是公開資訊（等同法官喊話）：順序固定、只看板子，角色出局那一步照樣空等
+    night: game.night ? {
+      stepNo: game.night.idx + 1, stepTotal: game.night.steps.length, startsAt: game.night.startsAt,
+      step: game.night.steps[game.night.idx]?.step ?? null, steps: game.night.steps.map(s => s.step),
+    } : null,
     me: null,
     result: null,
   };

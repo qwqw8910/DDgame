@@ -196,6 +196,7 @@
                             <div class="min-w-0 text-base">
                                 <p class="m-0 font-semibold">{{ me.seatNo }} 號・{{ me.alive ? '存活' : '已出局' }}</p>
                                 <p class="m-0 text-ink-muted">按住左邊的牌翻開身份，放開就蓋回去。</p>
+                                <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="showMission = true">我要怎麼玩？</button>
                                 <p v-if="me.wolfMates.length" class="m-0 mt-1 text-ink-muted">
                                     同伴：<span class="text-ink">{{ me.wolfMates.map(seatLabel).join('、') }}</span>
                                 </p>
@@ -235,11 +236,15 @@
                         </div>
 
                         <!-- 各階段操作 -->
-                        <div class="flex shrink-0 flex-col gap-3 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
+                        <div ref="actionCardEl" class="flex shrink-0 flex-col gap-3 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
                             <!-- 發牌 -->
                             <template v-if="phase === 'dealing'">
-                                <p class="m-0 text-lg font-semibold">看一下你的身份</p>
-                                <p class="m-0 text-base text-ink-muted">記住就好，不要讓別人看到。狼人會在身份旁邊看到同伴。</p>
+                                <p class="m-0 text-lg font-semibold">{{ me ? '看一下你的身份' : '發牌中' }}</p>
+                                <template v-if="me">
+                                    <p class="m-0 text-base text-ink-muted">第一次玩？打開任務卡，看你是誰、要做什麼。不要讓別人看到。</p>
+                                    <button type="button" :class="primaryBtnClass" @click="showMission = true">打開我的任務卡</button>
+                                </template>
+                                <p v-else class="m-0 text-base text-ink-muted">玩家正在看自己的身份，請稍等。</p>
                                 <!-- 搗亂者：指定對象 + 台詞（整局有效） -->
                                 <template v-if="me?.role === 'prankster' && !me.confirmed">
                                     <p class="m-0 text-base font-semibold"><WwIcon kind="role" id="prankster" :size="22" /> 指定一個人，他發言時必須說這句話</p>
@@ -252,7 +257,7 @@
                                     </button>
                                     <p class="m-0 text-base text-ink-faint">時間到沒寫的話，系統會隨機幫你選人和台詞。</p>
                                 </template>
-                                <button v-else-if="me" type="button" :class="primaryBtnClass" :disabled="me.confirmed" @click="confirmRole">
+                                <button v-else-if="me" type="button" :class="[ghostBtnClass, 'w-full']" :disabled="me.confirmed" @click="confirmRole">
                                     {{ me.confirmed ? '已確認，等其他人…' : '我知道了' }}
                                 </button>
                                 <p v-if="me?.prank" class="m-0 text-base text-success-text">已指定 {{ seatLabel(me.prank.targetId) }}：「{{ me.prank.text }}」</p>
@@ -260,6 +265,20 @@
 
                             <!-- 夜晚 -->
                             <template v-else-if="phase === 'night'">
+                                <!-- 夜晚進度：所有人看到一樣的回合順序與目前位置 -->
+                                <!-- 手機直式輪到自己行動時收起，讓行動按鈕留在畫面內（狀態列仍顯示目前回合） -->
+                                <div v-if="view.night" class="flex-col gap-2 border-b border-hairline pb-3" :class="actingNow ? 'hidden side:flex' : 'flex'">
+                                    <ol class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="今晚的回合順序">
+                                        <li v-for="(k, i) in view.night.steps" :key="k" :aria-current="!inPrelude && i === view.night.stepNo - 1 ? 'step' : undefined"
+                                            class="rounded-full px-3 py-1 text-base"
+                                            :class="!inPrelude && i === view.night.stepNo - 1 ? 'bg-brand font-semibold text-on-brand' : !inPrelude && i < view.night.stepNo - 1 ? 'text-ink-faint' : 'bg-fill text-ink'">
+                                            <span v-if="!inPrelude && i < view.night.stepNo - 1" aria-label="已結束">✓ </span>
+                                            <span v-else-if="!inPrelude && i === view.night.stepNo - 1" aria-hidden="true">▶ </span>{{ NIGHT_STEPS[k].name }}
+                                        </li>
+                                    </ol>
+                                    <p class="m-0 text-base" role="status">{{ nightStepText }}</p>
+                                </div>
+
                                 <template v-if="me?.prompt && me.alive && !inPrelude">
                                     <!-- 守衛 -->
                                     <template v-if="me.prompt.step === 'guard'">
@@ -319,7 +338,7 @@
                                 </template>
                                 <template v-else>
                                     <p class="m-0 text-lg font-semibold"><WwIcon id="mute" :size="22" /> 天黑請閉眼</p>
-                                    <p class="m-0 text-base text-ink-muted">請在 Discord 關閉麥克風，等天亮。{{ view.night && !inPrelude ? `（第 ${view.night.stepNo} / ${view.night.stepTotal} 步）` : '' }}</p>
+                                    <p class="m-0 text-base text-ink-muted">請在 Discord 關閉麥克風，等天亮。</p>
                                 </template>
 
                                 <!-- 夜間預測小遊戲：所有人（含死者、沒有技能的人、有技能的人）看到一模一樣的面板，只是好玩，不影響遊戲 -->
@@ -460,6 +479,11 @@
             </template>
         </main>
 
+        <!-- 我的任務卡 -->
+        <MissionCard :open="showMission && !state.kicked && !!roomState.room" :role="me?.role" :win-mode="view?.winMode" :mates="mateNames"
+            :seconds="phase === 'dealing' ? Math.max(0, remaining) : 0" :confirm-label="missionConfirmLabel"
+            @close="showMission = false" @confirm="confirmFromMission" />
+
         <WolfReplay v-if="view?.result" :open="showReplay" :result="view.result" :seats="view.seats" @close="showReplay = false" />
 
         <!-- 輪到我發言：畫面邊緣閃一下 -->
@@ -488,6 +512,7 @@ import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import WwIcon from '../components/WwIcon.vue'
 import RoleCard from '../components/RoleCard.vue'
+import MissionCard from '../components/MissionCard.vue'
 import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
 import WolfSoundPanel from '../components/WolfSoundPanel.vue'
@@ -497,7 +522,7 @@ import { useWwNotify } from '../composables/useWwNotify.js'
 import { useWwTags, TAGS } from '../composables/useWwTags.js'
 import {
     ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, TEAM_NAMES, REASON_LABELS, WIN_MODE_LABELS, PHASE_LABELS,
-    SPEAK_CHOICES, NIGHT_STEP_CHOICES, PRANK_TEXT_MAX, formatSeconds,
+    SPEAK_CHOICES, NIGHT_STEP_CHOICES, NIGHT_STEPS, PRANK_TEXT_MAX, formatSeconds,
 } from '../data/constants.js'
 
 import { BG } from '../data/assets.js'
@@ -619,13 +644,23 @@ const remaining = computed(() => {
 const statusLabel = computed(() => {
     if (phase.value === 'finished') return '遊戲結束'
     if (phase.value === 'dealing') return '發牌'
+    if (phase.value === 'night' && nightStep.value) return `第 ${view.value.round} 夜・${nightStep.value.name}回合`
     return `第 ${view.value.round} ${isNight.value ? '夜' : '天'}・${PHASE_LABELS[phase.value]}`
+})
+// 目前的夜晚回合（入夜緩衝期間還沒開始）
+const nightStep = computed(() => (phase.value === 'night' && !inPrelude.value ? NIGHT_STEPS[view.value.night?.step] ?? null : null))
+const nightStepText = computed(() => {
+    const s = nightStep.value
+    if (!s) return '即將入夜，回合會照上面的順序進行。'
+    const prompt = me.value?.alive ? me.value.prompt : null
+    const tail = prompt ? (prompt.done ? '你已完成行動，請等待。' : '輪到你了！') : me.value?.alive ? '你現在不用操作，請等待。' : ''
+    return `現在是${s.name}回合：${s.doing}。${tail}`
 })
 const statusHint = computed(() => {
     const v = view.value
     switch (phase.value) {
         case 'dealing': return '看完身份後按「我知道了」'
-        case 'night': return inPrelude.value ? '請準備關閉麥克風' : '請關閉麥克風'
+        case 'night': return inPrelude.value ? '請準備關閉麥克風' : `${nightStep.value?.doing ?? ''}・請關麥`
         case 'dawn': return '公布昨夜出局的人'
         case 'lastwords': return `${seatLabel(v.actorId)} 留遺言`
         case 'hunter': return `${seatLabel(v.actorId)} 決定要不要開槍`
@@ -744,6 +779,34 @@ const prankHint = computed(() => {
     if (!prankTargetSpeaking.value) return '等他發言時，聽他有沒有自然說出來，再表態；全場會看到公告。'
     return p.verdictDone ? '這一輪已經表態了。' : '他正在發言：滿意或不滿意？按下去全場會看到公告。'
 })
+
+// ── 我的任務卡 ────────────────────────────────────────────────────
+const showMission = ref(false)
+const mateNames = computed(() => mateIds.value.map(seatLabel).join('、'))
+// 發牌階段且尚未確認才有確認鈕；搗亂者還要回操作區寫台詞，所以只有「蓋起來」
+const missionConfirmLabel = computed(() => (
+    phase.value === 'dealing' && me.value && !me.value.confirmed && me.value.role !== 'prankster' ? '我看懂了' : ''
+))
+function confirmFromMission() {
+    confirmRole()
+    showMission.value = false
+}
+// 換階段、輪到我行動或發言時自動收起，避免任務卡擋住操作
+watch(() => [
+    view.value?.gameNo, phase.value, view.value?.round, me.value?.prompt?.step, view.value?.vote?.round,
+    isSpeaker(myId.value), view.value?.actorId === myId.value,
+].join('|'), () => { showMission.value = false })
+// 夜晚真的輪到我可以行動（入夜緩衝結束後）
+const actingNow = computed(() => phase.value === 'night' && !inPrelude.value && !!me.value?.alive && !!me.value.prompt && !me.value.prompt.done)
+const actionCardEl = ref(null)
+watch(actingNow, (v) => {
+    if (!v) return
+    showMission.value = false
+    // 手機版操作區很矮：把行動面板捲到看得到的位置
+    nextTick(() => actionCardEl.value?.scrollIntoView({ block: 'start' }))
+})
+// 搗亂者：指定對象開始發言、可以表態時收起
+watch(() => canVerdict.value, (v) => { if (v) showMission.value = false })
 
 // 搗亂者的全場公告：顯示 4.5 秒（伺服器只在那位被指定者發言的那一輪保留公告）
 const prankNoticeShown = ref(false)
