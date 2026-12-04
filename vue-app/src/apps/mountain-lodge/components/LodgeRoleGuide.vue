@@ -41,7 +41,7 @@ const entries = computed(() => ROLE_GUIDE.map(g => {
     return {
         ...g,
         ...role,
-        img: role.img ?? GUEST_COLORS.yellow.img,
+        img: role.img ?? (g.kind === 'guest' ? GUEST_COLORS.yellow.img : null),
         active: props.activeRoles.includes(g.kind),
     }
 }))

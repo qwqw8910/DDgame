@@ -81,7 +81,7 @@
 
             <!-- 開票階段：有能力的人醒目提示 -->
             <div v-if="canActNow" class="shrink-0 animate-ability-glow rounded-xl border border-amber-300/70 bg-amber-400/15 px-3 py-1.5 text-center text-sm font-bold text-amber-200" role="alert">
-                ⚡ 你是{{ ROLES[abilityRole].name }}！現在可以發動能力，剩 {{ Math.ceil(remaining) }} 秒（在操作區按「公開身份」）
+                ⚡ 你是{{ ROLES[abilityRole].name }}！現在可以發動能力，剩 {{ Math.ceil(remaining) }} 秒（在操作區發動，也可以選擇不公開）
             </div>
 
             <!-- 觀戰提示 -->
@@ -96,7 +96,7 @@
                 <div class="section-header">
                     <div class="section-icon">🏠</div>
                     <h2 class="neon-heading text-[22px]">等待玩家加入</h2>
-                    <p class="text-sm text-body m-0">需要 {{ needPlayers }} ～ {{ roomState.room.max_players }} 人才能開始</p>
+                    <p class="text-sm text-body m-0">Level {{ view.level }} 需要 {{ needPlayers }} ～ {{ playerLimit }} 人</p>
                 </div>
 
                 <div class="flex items-center justify-center gap-3">
@@ -126,7 +126,7 @@
                         難度
                         <select class="game-input cursor-pointer" :value="view.level"
                             @change="setSettings({ level: Number($event.target.value) })">
-                            <option v-for="l in LEVEL_CHOICES" :key="l.value" :value="l.value">{{ l.label }}（{{ l.desc }}）</option>
+                            <option v-for="l in LEVEL_CHOICES" :key="l.value" :value="l.value">{{ l.label }}（{{ l.players }}・{{ l.desc }}）</option>
                         </select>
                     </label>
                     <label class="flex flex-col gap-1 text-sm text-label">
@@ -141,8 +141,11 @@
                 <p v-if="roomState.players.length < needPlayers" class="text-center text-sm text-body m-0">
                     還需要 {{ needPlayers - roomState.players.length }} 人才能開始
                 </p>
+                <p v-else-if="roomState.players.length > playerLimit" class="text-center text-sm text-ruby m-0" role="alert">
+                    Level {{ view.level }} 最多 {{ playerLimit }} 人，請改選其他難度
+                </p>
                 <button v-if="roomState.isHost" class="btn-primary btn-full"
-                    :disabled="roomState.players.length < needPlayers" @click="startGame">開始遊戲 🚀</button>
+                    :disabled="roomState.players.length < needPlayers || roomState.players.length > playerLimit" @click="startGame">開始遊戲 🚀</button>
                 <p v-else class="text-center text-body m-0">等待房主開始遊戲…</p>
 
                 <details class="text-sm text-body">
@@ -152,7 +155,7 @@
                         <li>傳牌：抽 2 張、留 1 張，另一張傳給任一尚無角色的人，並用語音說出「目擊情報」（可以說謊）。</li>
                         <li>討論：{{ view.discussionSeconds / 60 }} 分鐘內互相指控、找矛盾（語音自行處理）。</li>
                         <li>投票：每人投 1 個地點，客房也可以投。得票最高的地點，其角色牌送進鍋爐室；殺人魔被關進去 → 好人贏。</li>
-                        <li v-if="view.level >= 3">開票：票公開後有 {{ REVEAL_SECONDS }} 秒，律師 / 富商可自願公開身份發動能力；炸彈客被關進鍋爐室則單獨獲勝。</li>
+                        <li>能力：偵探、管家在討論時公開身份；律師、富商在開票後的 {{ REVEAL_SECONDS }} 秒內公開。炸彈客被關進鍋爐室則單獨獲勝。</li>
                     </ol>
                 </details>
             </section>
@@ -176,7 +179,7 @@
                         {{ formatSeconds(remaining) }}
                     </div>
                     <div v-else-if="phase === 'voting'" class="text-sm text-label">
-                        已投 {{ view.votedIds.length }}/{{ view.order.length }}
+                        已投 {{ view.votedIds.length }}/{{ view.order.length - view.lostVoteIds.length }}
                     </div>
                     <div v-else-if="phase === 'reveal'" role="timer"
                         :class="['font-mono font-bold tabular-nums', canActNow ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-3xl', remaining <= 5 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan']">
@@ -204,7 +207,7 @@
                             :selectable="isSeatSelectable(p.id)"
                             :selected="isSeatSelected(p.id)"
                             :voted="phase === 'voting' && view.votedIds.includes(p.id)"
-                            :vote-count="result ? result.voteCounts[p.id] : null"
+                            :vote-count="showVoteCounts ? result.voteCounts[p.id] : null"
                             :boiler="!!result && result.boilerIds.includes(p.id)"
                             @select="selectSeat(p.id)" />
                         <div v-else class="rounded-xl border border-dashed border-border/40" aria-hidden="true"></div>
@@ -212,11 +215,13 @@
                     <LodgeSeat :location="LODGE_ROOM" :has-card="view.lodgeRoomFilled"
                         :revealed-card="result?.lodgeRoomCard ?? null"
                         :selectable="isSeatSelectable(LODGE_ROOM_ID)" :selected="isSeatSelected(LODGE_ROOM_ID)"
-                        :vote-count="result ? result.voteCounts[LODGE_ROOM_ID] : null"
+                        :vote-count="showVoteCounts ? result.voteCounts[LODGE_ROOM_ID] : null"
                         :boiler="!!result && result.boilerIds.includes(LODGE_ROOM_ID)"
                         @select="selectSeat(LODGE_ROOM_ID)" />
                     <LodgeBoiler :cards="result ? result.boilerIds.map(cardOf) : []"
-                        :empty="!!result && !result.boilerIds.length" />
+                        :empty="!!result && !result.boilerIds.length"
+                        :aside-count="result ? 0 : view.asideCount"
+                        :aside-cards="view.asideCards ?? view.me?.asideCards ?? null" />
                 </section>
 
                 <!-- 我的操作區：內容多時僅此區內部捲動 -->
@@ -235,7 +240,7 @@
                 </div>
 
                 <!-- 我的區域 -->
-                <section v-if="view.me" class="game-card flex shrink-0 flex-col gap-4" aria-label="我的區域">
+                <section v-if="view.me && !result" class="game-card flex shrink-0 flex-col gap-4" aria-label="我的區域">
                     <div v-if="view.me.card && !result" class="flex flex-col items-center gap-1.5">
                         <LodgeCard :card="view.me.card" peekable toggle />
                         <span class="text-xs text-body">我的角色牌</span>
@@ -271,33 +276,63 @@
                         {{ view.me.card ? '你已經留下一張牌，等待其他人傳牌…' : `等待 ${nameOf(view.actorId)} 傳牌…` }}
                     </p>
 
-                    <!-- 開票階段：律師 / 富商能力（自願公開，沒有操作就沒有能力） -->
-                    <div v-if="phase === 'reveal' && abilityRole"
-                        :class="['animate-slide-up flex flex-col gap-2 pt-4', view.me.canReveal ? 'animate-ability-glow rounded-xl border border-amber-300/70 bg-amber-400/10 p-3' : 'border-t border-divider']">
+                    <!-- 討論階段的能力入口：每位玩家看到的按鈕都一樣、預設收合，旁人看畫面分不出誰有能力 -->
+                    <button v-if="phase === 'discussion'" type="button" class="btn-secondary btn-full"
+                        :aria-expanded="abilityOpen" @click="abilityOpen = !abilityOpen">
+                        {{ abilityOpen ? '🔒 收起角色能力' : '🔒 角色能力（點開前先確認沒人在看）' }}
+                    </button>
+                    <p v-if="phase === 'discussion' && abilityOpen && !showAbilityPanel" class="m-0 text-center text-sm text-body">
+                        你的角色在討論階段沒有可發動的能力。
+                    </p>
+
+                    <!-- 角色能力（自願公開，沒有操作就沒有能力）：討論階段偵探 / 管家，開票階段律師 / 富商 -->
+                    <div v-if="showAbilityPanel"
+                        :class="['animate-slide-up flex flex-col gap-2 pt-4', view.me.canReveal ? 'rounded-xl border border-amber-300/70 bg-amber-400/10 p-3' : 'border-t border-divider',
+                            view.me.canReveal && phase === 'reveal' ? 'animate-ability-glow' : '']">
                         <p class="m-0 font-semibold text-heading">{{ ROLES[abilityRole].emoji }} 你是{{ ROLES[abilityRole].name }}{{ view.me.canReveal ? '：⚡ 你可以發動能力！' : '' }}</p>
                         <p v-if="!view.me.canReveal" class="m-0 text-success-text text-sm">已公開身份。</p>
                         <template v-else-if="abilityRole === 'lawyer'">
-                            <p class="m-0 text-sm text-label">選一位玩家，作廢他投出的 1 票（不能選自己）。不選就不公開、沒有能力。</p>
-                            <div class="flex flex-wrap gap-2">
-                                <button v-for="id in lawyerTargets" :key="id" type="button"
-                                    :class="voidChoice === id ? 'btn-primary' : 'btn-secondary'"
-                                    :aria-pressed="voidChoice === id" @click="voidChoice = id">
-                                    {{ nameOf(id) }}
-                                </button>
-                            </div>
-                            <button class="btn-primary btn-full" :disabled="!voidChoice" @click="revealAbility(voidChoice)">
-                                {{ voidChoice ? `公開身份，作廢 ${nameOf(voidChoice)} 的票` : '請先選擇玩家' }}
-                            </button>
+                            <p class="m-0 text-sm text-label">
+                                {{ lawyerTarget ? `公開身份後，${nameOf(lawyerTarget)}（你投的地點主人）的 1 票作廢。` : '你投的是客房、沒投票，或對方沒投票：公開也沒有票可以作廢。' }}
+                            </p>
+                            <button class="btn-primary btn-full" @click="revealAbility()">公開身份</button>
                         </template>
-                        <template v-else>
+                        <template v-else-if="abilityRole === 'merchant'">
                             <p class="m-0 text-sm text-label">公開身份後，你的票算 2 票；不公開則算 1 票。</p>
                             <button class="btn-primary btn-full" @click="revealAbility()">公開身份，票算 2 票</button>
                         </template>
+                        <template v-else-if="abilityRole === 'detective'">
+                            <p class="m-0 text-sm text-label">指定一處直接送進鍋爐室並結算本局。不指定就照常投票。</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button v-for="id in detectiveTargets" :key="id" type="button"
+                                    :class="accuseChoice === id ? 'btn-primary' : 'btn-secondary'"
+                                    :aria-pressed="accuseChoice === id" @click="accuseChoice = id">
+                                    {{ targetName(id) }}
+                                </button>
+                            </div>
+                            <button class="btn-primary btn-full" :disabled="!accuseChoice" @click="confirmAccuse">
+                                {{ accuseChoice ? `公開身份，指定「${targetName(accuseChoice)}」` : '請先選擇對象' }}
+                            </button>
+                        </template>
+                        <template v-else>
+                            <p class="m-0 text-sm text-label">公開身份可查看鍋爐室旁的 2 張角色牌，但本局失去投票權。</p>
+                            <button class="btn-primary btn-full" @click="confirmButler">公開身份，查看角色</button>
+                        </template>
+                    </div>
+
+                    <!-- 管家：看到的離場角色，可選擇給大家看 -->
+                    <div v-if="view.me.asideCards && !result" class="flex flex-col items-center gap-2 border-t border-divider pt-4">
+                        <p class="m-0 text-sm text-label">事前離開的角色{{ view.asideCards ? '（已公開給大家）' : '（目前只有你看得到）' }}</p>
+                        <div class="flex gap-3">
+                            <LodgeCard v-for="c in view.me.asideCards" :key="c.id" :card="c" revealed compact />
+                        </div>
+                        <button v-if="!view.asideCards" class="btn-secondary btn-full" @click="showAside">給所有人看</button>
                     </div>
 
                     <!-- 投票 -->
                     <div v-if="phase === 'voting'" class="animate-slide-up flex flex-col gap-2 border-t border-divider pt-4">
-                        <template v-if="view.me.myVote">
+                        <p v-if="view.lostVoteIds.includes(myId)" class="m-0 text-center text-body">你已公開管家身份，本局不能投票。</p>
+                        <template v-else-if="view.me.myVote">
                             <p class="m-0 text-center text-success-text font-semibold">
                                 已投給「{{ locationOf(view.me.myVote).name }}」，等待其他人…
                             </p>
@@ -321,28 +356,25 @@
                     <button v-if="phase === 'reveal'" class="btn-secondary" @click="forceResult">直接結算 ⏭️</button>
                 </section>
 
-                <!-- 開票階段：票全部公開，律師 / 富商的公開動作即時顯示 -->
-                <section v-if="phase === 'reveal'" class="game-card animate-slide-up py-3" aria-label="開票結果">
+                <!-- 開票與結算：誰投了哪裡全部公開，能力公開即時顯示 -->
+                <section v-if="showBallots" class="game-card animate-slide-up shrink-0 py-3" aria-label="開票結果">
                     <h3 class="m-0 mb-2 text-sm font-semibold text-label">🗳️ 投票明細</h3>
                     <ul class="m-0 p-0 list-none flex flex-col gap-1 text-sm text-body">
                         <li v-for="(id, i) in view.order" :key="id" class="animate-slide-up flex flex-wrap items-center gap-1.5"
                             :style="{ animationDelay: `${i * 150}ms` }">
                             <strong class="text-heading">{{ nameOf(id) }}</strong>
-                            <template v-if="view.votes[id]">
-                                → {{ locationOf(view.votes[id]).name }}
+                            <template v-if="ballots[id]">
+                                → {{ locationOf(ballots[id]).name }}
                                 <span v-if="voidedIds.includes(id)" class="badge text-ruby">⚖️ 已作廢</span>
                                 <span v-else-if="merchantIds.includes(id)" class="badge">💰 ×2</span>
                             </template>
-                            <span v-else>未投票</span>
+                            <span v-else>{{ view.lostVoteIds.includes(id) ? '🤵 無投票權' : '未投票' }}</span>
                         </li>
                     </ul>
                     <ul v-if="view.reveals.length" class="m-0 mt-2 pl-5 text-sm text-label leading-relaxed">
-                        <li v-for="r in view.reveals" :key="r.playerId">
-                            <template v-if="r.kind === 'lawyer'">⚖️ {{ nameOf(r.playerId) }} 公開了律師身份，作廢 {{ nameOf(r.targetId) }} 的 1 票</template>
-                            <template v-else>💰 {{ nameOf(r.playerId) }} 公開了富商身份，票算 2 票</template>
-                        </li>
+                        <li v-for="r in view.reveals" :key="r.playerId">{{ revealText(r) }}</li>
                     </ul>
-                    <p v-else class="m-0 mt-2 text-sm text-body">目前沒有人公開身份…</p>
+                    <p v-else-if="phase === 'reveal'" class="m-0 mt-2 text-sm text-body">目前沒有人公開身份…</p>
                 </section>
 
                 <!-- 傳牌紀錄：進行中只顯示自己的動作，完整紀錄於結算時由回放公開 -->
@@ -376,11 +408,10 @@
                         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
                             <p class="m-0 mb-3 text-sm text-body">這是唯一能看見所有牌的時刻 —— 看看誰在說謊！</p>
                             <ul v-if="result.reveals.length" class="m-0 mb-3 pl-5 text-sm text-label leading-relaxed">
-                                <li v-for="r in result.reveals" :key="r.playerId">
-                                    <template v-if="r.kind === 'lawyer'">⚖️ 律師 {{ nameOf(r.playerId) }} 作廢了 {{ nameOf(r.targetId) }} 的票</template>
-                                    <template v-else>💰 富商 {{ nameOf(r.playerId) }} 公開身份，票算 2 票</template>
-                                </li>
+                                <li v-for="r in result.reveals" :key="r.playerId">{{ revealText(r) }}</li>
                             </ul>
+                            <p v-if="result.asideCards.length" class="m-0 mb-2 text-sm text-label">事前離開的角色：{{ cardNames(result.asideCards) }}</p>
+                            <p v-if="result.removedCards.length" class="m-0 mb-3 text-sm text-label">移出遊戲的角色：{{ cardNames(result.removedCards) }}</p>
                             <LodgeReplay :replay="result.replay" :players="roomState.players" :locations="view.locations" />
                         </div>
                     </section>
@@ -437,7 +468,7 @@ import LodgeReplay from '../components/LodgeReplay.vue'
 import LodgeRoleGuide from '../components/LodgeRoleGuide.vue'
 import LodgeRevealModal from '../components/LodgeRevealModal.vue'
 import {
-    MIN_PLAYERS, minPlayersForLevel, PATTERN_BG_IMG, ROLES, LOCATIONS, LODGE_ROOM, LODGE_ROOM_ID, TEAM_NAMES,
+    minPlayersForLevel, maxPlayersForLevel, PATTERN_BG_IMG, ROLES, LOCATIONS, LODGE_ROOM, LODGE_ROOM_ID, TEAM_NAMES,
     LEVEL_CHOICES, DISCUSSION_CHOICES, cardLabel, formatSeconds, PASS_LOCK_SECONDS, REVEAL_EVENTS,
 } from '../data/constants.js'
 
@@ -447,7 +478,7 @@ const router = useRouter()
 const {
     state, roomState, connect, setSettings, startGame, keepCard, autoPlay, endDiscussion,
     vote, forceResult, playAgain, clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator, revealAbility,
+    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator, revealAbility, showAside,
 } = useMountainLodge()
 
 // ── 主題（固定深色）──────────────────────────────────────────────
@@ -485,6 +516,8 @@ const phase = computed(() => view.value?.phase ?? 'lobby')
 const result = computed(() => view.value?.result ?? null)
 const myId = computed(() => roomState.myPlayerId)
 const needPlayers = computed(() => minPlayersForLevel(view.value?.level ?? 1))
+const playerLimit = computed(() => Math.min(
+    maxPlayersForLevel(view.value?.level ?? 1), roomState.room?.max_players ?? 6))
 const REVEAL_SECONDS = 20 // 與 server REVEAL_SECONDS 對應（僅用於說明文字）
 
 const playersById = computed(() => Object.fromEntries(roomState.players.map(p => [p.id, p])))
@@ -518,19 +551,53 @@ const actorOffline = computed(() => {
 const hostControlsVisible = computed(() =>
     (phase.value === 'passing' && actorOffline.value) || ['discussion', 'voting', 'reveal'].includes(phase.value))
 
-// 開票階段
+// 角色能力
+const ABILITY_PHASE = { detective: 'discussion', butler: 'discussion', lawyer: 'reveal', merchant: 'reveal' }
 const abilityRole = computed(() => {
     const k = view.value?.me?.card?.kind
-    return k === 'lawyer' || k === 'merchant' ? k : null
+    return k in ABILITY_PHASE ? k : null
 })
-const voidedIds = computed(() => (view.value?.reveals ?? []).filter(r => r.kind === 'lawyer').map(r => r.targetId))
+const abilityOpen = ref(false)
+watch(phase, () => { abilityOpen.value = false })
+const showAbilityPanel = computed(() => !!abilityRole.value && phase.value === ABILITY_PHASE[abilityRole.value]
+    && (phase.value !== 'discussion' || abilityOpen.value))
+const voidedIds = computed(() => (view.value?.reveals ?? []).filter(r => r.kind === 'lawyer' && r.targetId).map(r => r.targetId))
 const merchantIds = computed(() => (view.value?.reveals ?? []).filter(r => r.kind === 'merchant').map(r => r.playerId))
-const lawyerTargets = computed(() =>
-    (view.value?.order ?? []).filter(id => id !== myId.value && view.value.votes[id]))
-const voidChoice = ref(null)
-watch(phase, () => { voidChoice.value = null })
+// 律師作廢的是「自己投的那個地點主人」的票
+const lawyerTarget = computed(() => {
+    const voted = view.value?.me?.myVote
+    return voted && view.value.votes[voted] ? voted : null
+})
+const detectiveTargets = computed(() =>
+    [...(view.value?.order ?? []).filter(id => id !== myId.value), LODGE_ROOM_ID])
+const targetName = id => id === LODGE_ROOM_ID ? LODGE_ROOM.name : `${nameOf(id)}（${locationOf(id).name}）`
+const accuseChoice = ref(null)
+watch(phase, () => { accuseChoice.value = null })
+function confirmAccuse() {
+    if (!accuseChoice.value) return
+    if (!confirm(`指定「${targetName(accuseChoice.value)}」後會立刻結算本局，確定嗎？`)) return
+    revealAbility(accuseChoice.value)
+}
+function confirmButler() {
+    if (confirm('公開身份後本局失去投票權，確定嗎？')) revealAbility()
+}
+function revealText(r) {
+    const who = nameOf(r.playerId)
+    if (r.kind === 'lawyer') return r.targetId
+        ? `⚖️ ${who} 公開了律師身份，作廢 ${nameOf(r.targetId)} 的 1 票`
+        : `⚖️ ${who} 公開了律師身份，沒有票可作廢`
+    if (r.kind === 'merchant') return `💰 ${who} 公開了富商身份，票算 2 票`
+    if (r.kind === 'detective') return `🕵️ ${who} 公開了偵探身份，指定「${targetName(r.targetId)}」`
+    return `🤵 ${who} 公開了管家身份，查看事前離開的角色`
+}
+const cardNames = cards => cards.map(cardLabel).join('、')
 
-// 開票階段、我有能力且還沒發動：用於醒目提示
+// 偵探直接指定的局沒有投票結果
+const showVoteCounts = computed(() => !!result.value && !result.value.detective)
+const showBallots = computed(() => phase.value === 'reveal' || showVoteCounts.value)
+const ballots = computed(() => result.value?.votes ?? view.value?.votes ?? {})
+
+// 開票階段、我有能力且還沒發動：用於醒目提示。討論階段不做任何只有能力者才有的提示，以免洩漏身份
 const canActNow = computed(() => phase.value === 'reveal' && !!view.value?.me?.canReveal && !!abilityRole.value)
 
 const iWon = computed(() => !!result.value?.winnerIds.includes(myId.value))
@@ -562,11 +629,12 @@ const resultReason = computed(() => {
     const bomberId = view.value.order.find(id => r.cards[id].kind === 'bomber')
     const acc = (accompliceId ? `；共犯是 ${nameOf(accompliceId)}` : '')
         + (bomberId ? `；炸彈客是 ${nameOf(bomberId)}（${locationOf(bomberId).name}）` : '')
+    const accused = r.detective ? `偵探 ${nameOf(r.detective.playerId)} 直接指定。` : ''
     if (r.winner === 'bomber') {
-        return `炸彈客被送進了鍋爐室，單獨獲勝！好人與殺人魔陣營皆落敗。${where}${acc}。`
+        return `${accused}炸彈客被送進了鍋爐室，單獨獲勝！好人與殺人魔陣營皆落敗。${where}${acc}。`
     }
     const boiler = r.boilerIds.length
-        ? `鍋爐室裡關了：${r.boilerIds.map(id => `${locationOf(id).name}的${cardLabel(cardOf(id))}`).join('、')}`
+        ? `${accused}鍋爐室裡關了：${r.boilerIds.map(id => `${locationOf(id).name}的${cardLabel(cardOf(id))}`).join('、')}`
         : '沒有人投票，鍋爐室是空的'
     return `${boiler}。${where}${acc}。`
 })
@@ -624,7 +692,8 @@ watch(() => view.value?.reveals ?? [], (list) => {
         seenReveals.add(r.playerId)
         if (!revealsSeeded) continue
         const make = REVEAL_EVENTS[r.kind]
-        if (make) revealQueue.value.push({ kind: r.kind, ...make(nameOf(r.playerId), r.targetId ? nameOf(r.targetId) : '') })
+        const target = !r.targetId ? '' : r.kind === 'detective' ? targetName(r.targetId) : nameOf(r.targetId)
+        if (make) revealQueue.value.push({ kind: r.kind, ...make(nameOf(r.playerId), target) })
     }
     revealsSeeded = true
 }, { immediate: true, deep: true })
@@ -652,6 +721,7 @@ function isSeatSelectable(id) {
         return view.value.me.passTargets.includes(id)
     }
     return phase.value === 'voting' && !!view.value?.me && !view.value.me.myVote
+        && !view.value.lostVoteIds.includes(myId.value)
 }
 function isSeatSelected(id) {
     if (phase.value === 'passing') return passChoice.value === id

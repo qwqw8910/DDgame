@@ -86,12 +86,13 @@ function registerNamespace(io, db) {
     if (game.phase !== 'discussion') return;
     L.beginVoting(game);
     pushState(roomId);
+    maybeFinishVoting(roomId, game);
   }
 
-  // 投票結束：Level 3+ 先進入開票階段（固定時長，讓律師 / 富商決定是否公開），其餘直接結算
+  // 投票結束：本局有律師 / 富商時先進入開票階段（固定時長，讓律師 / 富商決定是否公開），其餘直接結算
   function endVoting(roomId, game) {
     if (game.phase !== 'voting') return;
-    if (game.level < 3) {
+    if (!L.hasRevealPhase(game.level)) {
       finishGame(roomId, game).catch(err => console.error('[Lodge finish]', err.message));
       return;
     }
@@ -106,7 +107,8 @@ function registerNamespace(io, db) {
 
   async function finishGame(roomId, game) {
     clearTimer(game);
-    if (game.phase !== 'voting' && game.phase !== 'reveal') return;
+    const detectiveActed = game.phase === 'discussion' && !!L.detectiveReveal(game);
+    if (game.phase !== 'voting' && game.phase !== 'reveal' && !detectiveActed) return;
     const result = L.resolveGame(game);
     await awardScores(roomId, result.winnerIds);
     pushState(roomId);
@@ -129,13 +131,10 @@ function registerNamespace(io, db) {
     _broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: _roomCache.getPlayers(roomId) });
   }
 
-  // 所有「連線中」的玩家都投完票 → 自動開票
+  // 有投票權的連線玩家都投完票 → 自動開票
   function maybeFinishVoting(roomId, game) {
     if (game.phase !== 'voting') return;
-    const online = game.order.filter(id => isOnline(roomId, id));
-    if (online.length > 0 && online.every(id => game.votes[id])) {
-      endVoting(roomId, game);
-    }
+    if (L.isVotingComplete(game, id => isOnline(roomId, id))) endVoting(roomId, game);
   }
 
   function backToLobby(roomId, game) {
@@ -153,6 +152,7 @@ function registerNamespace(io, db) {
   const hooks = {
     appId:      APP_ID,
     minPlayers: L.MIN_PLAYERS,
+    maxPlayers: L.MAX_PLAYERS,
 
     // 遊戲進行中不能加入，改為觀戰
     canJoinAsPlayer(roomId) {
@@ -296,11 +296,24 @@ function registerNamespace(io, db) {
       } catch (err) { fail(socket, err); }
     });
 
-    // 開票階段：律師 / 富商公開身份並發動能力（律師需帶 targetId）
+    // 公開身份發動能力：討論階段偵探（需帶 targetId）/ 管家，開票階段律師 / 富商
     socket.on('lodge:reveal', ({ roomId, targetId } = {}) => {
       try {
         const c = ctx(roomId); if (!c) return;
         L.revealAbility(c.game, c.playerId, targetId);
+        if (L.detectiveReveal(c.game)) {
+          finishGame(roomId, c.game).catch(err => console.error('[Lodge finish]', err.message));
+        } else {
+          pushState(roomId);
+        }
+      } catch (err) { fail(socket, err); }
+    });
+
+    // 管家把事前離開的 2 張牌讓所有人看
+    socket.on('lodge:show-aside', ({ roomId } = {}) => {
+      try {
+        const c = ctx(roomId); if (!c) return;
+        L.showAside(c.game, c.playerId);
         pushState(roomId);
       } catch (err) { fail(socket, err); }
     });

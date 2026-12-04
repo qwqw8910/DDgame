@@ -20,6 +20,7 @@
 //                                           由後端決定實際使用的 playerId（例：用「房號+暱稱」
 //                                           推導，使同名者換裝置仍為同一人）。未設則沿用前端傳入值。
 //                                           前端須以 room:join-ack 的 myPlayerId 為準。
+//    hooks.maxPlayers           {number}   房間人數上限的最大值；前端帶更大的值會被壓回這個數字
 //    hooks.idleAction           {string}   全員離線逾時後：'archive'（預設，封存）| 'evict'（只釋放快取）
 //    hooks.idleMs               {number}   全員離線多久後觸發 idleAction，預設 30 分鐘
 // ================================================================
@@ -133,6 +134,10 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     // ── 建立房間 ────────────────────────────────────────────
     socket.on(EV.ROOM_CREATE, async ({ roomId, nickname, playerId, maxPlayers = 6, appId = '', options = {} }) => {
       if (!roomId || !nickname || !playerId) return;
+      // 人數上限由前端帶入，遊戲模組有設定 hooks.maxPlayers 時不可超過
+      if (hooks.maxPlayers) {
+        maxPlayers = Math.min(Math.max(1, Math.floor(Number(maxPlayers)) || hooks.maxPlayers), hooks.maxPlayers);
+      }
       playerId = resolveId(roomId, nickname, playerId);
       try {
         // 寫入 DB
