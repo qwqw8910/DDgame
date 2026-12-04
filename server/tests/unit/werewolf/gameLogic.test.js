@@ -301,9 +301,11 @@ test('視圖隱私：他人角色為 null、狼人看得到同伴、預言家紀
   assert.equal(JSON.stringify(L.buildView(g, 'p1')).includes('isWolf'), false);
 });
 
-test('夜晚步驟的公開資訊不洩漏角色：night 只有 stepNo / stepTotal / startsAt（時間）', () => {
+test('夜晚步驟的公開資訊：所有人拿到一樣的回合資訊，不含誰是什麼角色', () => {
   const g = mk(R9); toNight1(g);
-  assert.deepEqual(L.buildView(g, 'p7').night, { stepNo: 1, stepTotal: 3, startsAt: g.night.startsAt });
+  const expected = { stepNo: 1, stepTotal: 3, startsAt: g.night.startsAt, step: 'wolves', steps: ['wolves', 'witch', 'seer'] };
+  for (const s of g.seats) assert.deepEqual(L.buildView(g, s.id).night, expected);
+  assert.deepEqual(L.buildView(g, null).night, expected);
 });
 
 test('死者視圖預設看不到身份、deadSeeAll 可看；結算後公開全部身份與回放', () => {
