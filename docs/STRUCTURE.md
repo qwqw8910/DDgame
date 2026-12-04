@@ -19,7 +19,6 @@ DDgame/                            ← 專案根目錄（GitHub: qwqw8910/DDgame
 │   └── assets/                    ← 設計用原始素材（如 mountain-lodge-source/）
 ├── .github/workflows/             ← deploy.yml（Pages 部署）、keepalive.yml
 ├── package.json                   ← 根 workspace：`npm run dev` 同時啟動前後端
-├── logo.svg                       ← 品牌 Logo
 └── README.md                      ← 專案說明
 ```
 

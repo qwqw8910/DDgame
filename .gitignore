@@ -36,3 +36,9 @@ local-data/
 
 # 合作迷宮試玩紀錄（本機產生）
 server/logs/
+
+# Vite 依賴快取
+.vite/
+
+# Claude Code 個人本機設定
+.claude/settings.local.json
