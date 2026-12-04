@@ -7,51 +7,16 @@
 //  未設定時整個管理功能停用。前端每次請求以 x-admin-password header 帶入。
 // ================================================================
 
-const crypto  = require('crypto');
 const express = require('express');
 const { listThemes, selectAll, isMissingTable } = require('./themeStore');
+const { createAdminGuard } = require('../lib/adminAuth');
 
 const MAX_WORD_LENGTH  = 20;
 const MAX_THEME_NAME   = 20;
 const MAX_AUTHOR       = 20;
 const MAX_WORDS_PER_REQ = 500;
 
-// 密碼錯誤次數限制：每個 IP 15 分鐘內最多錯 10 次
-const FAIL_WINDOW_MS = 15 * 60 * 1000;
-const FAIL_LIMIT     = 10;
-const failures = new Map(); // ip → { count, resetAt }
-
-function clientIp(req) {
-  return (req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress;
-}
-
-function sha256(s) {
-  return crypto.createHash('sha256').update(String(s)).digest();
-}
-
-function passwordMatches(input) {
-  const expected = process.env.CS_ADMIN_PASSWORD;
-  return crypto.timingSafeEqual(sha256(input ?? ''), sha256(expected));
-}
-
-function requireAdmin(req, res, next) {
-  if (!process.env.CS_ADMIN_PASSWORD)
-    return res.status(503).json({ error: '題庫管理尚未啟用（伺服器未設定 CS_ADMIN_PASSWORD）' });
-
-  const ip  = clientIp(req);
-  const now = Date.now();
-  let f = failures.get(ip);
-  if (f && f.resetAt < now) { failures.delete(ip); f = null; }
-  if (f && f.count >= FAIL_LIMIT)
-    return res.status(429).json({ error: '密碼錯誤次數過多，請 15 分鐘後再試' });
-
-  if (!passwordMatches(req.get('x-admin-password'))) {
-    failures.set(ip, { count: (f?.count ?? 0) + 1, resetAt: f?.resetAt ?? now + FAIL_WINDOW_MS });
-    return res.status(401).json({ error: '密碼錯誤' });
-  }
-  failures.delete(ip);
-  next();
-}
+const requireAdmin = createAdminGuard({ envNames: ['CS_ADMIN_PASSWORD'], label: '題庫管理' });
 
 function parseId(raw) {
   const id = Number(raw);

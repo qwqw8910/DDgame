@@ -217,9 +217,13 @@ onMounted(() => {
 
     const playerId = getOrCreatePlayerId()
     const nickname = (route.query.nickname || getSavedNickname() || '').toString()
+    // 從入口頁「建立房間」進來：帶 create=1 與人數上限，由 socket room:create 建房
+    const createMax = route.query.create === '1' ? Number(route.query.max) || 8 : null
 
     if (nickname) {
-        connectAndJoin(roomId, playerId, nickname)
+        // 建立後立刻把 create 參數從網址移除，避免 F5 重整時重建
+        if (createMax) router.replace({ name: 'room', query: { id: roomId, nickname } })
+        connectAndJoin(roomId, playerId, nickname, createMax)
     } else {
         showNicknameOverlay.value = true
     }

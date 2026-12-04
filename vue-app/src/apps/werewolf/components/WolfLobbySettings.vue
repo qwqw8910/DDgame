@@ -1,0 +1,53 @@
+<template>
+    <div class="flex flex-col gap-4">
+        <p class="m-0 text-base text-ink-muted">
+            板子：{{ boardText }}
+        </p>
+        <label class="flex flex-col gap-1 text-base text-ink">
+            勝負模式
+            <select :class="selectClass" :disabled="!isHost" :value="view.settings.winMode"
+                @change="emit('settings', { winMode: $event.target.value })">
+                <option v-for="(label, k) in WIN_MODE_LABELS" :key="k" :value="k">{{ label }}</option>
+            </select>
+        </label>
+        <label class="flex flex-col gap-1 text-base text-ink">
+            每人發言時間
+            <select :class="selectClass" :disabled="!isHost" :value="view.settings.speakSeconds"
+                @change="emit('settings', { speakSeconds: Number($event.target.value) })">
+                <option v-for="s in SPEAK_CHOICES" :key="s" :value="s">{{ s }} 秒</option>
+            </select>
+        </label>
+        <label class="flex flex-col gap-1 text-base text-ink">
+            夜晚每一步時間（狼人那一步多 10 秒）
+            <select :class="selectClass" :disabled="!isHost" :value="view.settings.nightStepSeconds"
+                @change="emit('settings', { nightStepSeconds: Number($event.target.value) })">
+                <option v-for="s in NIGHT_STEP_CHOICES" :key="s" :value="s">{{ s }} 秒</option>
+            </select>
+        </label>
+        <label class="flex min-h-11 items-center gap-3 text-base text-ink">
+            <input type="checkbox" class="size-5 cursor-pointer accent-[var(--color-brand)]" :disabled="!isHost"
+                :checked="view.settings.deadSeeAll" @change="emit('settings', { deadSeeAll: $event.target.checked })" />
+            出局的人可以看到所有人的身份
+        </label>
+        <p class="m-0 text-base text-ink-faint">夜晚每一步的時間是固定的（有人行動完也要等），這樣沒人能從節奏猜出誰有能力。</p>
+
+        <div v-if="view.devBots && isHost" class="flex flex-wrap items-center gap-2">
+            <span class="text-base text-ink-muted">測試用機器人補滿：</span>
+            <button v-for="n in BOARD_SIZES" :key="n" type="button" :class="ghostBtnClass" @click="emit('bots', n)">{{ n }} 人</button>
+            <button type="button" :class="ghostBtnClass" @click="emit('bots', 0)">移除</button>
+        </div>
+    </div>
+</template>
+
+<script setup>
+// 月夜村莊 — 大廳設定（板子說明、勝負模式、發言與夜晚時間、測試機器人）；非房主只能看
+import { selectClass, ghostBtnClass } from '../data/ui.js'
+import { WIN_MODE_LABELS, SPEAK_CHOICES, NIGHT_STEP_CHOICES, BOARD_SIZES } from '../data/constants.js'
+
+defineProps({
+    view: { type: Object, required: true },
+    isHost: { type: Boolean, default: false },
+    boardText: { type: String, default: '' },
+})
+const emit = defineEmits(['settings', 'bots'])
+</script>

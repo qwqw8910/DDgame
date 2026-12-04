@@ -66,7 +66,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import ToolCard from '../components/ToolCard.vue'
-import { tools } from '../data/tools.js'
+import { tools } from '@/apps/registry.js'
 import { usePwaInstall } from '@/shared/composables/usePwaInstall.js'
 import { warmUpServer } from '@/shared/api/config.js'
 

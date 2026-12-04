@@ -36,7 +36,7 @@
 // 縮放 < 0.4（1.0 = 單一區域剛好塞滿畫面）改成簡化顯示：每組蟲一個帶數量的圓點、不畫格線、區域上方顯示大字區號。
 import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
 import { zoneLabels, CAKE_IMAGE, CHECKPOINT_IMAGE, NEST_IMAGE, GEM_LOOK, MONSTER_LOOK, ZONE_COLORS, gemScale, isSpecial, monsterImage, towerImage } from '../data/gems.js'
-import { fullPathLength } from '../data/pathing.js'
+import { BOARD_COLOR, createImageCache, createClothCache, createPathPreview, countReached } from './board/boardShared.js'
 import { drawTableProp } from '../data/tableware.js'
 
 const props = defineProps({
@@ -74,7 +74,7 @@ defineExpose({
     panTo: (x, y) => { follow.value = false; animateTo(Math.max(scale, zoneScale() * 0.5), x, y, 350) },
 })
 
-const COLOR = { bg: '#F3EBDD', cloth: '#FFFFFF', tint: '#FBE3E8', cross: '#F5C9D3', ink: '#4A2C2A', path: '#D6305A', cookie: '#D9A066', cookieEdge: '#A86B3C', chip: '#6B3F26' }
+const COLOR = BOARD_COLOR
 const SIMPLE_BELOW = 0.4 // 縮放低於這個值改簡化顯示
 const CPX = 32 // 離屏 canvas 每格的像素數
 const TAP_MOVE = 10 // 觸控：位移 < 10px 才算點擊
@@ -466,24 +466,15 @@ function onKeyUp(e) {
 }
 
 // ── 圖片 ─────────────────────────────────────────────────────────
-const images = new Map()
 let imageVersion = 0
-function imageOf(url) {
-    let img = images.get(url)
-    if (!img) {
-        img = new Image()
-        img.onload = () => { imageVersion++; invalidate() }
-        img.src = url
-        images.set(url, img)
-    }
-    return img.complete && img.naturalWidth ? img : null
-}
-
+// 共用繪圖工具（components/board/boardShared.js）；圖片載入完成要讓各區的離屏畫布重畫，所以多記一個版本號
+const imageOf = createImageCache(() => { imageVersion++; invalidate() })
+const clothOf = createClothCache()
+const pathPreview = createPathPreview()
 // ── 每區的資料與離屏畫布 ─────────────────────────────────────────
 // zoneData[i]：{ towers: [{id,x,y,kind,level,fresh,kills}], path: [x,y,...], sig, canvas, drawnSig }
 const zoneData = []
 let towerIndex = new Map() // 塔 id → { wx, wy, kind }（射擊線用）
-const rankOf = (steps, kills) => { let n = 0; while (steps && n < steps.length && kills >= steps[n]) n++; return n }
 
 function syncZones() {
     const r = relay()
@@ -491,7 +482,7 @@ function syncZones() {
     const steps = toRaw(props.catalog)?.mastery?.kills
     towerIndex = new Map()
     r.zones.forEach((z, i) => {
-        const towers = z.towers.map(([id, x, y, kind, level, fresh, kills]) => ({ id, x, y, kind, level, fresh: !!fresh, rank: rankOf(steps, kills) }))
+        const towers = z.towers.map(([id, x, y, kind, level, fresh, kills]) => ({ id, x, y, kind, level, fresh: !!fresh, rank: countReached(steps, kills) }))
         const sig = `${towers.map(t => `${t.id}@${t.x},${t.y}${t.kind}${t.level}${t.fresh ? 1 : 0}${t.rank}`).join('|')}#${imageVersion}`
         const d = (zoneData[i] ??= { canvas: null, drawnSig: null })
         d.towers = towers
@@ -516,23 +507,6 @@ function drawGemTo(c, kind, level, cx, cy, cell) {
         c.arc(cx, cy, drawn / 2.4, 0, Math.PI * 2)
         c.fill()
     }
-}
-
-let cloth = null
-function clothOf(board) {
-    if (cloth?.board === board) return cloth.canvas
-    const canvas = document.createElement('canvas')
-    canvas.width = board.width
-    canvas.height = board.height
-    const c = canvas.getContext('2d')
-    for (let y = 0; y < board.height; y++) {
-        for (let x = 0; x < board.width; x++) {
-            c.fillStyle = [COLOR.cloth, COLOR.tint, COLOR.cross][(x % 2) + (y % 2)]
-            c.fillRect(x, y, 1, 1)
-        }
-    }
-    cloth = { board, canvas }
-    return canvas
 }
 
 // 一區的地板、路徑點、餅乾牆、塔：畫在自己的離屏 canvas，塔有變動才重畫
@@ -1114,21 +1088,6 @@ function drawRange(kind, level, cx, cy, color) {
     ctx.strokeStyle = `${color}99`
     ctx.lineWidth = Math.max(px(1.5), 0.05)
     ctx.stroke()
-}
-
-// 選中的塔、擺放預覽（只在正在看的那一區）
-// 放置預覽的路線長度：只跟「游標在哪一格」與「場上的塔」有關。塔只會隨伺服器推送的新 view 改變，
-// 所以用 view 物件本身＋格子座標當快取鍵，游標換格才重跑兩次尋路（原本每幀都跑）
-let preview = { view: null, x: -1, y: -1, label: '', blocked: false }
-function pathPreview(view, ghost) {
-    if (preview.view === view && preview.x === ghost.x && preview.y === ghost.y) return preview
-    const { board } = view
-    const taken = new Set(view.towers.map(t => t.y * board.width + t.x))
-    const now = fullPathLength(board, (x, y) => taken.has(y * board.width + x))
-    const next = fullPathLength(board, (x, y) => taken.has(y * board.width + x) || (x === ghost.x && y === ghost.y))
-    const blocked = next < 0
-    preview = { view, x: ghost.x, y: ghost.y, blocked, label: blocked ? '封路，不能放' : `路線 ${next - now >= 0 ? '+' : ''}${next - now}` }
-    return preview
 }
 
 function drawOverlays(l) {

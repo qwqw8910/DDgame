@@ -65,13 +65,26 @@ const { roomCache, broadcast } = registerRoomHandlers(namespace, db, {
 ## 回傳值
 
 ```javascript
-const { roomCache, broadcast } = registerRoomHandlers(...);
+const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 ```
 
 | 名稱 | 類型 | 說明 |
 |------|------|------|
 | `roomCache` | `RoomCache` | 房間/玩家快取（詳見 [RoomCache API](#roomcache-api)）|
 | `broadcast` | `(roomId, event, data) => void` | 廣播到整個房間（namespace channel）|
+| `socketsInRoom` | `(roomId) => Socket[]` | 這個房間的連線（讀 adapter 的房間索引，不掃整個 namespace）|
+
+模組也直接匯出 `socketsInRoom(namespace, roomId)`，給不經過 `registerRoomHandlers` 回傳值的地方使用。
+
+> 新遊戲建議改用 [`lib/gameNamespace.js`](../lib/gameNamespace.js)：它包住 `registerRoomHandlers`，另外提供每人視圖推送、錯誤回報、房主檢查與封存清理。
+
+### 連線防護
+
+每條連線在 `connection` 時自動裝上 [`lib/socketGuard.js`](../lib/socketGuard.js)（所有 `room:*` 與遊戲事件都會經過）：
+
+- **限流**：每條連線 token bucket（容量 40、每秒補 20），超過的事件直接丟掉，回一次 `room:error`（`RATE_LIMITED`）
+- **結構檢查**：第一個參數必須是物件或省略；`roomId` 必須是 ≤ 40 字的字串；字串 ≤ 2000 字、陣列 ≤ 500 筆、深度 ≤ 6、不接受 `__proto__` 等欄位。不合格回 `room:error`（`BAD_PAYLOAD`），handler 不會被呼叫
+- `room:create` / `room:join` 另外檢查暱稱 ≤ 24 字、playerId ≤ 64 字
 
 ---
 
@@ -176,6 +189,10 @@ roomCache.getGameData(roomId);
 | `KICK_BELOW_MIN` | 踢出後低於最少人數 |
 | `CREATE_FAILED` | 建立房間失敗 |
 | `JOIN_FAILED` | 加入失敗 |
+| `RATE_LIMITED` | 事件送太快，被連線防護丟掉 |
+| `BAD_PAYLOAD` | 事件資料格式不合法 |
+
+事件名稱與錯誤碼的唯一來源是 [`server/protocol/room.json`](../protocol/room.json)，後端 `room/events.js` 與前端 `useRoom.js` 都從這裡讀。
 
 ---
 

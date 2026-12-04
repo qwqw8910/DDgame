@@ -2,7 +2,19 @@
 
 Socket.io + Express 即時遊戲伺服器，搭配 Supabase 作為資料庫。模組結構見 [`../docs/STRUCTURE.md`](../docs/STRUCTURE.md)；共用房間模組見 [`room/README.md`](room/README.md)。
 
-下方「Socket.io 事件總覽」僅涵蓋「懂我再說」；其他遊戲的事件定義在各自的 `index.js`（`character-storm/`、`mountain-lodge/`、`gem-td/`、`same-word/`、`dots-boxes/`、`quoridor/`、`split-bill/`）。
+下方「Socket.io 事件總覽」僅涵蓋「懂我再說」（`know-me/index.js`）；其他遊戲的事件定義在各自的 `index.js`（`character-storm/`、`mountain-lodge/`、`gem-td/`、`same-word/`、`dots-boxes/`、`quoridor/`、`split-bill/`）。
+
+### 架構速覽
+
+| 位置 | 內容 |
+|------|------|
+| `server.js` | 入口：Express / Socket.io 初始化與**遊戲註冊表 `GAMES`**（新增遊戲在這裡加一行） |
+| `lib/gameNamespace.js` | 房間制遊戲的共用框架：每人視圖推送、`<prefix>:error` 回報、房主檢查、勝場計分、封存清理。新遊戲的 `index.js` 只寫 hooks 與 actions（範例：`dots-boxes/index.js`） |
+| `lib/socketGuard.js` | 每條連線的限流（預設 40 個事件爆量、每秒補 20）與 payload 結構檢查；由 `room` 模組在 connection 時自動安裝，違規回 `room:error`（`RATE_LIMITED` / `BAD_PAYLOAD`） |
+| `lib/adminAuth.js` | 管理 API 的密碼驗證（`x-admin-password`，每 IP 15 分鐘最多錯 10 次） |
+| `protocol/room.json` | 前後端共用的房間事件名稱與錯誤碼（前端以 `@protocol/room.json` 讀取，見 `protocol/README.md`） |
+| `room/` | 共用房間模組（建房、加入、重連、觀戰、房主轉移） |
+| `sql/` | 需要手動在 Supabase 執行的 SQL（例：`003_revoke_anon_writes.sql` 收回前端 anon key 的寫入權限） |
 
 ---
 
@@ -37,8 +49,10 @@ npm test               # 單元＋整合測試，不需要 .env
 | `PORT` | 伺服器 Port（預設 3000，Render 會自動注入）|
 | `CS_WEEKDAY_MODE` | 題庫模式：`fixed` 或 `auto` |
 | `CS_WEEKDAY_OVERRIDE` | 固定題庫星期（0=日...6=六），`fixed` 模式生效 |
+| `CS_ADMIN_PASSWORD` | 默契字囊團題庫管理密碼（未設定則停用） |
+| `KM_ADMIN_PASSWORD` | 懂我再說題庫管理密碼（`/admin` 頁）；未設定時沿用 `CS_ADMIN_PASSWORD`，兩者都沒設則停用 |
 
-> ⚠️ **使用 `service_role` key**，可繞過 RLS，請勿在前端使用。
+> ⚠️ **使用 `service_role` key**，可繞過 RLS，請勿在前端使用。前端已不直接連 Supabase；部署後建議執行 `sql/003_revoke_anon_writes.sql` 收回 anon 的寫入權限。
 
 ---
 

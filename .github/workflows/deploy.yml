@@ -1,10 +1,8 @@
 # =====================================================
 #  懂我再說 — GitHub Actions 自動部署 Vue 3 到 GitHub Pages
 #
-#  需在 GitHub 設定 Repository Secrets：
+#  需在 GitHub 設定 Repository Secrets（前端不直連 Supabase，不需要 Supabase key）：
 #    Settings > Secrets and variables > Actions > New repository secret
-#    - VITE_SUPABASE_URL       ← Supabase Project URL
-#    - VITE_SUPABASE_ANON_KEY  ← Supabase anon public key
 #    - VITE_SOCKET_URL         ← 後端 URL（Render）
 #                                 例：https://ddgame-ok10.onrender.com
 # =====================================================
@@ -51,8 +49,6 @@ jobs:
       - name: 🏗️ Build Vue app
         working-directory: vue-app
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_SOCKET_URL: ${{ secrets.VITE_SOCKET_URL }}
         run: npm run build
 

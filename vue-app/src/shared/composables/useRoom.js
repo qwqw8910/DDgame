@@ -14,37 +14,14 @@
 
 import { reactive, readonly } from 'vue'
 import { resetPlayerId } from '@/shared/data/identity.js'
+import roomProtocol from '@protocol/room.json'
 
-// ── 事件名稱常數（與 server/room/events.js 保持一致）────────
-export const ROOM_EVENTS = {
-  // Client → Server
-  CREATE:         'room:create',
-  JOIN:           'room:join',
-  LEAVE:          'room:leave',
-  KICK:           'room:kick',
-  READY:          'room:ready',
-  TRANSFER_HOST:  'room:transfer-host',
-  SPECTATOR_JOIN: 'room:spectator-join',
-
-  // Server → Client
-  JOIN_ACK:            'room:join-ack',
-  PLAYER_JOINED:       'room:player-joined',
-  PLAYER_RECONNECTED:  'room:player-reconnected',
-  PLAYER_OFFLINE:      'room:player-offline',
-  PLAYER_LEFT:         'room:player-left',
-  PLAYERS_UPDATED:     'room:players-updated',
-  SPECTATOR_JOINED:    'room:spectator-joined',
-  SPECTATOR_CAN_JOIN:  'room:spectator-can-join',
-  SPECTATORS_UPDATED:  'room:spectators-updated',
-  HOST_CHANGED:        'room:host-changed',
-  KICKED:              'room:kicked',
-  ERROR:               'room:error',
-  CLOSED:              'room:closed',
-
-  // ── Error codes（保持與 server/room/events.js 同步） ───────
-  ERR_WRONG_APP:   'ROOM_WRONG_APP',
-  ERR_ROOM_EXISTS: 'ROOM_EXISTS',
-}
+// ── 事件名稱與錯誤碼：唯一來源是 server/protocol/room.json（後端 room/events.js 讀同一份）──
+// 事件去掉 ROOM_ 前綴（ROOM_JOIN_ACK → JOIN_ACK），錯誤碼保留 ERR_ 名稱（ERR_ROOM_EXISTS）。
+export const ROOM_EVENTS = Object.freeze({
+  ...Object.fromEntries(Object.entries(roomProtocol.events).map(([k, v]) => [k.replace(/^ROOM_/, ''), v])),
+  ...roomProtocol.errors,
+})
 
 // 每條 socket 只建一個實例：頁面每次掛載都會再呼叫 useRoom()，
 // 若每次都重新 socket.on，listener 會一直疊加（事件被處理 N 次）。
