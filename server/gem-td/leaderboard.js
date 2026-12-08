@@ -8,16 +8,21 @@
 // ================================================================
 
 const express = require('express');
+const { nicknameMax: NICKNAME_MAX } = require('../protocol/gem-td.json');
 
 const TABLE = 'gem_td_scores';
 const RELAY_TABLE = 'gem_td_relay_scores'; // 環形接力：各區域數合成一個榜（2026-11-25 已在 Supabase 建立，欄位同 TABLE 但沒有 lives_mode、多了 zones）
 const LIMIT = 50;
-const FETCH_CAP = 2000; // 同一組最多撈這麼多筆再排序，避免全表掃描
+// 同一組最多撈這麼多筆再排序，避免全表掃描。
+// 已知限制：先依 reached_wave 取前 FETCH_CAP 筆，再依「含難度倍率」的分數排序；資料超過上限後，
+// 困難模式波數較低、但分數更高的紀錄可能在排序前就被截掉。等資料量接近上限時，改成 DB 端計算分數（需改 schema）。
+const FETCH_CAP = 2000;
+const CACHE_MS = 60 * 1000; // 榜單在記憶體快取 60 秒；有新成績寫入時立刻作廢
 
 const toRow = (roomId, names, rec) => ({
   room_id: roomId,
   player_id: rec.playerId,
-  player_name: String(names?.[rec.playerId] ?? '玩家').slice(0, 8),
+  player_name: String(names?.[rec.playerId] ?? '玩家').slice(0, NICKNAME_MAX),
   waves: rec.waves,
   difficulty: rec.difficulty,
   lives_mode: rec.livesMode,
@@ -37,6 +42,18 @@ const toRelayRow = (roomId, names, rec) => {
   return { ...row, zones: rec.zones };
 };
 
+// 榜單快取：{ rows, at }；入口頁流量最大，不必每次都撈 Supabase
+const cache = { single: null, relay: null };
+const clearCache = () => { cache.single = null; cache.relay = null; };
+
+async function cachedBoard(kind, fetcher, db, now = Date.now()) {
+  const hit = cache[kind];
+  if (hit && now - hit.at < CACHE_MS) return hit.rows;
+  const rows = await fetcher(db);
+  cache[kind] = { rows, at: now };
+  return rows;
+}
+
 // 寫入失敗只記 log，不影響遊戲結算；環形接力寫進自己的表
 async function saveRecords(db, roomId, records, names) {
   if (!db || !records?.length) return;
@@ -53,6 +70,7 @@ async function saveRecords(db, roomId, records, names) {
         ({ error } = await db.from(table).insert(rows.map(({ max_path_len, base_path_len, ...rest }) => rest)));
       }
       if (error) console.error('[GemTD leaderboard] insert', table, error.message);
+      else cache[table === RELAY_TABLE ? 'relay' : 'single'] = null; // 新成績立刻看得到
     } catch (err) {
       console.error('[GemTD leaderboard] insert', table, err.message);
     }
@@ -131,8 +149,9 @@ function createRouter(db) {
   const router = express.Router();
   router.get('/leaderboard', async (req, res) => {
     try {
-      if (req.query.mode === 'relay') return res.json({ rows: await fetchRelayBoard(db) });
-      res.json({ rows: await fetchBoard(db) });
+      res.set('Cache-Control', 'public, max-age=30');
+      if (req.query.mode === 'relay') return res.json({ rows: await cachedBoard('relay', fetchRelayBoard, db) });
+      res.json({ rows: await cachedBoard('single', fetchBoard, db) });
     } catch (err) {
       console.error('[GemTD leaderboard] fetch', err.message);
       res.status(500).json({ error: '排行榜暫時無法讀取', rows: [] });
@@ -141,4 +160,4 @@ function createRouter(db) {
   return router;
 }
 
-module.exports = { saveRecords, createRouter, rank, score, toRelayRow };
+module.exports = { saveRecords, createRouter, rank, score, toRelayRow, cachedBoard, fetchBoard, fetchRelayBoard, clearCache };

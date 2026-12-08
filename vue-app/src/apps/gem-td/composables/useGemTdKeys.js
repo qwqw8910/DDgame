@@ -8,10 +8,10 @@
 //  e.code 仍然是 'KeyR'、'Digit1'。
 // ================================================================
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useGemViewport } from './useGemViewport.js'
 
-const hasKeyboard = ref(
-  typeof window !== 'undefined' && !!window.matchMedia?.('(any-hover: hover) and (any-pointer: fine)').matches,
-)
+// 模組層級：第一次使用時用 useGemViewport 的 canHover 猜
+let hasKeyboard = null
 
 function isTyping(target) {
   if (!(target instanceof HTMLElement)) return false
@@ -23,6 +23,7 @@ function isTyping(target) {
  * @param {() => boolean} [enabled]  回傳 false 時整組快捷鍵暫停（例如說明彈窗開著）
  */
 export function useGemTdKeys(handle, enabled = () => true) {
+  hasKeyboard ??= ref(useGemViewport().canHover.value)
   function onKeydown(e) {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     if (isTyping(e.target)) return
@@ -53,7 +54,7 @@ export const KEY_HELP = [
   { keys: ['B'], text: '打開／關閉圖鑑' },
   { keys: ['C'], text: '合作迷宮：鏡頭回到我的建造者（Shift＋C 切換持續跟隨）' },
   { keys: ['V'], text: '切換到下一位玩家的地圖' },
-  { keys: ['F'], text: '切換 1／2 倍速（房主）；環形接力是整圈視角' },
+  { keys: ['F'], text: '切換 1／2／4 倍速（房主）；環形接力是整圈視角' },
   { keys: ['P'], text: '暫停／繼續（單人遊戲）' },
   { keys: ['Tab'], text: '環形接力：電腦版展開／收起玩家名單，窄螢幕依序切換區域（Shift＋Tab 反向）' },
   { keys: ['H'], text: '打開怎麼玩' },

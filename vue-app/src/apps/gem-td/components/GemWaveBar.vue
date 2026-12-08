@@ -6,7 +6,7 @@
             <div class="flex items-center gap-2">
                 <div class="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-(--gt-line-soft)" role="progressbar" aria-label="血量"
                     :aria-valuenow="lives" aria-valuemin="0" :aria-valuemax="view.maxLives">
-                    <div class="h-full rounded-full transition-[width] duration-300" :class="pct > 50 ? 'bg-[#3CCB72]' : pct > 25 ? 'bg-[#F2B233]' : 'bg-[#F0506E]'" :style="{ width: `${pct}%` }" />
+                    <div class="h-full rounded-full transition-[width] duration-300" :class="lifeBarClass(pct)" :style="{ width: `${pct}%` }" />
                 </div>
                 <b class="shrink-0 text-lg tabular-nums text-(--gt-ink)">{{ lives }}<span class="text-sm font-normal text-(--gt-muted)">／{{ view.maxLives }}</span></b>
             </div>
@@ -59,7 +59,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { nextSpeed, zoneLabels, ZONE_COLORS } from '../data/gems.js'
+import { nextSpeed, zoneLabels, ZONE_COLORS, lifeBarClass } from '../data/gems.js'
 
 const props = defineProps({
     view: { type: Object, required: true },

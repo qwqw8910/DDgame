@@ -10,6 +10,10 @@ import { recolorAccent, skinIndexOf } from '../../composables/useGemBuilderSkin.
 export const BOARD_COLOR = Object.freeze({
   bg: '#F3EBDD', cloth: '#FFFFFF', tint: '#FBE3E8', cross: '#F5C9D3', ink: '#4A2C2A',
   path: '#D6305A', cookie: '#D9A066', cookieEdge: '#A86B3C', chip: '#6B3F26',
+  // 血條（跟 gem-td.css 的 --gt-good／--gt-warn／--gt-danger 同色；Canvas 讀不到 CSS 變數，所以這裡也放一份）
+  good: '#3CCB72', warn: '#F2B233', danger: '#F0506E',
+  // 小地圖
+  miniPath: 'rgba(214,48,90,0.55)', stone: '#C9955C', start: '#2E9E5B', end: '#E8541E', monsterDot: '#1F1A1A', white: '#FFFFFF',
 })
 
 // 圖片快取：第一次要用時開始載入，載入完成呼叫 onLoad（通常是標記重畫）；還沒好回傳 null

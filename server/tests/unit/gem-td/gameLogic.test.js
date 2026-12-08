@@ -947,6 +947,29 @@ test('暫停：單人建造階段凍結倒數，恢復後接續；多人不能�
   assert.throws(() => L.setPaused(newGame(['a', 'b']), true, { now: 0 }), /單人/);
 });
 
+test('暫停中：放置、升品質、還原、補血、換位被拒，取消暫停後恢復', () => {
+  const game = newGame(['a'], { options: { buildSeconds: 60 } });
+  game.players.a.gold = 500;
+  L.setPaused(game, true, { now: 1000 });
+  assert.throws(() => L.placeGem(game, 'a', 0, 0, 0), err => err.code === 'PAUSED');
+  assert.throws(() => L.upgradeQuality(game, 'a'), err => err.code === 'PAUSED');
+  assert.throws(() => L.undo(game, 'a'), err => err.code === 'PAUSED');
+  assert.throws(() => L.buyLife(game, 'a'), err => err.code === 'PAUSED');
+  assert.throws(() => L.rerollGems(game, 'a'), err => err.code === 'PAUSED');
+  L.setPaused(game, false, { now: 2000 });
+  const slot = game.players.a.pending[0].slot;
+  L.placeGem(game, 'a', slot, 0, 0);
+  assert.equal(game.players.a.pending.some(g => g.slot === slot), false);
+});
+
+test('autoResolve 不受暫停影響（系統代選）', () => {
+  const game = newGame(['a'], { options: { buildSeconds: 60 } });
+  L.setPaused(game, true, { now: 1000 });
+  L.autoResolve(game, 'a');
+  assert.equal(game.players.a.resolved, true);
+  assert.equal(game.paused, true);
+});
+
 test('combineNotice 只公告第二階以上的特殊塔', () => {
   const game = { names: { a: '小明' } };
   assert.equal(L.combineNotice(game, 'a', { kind: 'silver' }), null);

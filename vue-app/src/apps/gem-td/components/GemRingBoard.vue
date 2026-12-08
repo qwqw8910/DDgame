@@ -37,8 +37,10 @@
 // 相機在 useRingCamera.js、輸入在 useRingInput.js、繪圖在 board/。
 import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
 import { zoneLabels, ZONE_COLORS } from '../data/gems.js'
+import { useGemViewport } from '../composables/useGemViewport.js'
 import { createImageCache, createClothCache, createPathPreview } from './board/boardShared.js'
 import { createMonsterTween } from './board/monsterTween.js'
+import { createDrawGuard } from './board/drawGuard.js'
 import { createZoneStore, drawRingZones } from './board/drawRingZones.js'
 import { createRingBackground } from './board/drawRingTable.js'
 import { drawRingOverlays } from './board/drawOverlays.js'
@@ -83,7 +85,7 @@ defineExpose({
 })
 
 const SIMPLE_BELOW = 0.4 // 縮放低於這個值改簡化顯示
-const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = useGemViewport().prefersReducedMotion.value // 進頁時的偏好（matchMedia 集中在 useGemViewport）
 // 每區的短標籤（暱稱前兩字）；暱稱不常變，每次視圖更新才重算
 let labels = []
 watch(() => props.view, () => { labels = zoneLabels(toRaw(props.view)) }, { immediate: true })
@@ -212,8 +214,14 @@ function followBoss(now) {
     }
 }
 
+// 繪圖出錯時：補間歸零、下一幀重畫，不讓錯誤每幀重複發生（最多 5 秒記一次 log）
+const guardDraw = createDrawGuard(() => { tween.reset(); dirty = true })
 function draw(now) {
     raf = requestAnimationFrame(draw)
+    guardDraw(() => drawFrame(now), now)
+}
+
+function drawFrame(now) {
     const view = toRaw(props.view)
     const l = view?.relay?.layout
     if (!ctx || !cam.cw || !l) return

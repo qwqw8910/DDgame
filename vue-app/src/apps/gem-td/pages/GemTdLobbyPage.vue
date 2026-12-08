@@ -22,7 +22,7 @@
             <div class="flex max-w-[400px] flex-col gap-3">
                 <label class="flex flex-col gap-1 text-(--gt-muted)">
                     你的暱稱
-                    <input v-model="nickname" ref="nicknameRef" class="gt-input" type="text" placeholder="最多 8 個字" maxlength="8"
+                    <input v-model="nickname" ref="nicknameRef" class="gt-input" type="text" :placeholder="`最多 ${NICKNAME_MAX} 個字`" :maxlength="NICKNAME_MAX"
                         autocomplete="nickname" enterkeyhint="go" @keydown.enter="hasRoomFromUrl ? handleJoin() : handleCreate()" />
                 </label>
             </div>
@@ -33,7 +33,7 @@
                     <select v-model.number="maxPlayers" class="gt-input cursor-pointer" aria-label="房間人數上限">
                         <option v-for="n in counts" :key="n" :value="n">{{ n === 1 ? '單人（自己玩）' : `最多 ${n} 人` }}</option>
                     </select>
-                    <button class="gt-btn gt-btn--lamp" @click="handleCreate">開房間</button>
+                    <button class="gt-btn gt-btn--lamp" :class="navigating && 'gt-btn--busy'" :disabled="navigating" @click="handleCreate">{{ navigating ? '進入中' : '開房間' }}</button>
                     <p class="m-0 text-(--gt-muted)">一個人也能玩：人數選「單人」。</p>
                 </section>
 
@@ -42,29 +42,32 @@
                     <input v-if="!hasRoomFromUrl" v-model="joinCode" class="gt-input" type="text" placeholder="6 碼房號，或貼上邀請連結"
                         aria-label="房號或邀請連結" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"
                         @input="joinCode = parseRoomCode(joinCode)" @keydown.enter="handleJoin" />
-                    <button class="gt-btn" @click="handleJoin">加入房間</button>
+                    <button class="gt-btn" :class="navigating && 'gt-btn--busy'" :disabled="navigating" @click="handleJoin">{{ navigating ? '進入中' : '加入房間' }}</button>
+                    <!-- 房號錯了或房間已結束：不必自己改網址 -->
+                    <button v-if="hasRoomFromUrl" class="gt-plain self-start p-0 text-(--gt-accent-ink) underline" @click="switchToCreate">改為開新房間</button>
                 </section>
             </div>
 
             <GemLeaderboard v-if="!hasRoomFromUrl" />
         </main>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getOrCreatePlayerId, getSavedNickname, saveNickname, generateRoomId } from '@/shared/data/identity.js'
 import { warmUpServer } from '@/shared/api/config.js'
 import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
-import { MIN_PLAYERS, MAX_PLAYERS, HERO_IMAGE } from '../data/gems.js'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
+import { MIN_PLAYERS, MAX_PLAYERS, NICKNAME_MAX, HERO_IMAGE } from '../data/gems.js'
 import GemGuide from '../components/GemGuide.vue'
 import GemLeaderboard from '../components/GemLeaderboard.vue'
 
+const route = useRoute()
 const router = useRouter()
 
 const showGuide = ref(false)
@@ -76,22 +79,16 @@ const hasRoomFromUrl = ref(false)
 
 const counts = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
 
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast(3000)
+// 按下開房間／加入後到房間頁載入之間：按鈕停用，避免連點 push 兩次路由
+const navigating = ref(false)
 
 onMounted(() => {
     warmUpServer()
     const saved = getSavedNickname()
-    if (saved) nickname.value = saved.slice(0, 8)
+    if (saved) nickname.value = saved.slice(0, NICKNAME_MAX)
 
-    const hash = window.location.hash
-    const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
-    const roomCode = (params.get('room') || '').toUpperCase()
+    const roomCode = String(route.query.room ?? '').toUpperCase()
     if (roomCode) {
         joinCode.value = roomCode
         hasRoomFromUrl.value = true
@@ -99,8 +96,6 @@ onMounted(() => {
     // 已經有暱稱就不搶焦點（手機上會一直彈出鍵盤）
     if (!nickname.value) setTimeout(() => nicknameRef.value?.focus({ preventScroll: true }), 100)
 })
-
-onUnmounted(() => clearTimeout(_toastTimer))
 
 // 依房間系統統一規範：Lobby 只做輸入驗證 + 路由跳轉，不碰 DB / Socket
 // 房號欄：貼上整段邀請連結也能認出房號；其他輸入只留英數字、轉大寫、最多 6 碼
@@ -119,20 +114,34 @@ function requireNickname() {
     return name
 }
 
+// 進房間：路由失敗（reject）時還原按鈕
+function go(query) {
+    navigating.value = true
+    router.push({ name: 'gem-td-room', query }).catch(() => {}).finally(() => { navigating.value = false })
+}
+
+function switchToCreate() {
+    hasRoomFromUrl.value = false
+    joinCode.value = ''
+    router.replace({ name: 'gem-td' })
+}
+
 function handleCreate() {
+    if (navigating.value) return
     const name = requireNickname()
     if (!name) return
     getOrCreatePlayerId()
     saveNickname(name)
-    router.push({ name: 'gem-td-room', query: { id: generateRoomId(), nickname: name, create: '1', max: maxPlayers.value } })
+    go({ id: generateRoomId(), nickname: name, create: '1', max: maxPlayers.value })
 }
 
 function handleJoin() {
+    if (navigating.value) return
     const code = parseRoomCode(joinCode.value)
     if (code.length !== 6) { showToast('請輸入 6 碼房號', 'error'); return }
     const name = requireNickname()
     if (!name) return
     saveNickname(name)
-    router.push({ name: 'gem-td-room', query: { id: code, nickname: name } })
+    go({ id: code, nickname: name })
 }
 </script>

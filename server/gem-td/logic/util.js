@@ -136,6 +136,13 @@ function requireBuild(game) {
   if (game.phase !== 'build') throw new GameError('BAD_PHASE', '只有建造階段可以這樣做');
 }
 
+// 建造階段的玩家動作：暫停中一律拒絕（否則可以暫停後慢慢蓋，通關秒數又扣掉暫停時間）
+// autoResolve 走內部函式，不受影響（暫停時計時器本來就停了）
+function requireActiveBuild(game) {
+  requireBuild(game);
+  if (game.paused) throw new GameError('PAUSED', '遊戲暫停中');
+}
+
 function towerById(p, id) {
   return p.towers.find(t => t.id === id) ?? null;
 }
@@ -156,5 +163,5 @@ function spend(p, cost) {
 }
 
 module.exports = {
-  GameError, keyOf, playerStat, noteRoute, noteCellTaken, isWaypoint, rollGems, boardOf, isCoop, allTowers, isBreach, breachCost, routeOfBoard, refreshPath, isTeam, isRelay, humansLeft, soloRelay, actorOf, maxLives, livesPool, activeIds, isTestWave, isEndless, isLastWave, playerOf, requireBuild, towerById, freshOf, isGem, toStone, spend,
+  GameError, keyOf, playerStat, noteRoute, noteCellTaken, isWaypoint, rollGems, boardOf, isCoop, allTowers, isBreach, breachCost, routeOfBoard, refreshPath, isTeam, isRelay, humansLeft, soloRelay, actorOf, maxLives, livesPool, activeIds, isTestWave, isEndless, isLastWave, playerOf, requireBuild, requireActiveBuild, towerById, freshOf, isGem, toStone, spend,
 };

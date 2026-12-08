@@ -16,6 +16,7 @@
 </template>
 
 <script setup>
+import { formatBig } from '../data/format.js'
 import { computed } from 'vue'
 import { HITS, HITS_SHORT } from '../data/gems.js'
 
@@ -45,12 +46,6 @@ function scalesOf(catalog) {
 }
 const pipsOf = (v, [lo, hi]) => (hi <= lo ? 3 : Math.min(5, Math.max(1, Math.round(1 + ((v - lo) / (hi - lo)) * 4))))
 
-function compact(n) {
-    if (n >= 1e8) return `${+(n / 1e8).toFixed(1)}億`
-    if (n >= 1e4) return `${+(n / 1e4).toFixed(1)}萬`
-    return String(Math.round(n))
-}
-
 const target = computed(() => (props.stats.hits ? { value: HITS_SHORT[props.stats.hits], title: HITS[props.stats.hits] } : null))
 
 const rows = computed(() => {
@@ -58,7 +53,7 @@ const rows = computed(() => {
     const sc = scalesOf(props.catalog)
     const perSec = 1 / s.cooldown
     return [
-        { label: '攻擊', pips: pipsOf(Math.log(Math.max(1, s.damage)), sc.damage), value: compact(s.damage), title: `每發 ${s.damage} 傷害` },
+        { label: '攻擊', pips: pipsOf(Math.log(Math.max(1, s.damage)), sc.damage), value: formatBig(s.damage), title: `每發 ${s.damage} 傷害` },
         { label: '攻速', pips: pipsOf(Math.log(perSec), sc.speed), value: `${+perSec.toFixed(1)}/秒`, title: `每 ${s.cooldown} 秒攻擊一次` },
         { label: '射程', pips: pipsOf(s.range, sc.range), value: `${s.range.toFixed(1)} 格` },
     ]

@@ -177,7 +177,7 @@ function registerNamespace(io, db) {
   // 合作迷宮試玩紀錄：只寫檔，不進排行榜；同一局只寫一次（房主中途結束也會寫，aborted = true）
   function savePlaytest(game) {
     if (!game.playtest) return;
-    appendPlaytest(game.playtest);
+    appendPlaytest(game.playtest).catch(err => console.error('[GemTD] playtest log', err)); // 不 await：寫檔不卡遊戲
     game.playtest = null;
   }
 
@@ -358,11 +358,9 @@ function registerNamespace(io, db) {
       } },
 
       'finish-now': { host: true, run({ roomId, game }) {
-        clearTimers(game);
+        // 走 closeFinished：同樣會通知觀戰者可以加入下一局（finishNow 設了 aborted，不會寫排行榜）
         L.finishNow(game);
-        savePlaytest(game);
-        kit.setRoomStatus(roomId, 'finished');
-        pushState(roomId);
+        closeFinished(roomId, game);
       } },
 
       restart: { host: true, run({ roomId, game }) {

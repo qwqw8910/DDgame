@@ -3,7 +3,7 @@
     <main class="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
         <div>
             <h1 class="m-0 font-sans text-3xl font-bold text-(--gt-ink)">等待玩家</h1>
-            <p class="mt-2 mb-0 text-3xl font-bold tabular-nums text-(--gt-accent-ink)" aria-label="房號">{{ roomState.roomId }}</p>
+            <p class="mt-2 mb-0 select-all text-3xl font-bold tabular-nums text-(--gt-accent-ink)" aria-label="房號">{{ roomState.roomId }}</p>
             <button class="gt-btn mt-3 w-full sm:w-auto" :class="copied && 'gt-btn--on'" @click="emit('copy')">{{ copied ? '已複製 ✓' : '複製邀請連結' }}</button>
         </div>
 

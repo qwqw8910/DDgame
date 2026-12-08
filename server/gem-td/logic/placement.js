@@ -3,7 +3,7 @@
 // gem-td 遊戲邏輯：還原、買命、放置
 
 const C = require('../config');
-const { GameError, keyOf, noteRoute, noteCellTaken, isWaypoint, boardOf, isCoop, routeOfBoard, maxLives, livesPool, isTestWave, playerOf, requireBuild, spend } = require('./util');
+const { GameError, keyOf, noteRoute, noteCellTaken, isWaypoint, boardOf, isCoop, routeOfBoard, maxLives, livesPool, isTestWave, playerOf, requireActiveBuild, spend } = require('./util');
 
 // ── 還原（回合內復原）───────────────────────────────────────────
 // 每次成功的建造動作前存一份玩家狀態；還原時整份放回去（含金幣）。
@@ -45,7 +45,7 @@ function undoable(fn) {
 }
 
 function undo(game, playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   if (isCoop(game)) throw new GameError('NO_UNDO', '合作迷宮不能還原');
   const p = playerOf(game, playerId);
   if (p.ready) throw new GameError('ALREADY_READY', '已經按下準備，不能還原');
@@ -56,7 +56,7 @@ function undo(game, playerId) {
 
 // ── 買命 ────────────────────────────────────────────────────────
 function buyLife(game, playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (isTestWave(game)) throw new GameError('BAD_PHASE', '傷害測試不會扣血，不用買命');
   const pool = livesPool(game, p);
@@ -69,7 +69,7 @@ function buyLife(game, playerId) {
 
 // ── 放置 ────────────────────────────────────────────────────────
 function placeGem(game, playerId, slot, x, y) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   const index = p.pending.findIndex(g => g.slot === slot);
   if (index < 0) throw new GameError('BAD_SLOT', '這個甜點已經放下了');

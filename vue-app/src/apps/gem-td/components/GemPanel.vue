@@ -9,7 +9,7 @@
         <!-- 電腦版右側圖示列：升品質、買命是直接購買；研究、許願打開右欄商店分頁（再點一次回到建造） -->
         <Teleport :to="dockTarget" :disabled="!dockTarget || !desktop">
             <template v-if="dockTarget && desktop && phase === 'build' && me && !me.out && mine">
-                <button v-if="qualityCost" class="gt-dock-btn" :disabled="shortOf(qualityCost) > 0" :title="`提升甜點品質 Lv${me.quality} → ${me.quality + 1}（${qualityCost} 金）`" aria-keyshortcuts="U" aria-label="提升甜點品質" @click="$emit('upgrade')"><GemHeaderIcon name="quality" :size="26" /><span class="gt-dock-label" aria-hidden="true">品質</span><span class="gt-dock-cost">{{ qualityCost }}</span></button>
+                <button v-if="qualityCost" class="gt-dock-btn" :disabled="shortOf(qualityCost) > 0 || isBusy('upgrade-quality')" :title="`提升甜點品質 Lv${me.quality} → ${me.quality + 1}（${qualityCost} 金）`" aria-keyshortcuts="U" aria-label="提升甜點品質" @click="$emit('upgrade')"><GemHeaderIcon name="quality" :size="26" /><span class="gt-dock-label" aria-hidden="true">品質</span><span class="gt-dock-cost">{{ qualityCost }}</span></button>
                 <button class="gt-dock-btn" :aria-pressed="dockOn('research')" title="甜點研究" aria-label="甜點研究" @click="openShop('research')"><GemHeaderIcon name="research" :size="26" /><span class="gt-dock-label" aria-hidden="true">研究</span></button>
                 <button v-if="shopOn('wish')" class="gt-dock-btn" :aria-pressed="dockOn('wish')" title="許願池" aria-label="許願池" @click="openShop('wish')"><GemHeaderIcon name="wish" :size="26" /><span class="gt-dock-label" aria-hidden="true">許願</span></button>
                 <button v-if="shopOn('life')" class="gt-dock-btn" :disabled="!canBuyLife" :title="`補血：${me.lifeCost} 金換 1 點血`" aria-label="補血" @click="$emit('buy-life')"><GemHeaderIcon name="life" :size="26" /><span class="gt-dock-label" aria-hidden="true">補血</span><span class="gt-dock-cost">{{ me.lifeCost }}</span></button>
@@ -47,11 +47,11 @@
             </div>
             <!-- 重骰：一個都還沒放才能骰，一次換掉五顆；品質越高越貴，同回合每骰一次加價 -->
             <template v-if="me.canReroll">
-                <button class="gt-btn gt-btn--small mt-2 w-full" :disabled="shortOf(me.rerollCost) > 0" aria-keyshortcuts="D"
+                <button class="gt-btn gt-btn--small mt-2 w-full" :class="busyClass('reroll')" :disabled="shortOf(me.rerollCost) > 0 || isBusy('reroll')" aria-keyshortcuts="D"
                     :title="`本回合已骰 ${me.rerolls} 次，每骰一次 +${catalog.rerollStep} 金，下回合恢復`" @click="$emit('reroll')">
                     重骰全部五顆（{{ me.rerollCost }} 金）<kbd v-if="keys" class="gt-kbd ml-2" aria-hidden="true">D</kbd>
                 </button>
-                <p class="gt-tray-hide mt-1 mb-0 text-xs max-xl:text-sm text-(--gt-muted) max-sm:hidden">
+                <p class="gt-note gt-tray-hide mt-1 mb-0 max-sm:hidden">
                     <template v-if="shortOf(me.rerollCost)">還差 {{ shortOf(me.rerollCost) }} 金・</template>本回合已骰 {{ me.rerolls }} 次，每骰一次 +{{ catalog.rerollStep }} 金，下回合恢復
                 </p>
             </template>
@@ -97,8 +97,8 @@
                             <GemIcon :kind="f.tower.kind" :level="f.tower.level" :size="30" />
                             <span class="truncate">{{ gemName(f.tower.kind, f.tower.level) }}</span>
                         </button>
-                        <button v-if="f.mergeGain" class="gt-btn gt-btn--small gt-btn--lamp" @click="$emit('merge', f.id)">合成 +{{ f.mergeGain }}</button>
-                        <button class="gt-btn gt-btn--small" @click="$emit('keep', f.id)">保留</button>
+                        <button v-if="f.mergeGain" class="gt-btn gt-btn--small gt-btn--lamp" :class="busyClass('merge')" :disabled="isBusy('merge')" @click="$emit('merge', f.id)">合成 +{{ f.mergeGain }}</button>
+                        <button class="gt-btn gt-btn--small" :class="busyClass('keep')" :disabled="isBusy('keep')" @click="$emit('keep', f.id)">保留</button>
                     </li>
                 </ul>
             </template>
@@ -116,14 +116,14 @@
                 <button class="gt-btn gt-btn--lamp gt-btn--hero min-w-0 flex-1" @click="$emit('place-armed')">放在這裡</button>
             </div>
             <div v-else-if="trayChoose && selFresh" class="flex gap-2">
-                <button v-if="selFresh.mergeGain" class="gt-btn gt-btn--hero shrink-0" @click="$emit('merge', selFresh.id)">合成 +{{ selFresh.mergeGain }}</button>
-                <button class="gt-btn gt-btn--lamp gt-btn--hero min-w-0 flex-1" @click="$emit('keep', selFresh.id)">留下這顆</button>
+                <button v-if="selFresh.mergeGain" class="gt-btn gt-btn--hero shrink-0" :class="busyClass('merge')" :disabled="isBusy('merge')" @click="$emit('merge', selFresh.id)">合成 +{{ selFresh.mergeGain }}</button>
+                <button class="gt-btn gt-btn--lamp gt-btn--hero min-w-0 flex-1" :class="busyClass('keep')" :disabled="isBusy('keep')" @click="$emit('keep', selFresh.id)">留下這顆</button>
             </div>
             <div v-else class="flex gap-2">
                 <button class="gt-btn gt-btn--hero shrink-0" :disabled="!me.canUndo" aria-keyshortcuts="Z" aria-label="還原上一步" title="還原上一步" @click="$emit('undo')">
                     <span aria-hidden="true">↩ 還原</span><kbd v-if="keys && me.canUndo" class="gt-kbd ml-2 max-xl:hidden" aria-hidden="true">Z</kbd>
                 </button>
-                <button class="gt-btn gt-btn--lamp gt-btn--hero min-w-0 flex-1" :disabled="me.ready || !me.resolved" :title="readyHint" :aria-label="readyHint" aria-keyshortcuts="R" @click="$emit('ready')">
+                <button class="gt-btn gt-btn--lamp gt-btn--hero min-w-0 flex-1" :class="busyClass('ready')" :disabled="me.ready || !me.resolved || isBusy('ready')" :title="readyHint" :aria-label="readyHint" aria-keyshortcuts="R" @click="$emit('ready')">
                     {{ readyLabel }}<small v-if="readySub" class="gt-ready-sub">{{ readySub }}</small><kbd v-if="keys && me.resolved && !me.ready" class="gt-kbd ml-2" aria-hidden="true">R</kbd>
                 </button>
             </div>
@@ -141,7 +141,7 @@
                         <GemIcon :kind="r.result" :size="30" />
                         <span class="min-w-0 flex-1 truncate">{{ r.name }}</span>
                     </button>
-                    <button class="gt-btn gt-btn--small gt-btn--lamp" @click="$emit('combine', r.id)">合成</button>
+                    <button class="gt-btn gt-btn--small gt-btn--lamp" :class="busyClass('combine')" :disabled="isBusy('combine')" @click="$emit('combine', r.id)">合成</button>
                     <div :id="`gt-tip-${r.id}`" role="tooltip" class="gt-tip"
                         :class="tipId === r.id ? 'block' : 'hidden group-hover:block group-focus-within:block'">
                         <p class="m-0 font-semibold text-(--gt-ink)">{{ r.name }}</p>
@@ -168,7 +168,7 @@
                 <!-- 攻擊／攻速／射程用長條比高低，其餘數值排成小方格（長數字縮寫，不會擠成好幾行） -->
                 <GemStatBars :stats="selectedStats" :catalog="catalog" class="mb-2" />
                 <dl class="m-0 grid grid-cols-4 gap-1">
-                    <div v-for="s in statTiles" :key="s.label" class="min-w-0 rounded-lg bg-(--gt-bg) px-2 py-1" :title="s.title">
+                    <div v-for="s in statTiles" :key="s.label" class="min-w-0 rounded-(--gt-radius-sm) bg-(--gt-bg) px-2 py-1" :title="s.title">
                         <dt class="text-xs text-(--gt-muted)">{{ s.label }}</dt>
                         <dd class="m-0 truncate font-semibold text-(--gt-ink) tabular-nums">{{ s.value }}</dd>
                     </div>
@@ -176,13 +176,13 @@
                 <div class="mt-2">
                     <div class="flex items-baseline justify-between gap-2">
                         <span class="text-(--gt-muted)">熟練度 <b class="font-semibold text-(--gt-ink)">{{ mastery.rank }} 階{{ mastery.max ? '（滿）' : '' }}</b></span>
-                        <span v-if="!mastery.max" class="shrink-0 text-xs text-(--gt-muted) tabular-nums">再 {{ mastery.left }} 殺</span>
+                        <span v-if="!mastery.max" class="gt-note shrink-0 tabular-nums">再 {{ mastery.left }} 殺</span>
                     </div>
                     <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-(--gt-line-soft)" role="progressbar" aria-label="熟練度進度"
                         :aria-valuenow="Math.round(mastery.progress * 100)" aria-valuemin="0" aria-valuemax="100">
                         <div class="h-full rounded-full bg-(--gt-accent)" :style="{ width: `${mastery.progress * 100}%` }" />
                     </div>
-                    <p v-if="mastery.effect" class="mt-1 mb-0 text-xs text-(--gt-muted)">{{ mastery.effect }}</p>
+                    <p v-if="mastery.effect" class="gt-note mt-1 mb-0">{{ mastery.effect }}</p>
                 </div>
                 <p class="mt-1 mb-0 leading-snug">{{ selectedTrait }}</p>
                 <p v-if="!owned" class="mt-1 mb-0 text-(--gt-muted)">隊友的塔：{{ view.names?.[selected.owner] ?? '玩家' }}，只有他能操作。</p>
@@ -210,7 +210,7 @@
                 <span v-for="(r, i) in rates" :key="i" :style="{ width: `${r}%`, background: RATE_COLORS[i] }" />
             </div>
             <p class="mt-1.5 mb-2 leading-snug">{{ rateText }}</p>
-            <button v-if="qualityCost" class="gt-btn gt-btn--small w-full" :disabled="shortOf(qualityCost) > 0" aria-keyshortcuts="U" @click="$emit('upgrade')">
+            <button v-if="qualityCost" class="gt-btn gt-btn--small w-full" :class="busyClass('upgrade-quality')" :disabled="shortOf(qualityCost) > 0 || isBusy('upgrade-quality')" aria-keyshortcuts="U" @click="$emit('upgrade')">
                 提升品質（{{ qualityCost }} 金）<kbd v-if="keys" class="gt-kbd ml-2" aria-hidden="true">U</kbd>
             </button>
             <p v-if="qualityCost && shortOf(qualityCost)" class="mt-1 mb-0 text-(--gt-muted)">還差 {{ shortOf(qualityCost) }} 金</p>
@@ -235,8 +235,8 @@
                 </button>
             </div>
             <div class="mt-2 grid grid-cols-3 gap-1.5">
-                <button v-for="t in wishTiers" :key="t.stacks" class="gt-wish-tier" :class="{ 'gt-wish-tier--done': t.done }"
-                    :disabled="t.done || !wishKind || shortOf(t.cost) > 0" :aria-label="t.aria" @click="$emit('wish', wishKind, t.stacks)">
+                <button v-for="t in wishTiers" :key="t.stacks" class="gt-wish-tier" :class="[{ 'gt-wish-tier--done': t.done }, busyClass('wish')]"
+                    :disabled="t.done || !wishKind || shortOf(t.cost) > 0 || isBusy('wish')" :aria-label="t.aria" @click="$emit('wish', wishKind, t.stacks)">
                     <span class="font-bold text-(--gt-ink)">{{ t.label }}</span>
                     <span v-if="t.done" class="inline-flex items-center gap-1 text-(--gt-accent-ink)"><GemHeaderIcon name="check" :size="14" />已許</span>
                     <span v-else class="text-(--gt-muted) tabular-nums">{{ t.cost }} 金</span>
@@ -248,12 +248,12 @@
         <!-- 買命：金幣換血量，血量滿了或傷害測試（不扣血）就不顯示 -->
         <GemSection v-if="shopOn('life')" id="gt-shop-life" bare title="補血" :class="shopPane('life')" aria-label="買命">
             <h3 class="gt-heading">補血</h3>
-            <button class="gt-btn gt-btn--small w-full" :disabled="!canBuyLife" @click="$emit('buy-life')">
+            <button class="gt-btn gt-btn--small w-full" :class="busyClass('buy-life')" :disabled="!canBuyLife" @click="$emit('buy-life')">
                 {{ me.lifeCost }} 金換 1 點血（{{ myLives }}／{{ view.maxLives }}）
             </button>
             <p v-if="myLives >= view.maxLives" class="mt-1 mb-0 text-(--gt-muted)">血量已滿</p>
-            <p v-else class="mt-1 mb-0 text-xs text-(--gt-muted)">
-                <template v-if="shortOf(me.lifeCost)">還差 {{ shortOf(me.lifeCost) }} 金・</template>價格隨波次上漲，最多 30 金，連續購買不會變貴
+            <p v-else class="gt-note mt-1 mb-0">
+                <template v-if="shortOf(me.lifeCost)">還差 {{ shortOf(me.lifeCost) }} 金・</template>價格隨波次上漲，最多 {{ catalog.lifeMax }} 金，連續購買不會變貴
             </p>
         </GemSection>
 
@@ -265,7 +265,7 @@
                         <b class="font-semibold text-(--gt-ink)">{{ r.name }} Lv{{ r.level }}／{{ catalog.researchCosts.length }}<span v-if="r.level > catalog.researchBaseLevels" class="ml-1 text-(--gt-muted)">匠心 +{{ r.level - catalog.researchBaseLevels }}</span></b><br />{{ r.desc }}
                         <template v-if="r.cost && shortOf(r.cost)"><br /><span class="text-(--gt-muted)">還差 {{ shortOf(r.cost) }} 金</span></template>
                     </span>
-                    <button v-if="r.cost" class="gt-btn gt-btn--small shrink-0" :disabled="shortOf(r.cost) > 0" @click="$emit('research', r.id)">{{ r.cost }} 金</button>
+                    <button v-if="r.cost" class="gt-btn gt-btn--small shrink-0" :class="busyClass(`research:${r.id}`)" :disabled="shortOf(r.cost) > 0 || isBusy(`research:${r.id}`)" @click="$emit('research', r.id)">{{ r.cost }} 金</button>
                 </li>
             </ul>
             <p class="mt-1.5 mb-0 leading-snug text-(--gt-muted)">過關利息：存款的 {{ catalog.interest.rate * 100 }}%，最多 {{ catalog.interest.cap }} 金</p>
@@ -275,8 +275,9 @@
 </template>
 
 <script setup>
+import { formatBig } from '../data/format.js'
 import { computed, ref, watch } from 'vue'
-import { isSpecial, HITS, HITS_SHORT } from '../data/gems.js'
+import { isSpecial, gemName as fullGemName, RATE_COLORS, HITS, HITS_SHORT } from '../data/gems.js'
 import GemIcon from './GemIcon.vue'
 import GemHeaderIcon from './GemHeaderIcon.vue'
 import GemSection from './GemSection.vue'
@@ -301,6 +302,7 @@ const props = defineProps({
     armedCell: { type: Object, default: null }, // 手機與平板：地圖上預覽中、還沒確認的格子
     ring: { type: Number, default: null }, // 建造倒數剩餘比例 0~1（準備鈕外圈）
     readyStat: { type: Object, default: () => ({ done: 0, total: 0 }) }, // 建造階段：幾位真人已準備
+    busy: { type: Object, default: () => new Set() }, // 送出中的購買類動作（useGemTd 的 pending）；回覆前同一個動作不能再按
     relayTab: { type: String, default: '' }, // 環形接力電腦版：右上頁籤（build／shop／codex／stats）；空字串 = 照原本的圖示列切換
 })
 
@@ -308,7 +310,8 @@ const props = defineProps({
 const tabClass = (...tabs) => (props.phoneTab && !tabs.includes(props.phoneTab) ? 'max-sm:hidden' : '')
 defineEmits(['cancel-job', 'select-slot', 'select-tower', 'keep', 'merge', 'combine', 'ready', 'upgrade', 'buy-life', 'reroll', 'wish', 'research', 'remove', 'start-swap', 'cancel-swap', 'undo', 'place-armed', 'cancel-armed'])
 
-const RATE_COLORS = ['#C9B2AD', '#9FB8C9', '#5FA8D3', '#3CCB72', '#F2B233', '#D6305A']
+const isBusy = key => props.busy.has(key)
+const busyClass = key => (props.busy.has(key) ? 'gt-btn--busy' : '')
 
 const me = computed(() => props.view.me)
 const phase = computed(() => props.view.phase)
@@ -316,7 +319,7 @@ const mine = computed(() => props.view.watching === props.myId)
 const towerMap = computed(() => new Map(props.view.towers.map(t => [t.id, t])))
 
 const myLives = computed(() => props.view.players[props.myId]?.lives ?? 0)
-const canBuyLife = computed(() => myLives.value < props.view.maxLives && shortOf(props.view.me?.lifeCost ?? Infinity) === 0)
+const canBuyLife = computed(() => myLives.value < props.view.maxLives && shortOf(props.view.me?.lifeCost ?? Infinity) === 0 && !props.busy.has('buy-life'))
 
 // 買不起時還差多少金（0 表示買得起）
 const shortOf = cost => Math.max(0, cost - (me.value?.gold ?? 0))
@@ -344,11 +347,7 @@ const wishStatus = computed(() => {
     return short ? `${cats[wishKind.value].name}：還差 ${short} 金` : `${cats[wishKind.value].name}：選機率，一次付清`
 })
 
-function gemName(kind, level) {
-    const c = props.catalog
-    if (isSpecial(kind)) return c.specials[kind].name
-    return `Lv${level} ${c.levelNames[level - 1]}${c.gems[kind].name}`
-}
+const gemName = (kind, level) => fullGemName(props.catalog, kind, level)
 
 // 電腦版主按鈕：還沒放完時說明還差哪一步
 const readyLabel = computed(() => {
@@ -419,12 +418,11 @@ function stepShop(d) {
 }
 
 // 本回合五格：還沒放的是手上的甜點，放下的換成那座塔（伺服器在 fresh 塔上附 slot）
-const GEMS_PER_ROUND = 5
 const slotRows = computed(() => {
     const m = me.value
     if (!m) return []
     const placed = new Map(m.towers.filter(t => t.fresh && t.slot != null).map(t => [t.slot, t]))
-    return Array.from({ length: GEMS_PER_ROUND }, (_, slot) => {
+    return Array.from({ length: props.catalog.gemsPerRound }, (_, slot) => {
         const g = m.pending.find(x => x.slot === slot)
         if (g) return { slot, kind: g.kind, level: g.level, placed: null }
         const t = placed.get(slot)
@@ -477,20 +475,14 @@ const mastery = computed(() => {
     }
 })
 
-// 大數字縮寫成「12.3萬」「1.2億」，完整數字放在 title
-function compact(n) {
-    if (n >= 1e8) return `${+(n / 1e8).toFixed(1)}億`
-    if (n >= 1e4) return `${+(n / 1e4).toFixed(1)}萬`
-    return String(Math.round(n))
-}
 const statTiles = computed(() => {
     const t = selected.value
     const s = selectedStats.value
     return [
         { label: '目標', value: HITS_SHORT[s.hits], title: HITS[s.hits] },
-        { label: '擊殺', value: compact(t.kills), title: String(t.kills) },
-        { label: '總傷', value: compact(t.damage), title: Math.round(t.damage).toLocaleString() },
-        { label: 'DPS', value: s.cooldown ? compact(s.damage / s.cooldown) : '—', title: '傷害 ÷ 攻擊間隔（未含加成）' },
+        { label: '擊殺', value: formatBig(t.kills), title: String(t.kills) },
+        { label: '總傷', value: formatBig(t.damage), title: Math.round(t.damage).toLocaleString() },
+        { label: 'DPS', value: s.cooldown ? formatBig(s.damage / s.cooldown) : '—', title: '傷害 ÷ 攻擊間隔（未含加成）' },
     ]
 })
 const selectedTrait = computed(() => {

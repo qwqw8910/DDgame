@@ -3,7 +3,7 @@ import { MONSTER_LOOK, monsterImage } from '../../data/gems.js'
 import { BOARD_COLOR } from './boardShared.js'
 import { FLASH_MS } from './juice.js'
 
-export const hpColor = hp => (hp > 50 ? '#3CCB72' : hp > 25 ? '#F2B233' : '#F0506E')
+export const hpColor = hp => (hp > 50 ? BOARD_COLOR.good : hp > 25 ? BOARD_COLOR.warn : BOARD_COLOR.danger)
 
 function drawShadow(c, x, y, r) {
   c.fillStyle = 'rgba(74,44,42,0.22)'

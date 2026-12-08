@@ -1,0 +1,11 @@
+{
+  "minPlayers": 1,
+  "maxPlayers": 6,
+  "gemsPerRound": 5,
+  "waveChoices": [15, 30, 50, 0],
+  "buildSecondChoices": [0, 45, 60, 90],
+  "difficultyIds": ["easy", "normal", "hard"],
+  "speedChoices": [1, 2, 4],
+  "coop": { "minPlayers": 2, "maxPlayers": 3 },
+  "nicknameMax": 8
+}

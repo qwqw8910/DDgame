@@ -27,7 +27,14 @@ function allReady(game, onlineIds) {
 }
 
 // 時間到還沒選完：剩下的寶石隨機放，保留等級最高的（能合成就合成）
+// 暫停中玩家離開（單人接力）也會走到這裡：這是系統代選，不是玩家操作，暫時放行
 function autoResolve(game, playerId, rng = Math.random) {
+  const wasPaused = game.paused;
+  game.paused = false;
+  try { autoResolveInner(game, playerId, rng); } finally { game.paused = wasPaused; }
+}
+
+function autoResolveInner(game, playerId, rng) {
   const p = game.players[playerId];
   if (isCoop(game)) cancelJobOf(game, playerId); // 還在施工的先放棄，剩下的寶石由下面隨機放
   if (p.resolved) return;

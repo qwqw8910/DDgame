@@ -8,6 +8,7 @@
 // 合作迷宮的小地圖：整張地圖縮成一小塊，畫路線、塔（依擁有者上色）、蟲子與主畫面目前看到的範圍。
 // 點擊或拖曳 → 發出 goto { x, y }（格座標，可有小數），由 GemBoard 的相機跳過去。
 import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { BOARD_COLOR } from './board/boardShared.js'
 
 const props = defineProps({
     size: { type: Number, default: 148 }, // 邊長（px）；小螢幕上固定 148 會蓋住三分之一的地圖，由 GemBoard 依畫面大小給
@@ -34,14 +35,14 @@ function draw() {
     const k = scaleOf()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, props.size, props.size)
-    ctx.fillStyle = '#FBE3E8'
+    ctx.fillStyle = BOARD_COLOR.tint
     ctx.fillRect(0, 0, board.width * k, board.height * k)
 
     const path = props.view.path ?? []
     if (path.length > 1) {
         ctx.beginPath()
         path.forEach((p, i) => (i ? ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k) : ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k)))
-        ctx.strokeStyle = 'rgba(214,48,90,0.55)'
+        ctx.strokeStyle = BOARD_COLOR.miniPath
         ctx.lineWidth = Math.max(1, k * 0.6)
         ctx.lineJoin = 'round'
         ctx.stroke()
@@ -49,19 +50,19 @@ function draw() {
 
     const dot = Math.max(2, k * 0.95)
     for (const t of props.view.towers) {
-        ctx.fillStyle = t.kind === 'stone' ? '#C9955C' : props.colors?.[t.owner] ?? '#4A2C2A'
+        ctx.fillStyle = t.kind === 'stone' ? BOARD_COLOR.stone : props.colors?.[t.owner] ?? BOARD_COLOR.ink
         ctx.fillRect(t.x * k + (k - dot) / 2, t.y * k + (k - dot) / 2, dot, dot)
     }
 
     for (const p of [board.start, board.end]) {
-        ctx.fillStyle = p === board.start ? '#2E9E5B' : '#E8541E'
+        ctx.fillStyle = p === board.start ? BOARD_COLOR.start : BOARD_COLOR.end
         ctx.beginPath()
         ctx.arc((p.x + 0.5) * k, (p.y + 0.5) * k, Math.max(3, k * 0.9), 0, Math.PI * 2)
         ctx.fill()
     }
 
     if (props.frame?.m) {
-        ctx.fillStyle = '#1F1A1A'
+        ctx.fillStyle = BOARD_COLOR.monsterDot
         for (const m of props.frame.m) ctx.fillRect((m[2] / 10 + 0.5) * k - 1, (m[3] / 10 + 0.5) * k - 1, 2.5, 2.5)
     }
 
@@ -70,12 +71,12 @@ function draw() {
     for (const b of props.view.builders ?? []) {
         const p = live.get(b.id) ?? b
         const r = Math.max(2.6, k * 1.1)
-        const color = props.colors?.[b.id] ?? '#4A2C2A'
+        const color = props.colors?.[b.id] ?? BOARD_COLOR.ink
         ctx.beginPath()
         ctx.arc(p.x * k, p.y * k, r, 0, Math.PI * 2)
         ctx.fillStyle = color
         ctx.fill()
-        ctx.strokeStyle = '#FFFFFF'
+        ctx.strokeStyle = BOARD_COLOR.white
         ctx.lineWidth = 1.2
         ctx.stroke()
         if (b.id === props.myId) {
@@ -87,7 +88,7 @@ function draw() {
     }
 
     const v = props.viewport
-    ctx.strokeStyle = '#4A2C2A'
+    ctx.strokeStyle = BOARD_COLOR.ink
     ctx.lineWidth = 1.5
     ctx.strokeRect(v.x * k + 0.75, v.y * k + 0.75, Math.max(2, v.w * k - 1.5), Math.max(2, v.h * k - 1.5))
 }

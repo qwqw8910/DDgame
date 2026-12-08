@@ -39,9 +39,11 @@
 // 手機點一下先預覽、同一格再點一下才放；滑鼠直接放。按鈕或雙指縮放（滾輪不縮放），放大後拖曳平移。
 import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
 import { PLAYER_MARKS } from '../data/gems.js'
+import { useGemViewport } from '../composables/useGemViewport.js'
 import { BOARD_COLOR, createImageCache, createClothCache, createPathPreview, createFlashDrawer, createBuilderSprites, scrollSidePanel } from './board/boardShared.js'
 import { createMonsterTween } from './board/monsterTween.js'
 import { createJuice } from './board/juice.js'
+import { createDrawGuard } from './board/drawGuard.js'
 import { drawBoard, drawTowers, drawBreaches, drawWallBars } from './board/drawGrid.js'
 import { drawGridMonsters } from './board/drawMonsters.js'
 import { drawShots } from './board/drawFx.js'
@@ -241,7 +243,7 @@ function onWheel(e) {
 }
 
 // ── 伺服器幀（5 幀 / 秒）──────────────────────────────────────────
-const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = useGemViewport().prefersReducedMotion.value // 進頁時的偏好（matchMedia 集中在 useGemViewport）
 const tween = createMonsterTween()
 const juice = createJuice(reducedMotion) // 打擊感：閃白、暴擊數字、震動、退場、技能特效
 const shots = []
@@ -294,8 +296,14 @@ function drawBuilders(view, cell, now, dt) {
 
 let lastDraw = 0
 
+// 繪圖出錯時：補間歸零、下一幀重畫，不讓錯誤每幀重複發生（最多 5 秒記一次 log）
+const guardDraw = createDrawGuard(() => { tween.reset(); dirty = true })
 function draw(now) {
     raf = requestAnimationFrame(draw)
+    guardDraw(() => drawFrame(now), now)
+}
+
+function drawFrame(now) {
     const dt = Math.min(0.05, (now - (lastDraw || now)) / 1000)
     lastDraw = now
     // view / catalog 是深層響應式（readonly reactive）；每幀繪製不需要追蹤，
