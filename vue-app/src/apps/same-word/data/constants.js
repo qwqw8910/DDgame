@@ -1,30 +1,35 @@
-// 稱號與 server/same-word/gameLogic.js 的 CHEMISTRY_TIERS 保持一致（伺服器傳 tierId 與同詞比例 value）
-export const APP_ID = 'same-word'
-export const MIN_PLAYERS = 2
-export const MAX_PLAYERS = 12
-export const WORD_MAX_LEN = 12
-export const WORD_PATTERN = /^[一-鿿A-Za-z]+$/
+// 前後端都要用的常數（人數、詞與段落規則、稱號、預設設定…）來自 server/protocol/same-word.json
+import shared from '@protocol/same-word.json'
 
-export const TIERS = {
-  soulmates:    { id: 'soulmates',  emoji: '💘', title: '天生一對', badge: 'badge-t1' },
-  telepathy:    { id: 'telepathy',  emoji: '✨', title: '心有靈犀', badge: 'badge-t2' },
-  'in-sync':    { id: 'in-sync',    emoji: '🤝', title: '默契十足', badge: 'badge-t3' },
-  compatible:   { id: 'compatible', emoji: '😊', title: '還算合拍', badge: 'badge-t4' },
-  'slow-burn':  { id: 'slow-burn',  emoji: '🌱', title: '慢熟型',   value: 40,  badge: 'badge-t5' },
-  'needs-work': { id: 'needs-work', emoji: '🔧', title: '需要磨合', badge: 'badge-t6' },
-  barely:       { id: 'barely',     emoji: '😅', title: '勉強同頻', badge: 'badge-t7' },
-  'near-miss':  { id: 'near-miss',  emoji: '🩹', title: '差點錯過', badge: 'badge-t8' },
-  rivals:       { id: 'rivals',     emoji: '💔', title: '死對頭',   value: 0,   badge: 'badge-enemy' },
+export const APP_ID = 'same-word'
+export const MIN_PLAYERS = shared.minPlayers
+export const MAX_PLAYERS = shared.maxPlayers
+export const WORD_MAX_LEN = shared.wordMaxLen
+export const WORD_PATTERN = new RegExp(shared.wordPattern)
+export const DEFAULT_OPTIONS = shared.defaultOptions
+
+// 稱號圖是前端素材，名稱、emoji 與門檻在共用 JSON
+const TIER_BADGES = {
+  soulmates: 'badge-t1',
+  telepathy: 'badge-t2',
+  'in-sync': 'badge-t3',
+  compatible: 'badge-t4',
+  'slow-burn': 'badge-t5',
+  'needs-work': 'badge-t6',
+  barely: 'badge-t7',
+  'near-miss': 'badge-t8',
+  rivals: 'badge-enemy',
 }
+export const TIERS = Object.fromEntries(shared.chemistryTiers.map(({ id, emoji, title }) => [id, { id, emoji, title, badge: TIER_BADGES[id] }]))
 export const tierOf = id => TIERS[id] ?? TIERS.rivals
 export const badgeUrl = name => `${import.meta.env.BASE_URL}same-word/${name}.webp`
 
-// 遊戲中先把結算用的徽章下載好，結算畫面才不會等圖或破圖
+// 遊戲中先把揭曉與結算用的圖下載好，結算畫面才不會等圖或破圖
 let _preloaded = false
 export function preloadBadges() {
   if (_preloaded || typeof Image === 'undefined') return
   _preloaded = true
-  const names = [...new Set(Object.values(TIERS).map(t => t.badge)), 'badge-unique', 'badge-outlier']
+  const names = [...new Set(Object.values(TIERS).map(t => t.badge)), 'badge-unique', 'badge-outlier', 'badge-loner', 'badge-magnet', 'fx-broken', 'fx-crown', 'fx-heart', 'fx-sparkle', 'fx-thread']
   for (const n of names) { const img = new Image(); img.decoding = 'async'; img.src = badgeUrl(n) }
 }
 
@@ -39,10 +44,10 @@ export function heatColor(value) {
 
 export const TIMER_PRESETS = [20, 30, 45, 60]
 export const ROUND_PRESETS = [3, 5, 7, 10]
-export const REACTIONS = ['🤣', '🤔', '👏']
-export const CONVERGE_MAX = 3
-export const CHAIN_ROUNDS = 6
-export const ALL_SAME_BONUS = 3
+export const REACTIONS = shared.reactions
+export const CONVERGE_MAX = shared.convergePoints.length
+export const CHAIN_ROUNDS = shared.chainRounds
+export const ALL_SAME_BONUS = shared.allSameBonus
 
 export function checkWord(raw) {
   const w = String(raw ?? '').trim()
@@ -58,9 +63,9 @@ export const MODE_CHOICES = [
   { id: 'relay', emoji: '💬', title: '接句模式', desc: '輪流快速接三個字，只看得到上一段，最後揭曉整段話' },
 ]
 
-// ── 接句模式（與 server/same-word/gameLogic.js 保持一致）──────────
-export const SEGMENT_LEN = 3
-export const SEGMENT_PUNCT = '，。！？、…～'
+// ── 接句模式 ────────────────────────────────────────────────────
+export const SEGMENT_LEN = shared.segmentLen
+export const SEGMENT_PUNCT = shared.segmentPunct
 export const TURN_PRESETS = [5, 8, 10, 15]
 export const LAP_PRESETS = [1, 2, 3, 4]
 
@@ -78,4 +83,13 @@ export function checkSegment(raw) {
   if (count !== SEGMENT_LEN) return `要剛好 ${SEGMENT_LEN} 個字（現在 ${count} 個，標點不算）`
   if (![...text].every(c => SEGMENT_PUNCT.includes(c) || /^[一-鿿A-Za-z0-9Ａ-Ｚａ-ｚ０-９]$/.test(c))) return '只能用中文、英文或數字'
   return ''
+}
+
+// 頂列進度與揭曉卡片上的輪次標籤
+export function roundLabel(view) {
+  const revealed = view.phase === 'revealed'
+  const last = view.rounds[view.rounds.length - 1]
+  if ((revealed ? last.kind : view.kind) === 'converge') return `終局挑戰 第 ${revealed ? last.attempt : view.attempt} 次`
+  if (view.options.mode === 'chain') return `接龍 第 ${view.promptIndex} / ${view.promptTotal} 輪`
+  return `第 ${view.promptIndex} / ${view.promptTotal} 題`
 }

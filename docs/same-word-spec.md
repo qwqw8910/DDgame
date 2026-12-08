@@ -1,6 +1,6 @@
 # 同詞相遇：題目驅動版（`same-word`）規格 v4
 
-> 狀態：v4 已實作（伺服器純邏輯 + socket + 前端），尚未在瀏覽器實機試玩 | 日期：2026-11-03
+> 狀態：v4 已實作（題目、接龍、接句三種模式） | 日期：2026-12-08
 > 參考：http://samewordgame.hikawa00.top/（同词相遇）、Herd Mentality（從眾牛）、Mind Meld
 > 房間：沿用 `server/room`（`registerRoomHandlers`），不修改共用模組
 
@@ -48,6 +48,43 @@ waiting ─開始→ writing ─全員送出／時間到→ revealed ─自動�
 - 沒有終局挑戰；`rounds`、`converge` 設定在此模式忽略，大廳自動隱藏。
 - 剩不到 2 位在場玩家時結束。
 
+### 2.1.2 接句模式（`mode: 'relay'`）
+
+大廳可切換的第三個模式。不計分、不算兩兩默契，只頒獎。
+
+```
+waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房主公布／時間到→ finished
+```
+
+**接句（`relay`）**
+
+- 開始時從題庫（`server/same-word/relayThemes.js`）抽一個主題，接句順序隨機打亂。總段數 = 開局人數 × `laps`。
+- 依順序輪流，每棒限時 `turnSeconds`。一段要剛好 3 個字（中文、英文或數字），標點 `，。！？、…～` 可夾在中間、不算字數，連標點最多 6 個字元。伺服器會去掉空白、把全形英數轉半形、半形 `, ? ! ~` 轉全形。
+- **盲接**：只有輪到的人看得到上一段（往回找最近一段沒卡住的）。其他人只看得到進度、每段是誰寫的、有沒有卡住，以及自己寫過的段落。
+- 時間到沒送出記成「卡住」，換下一位。倒數歸零後有 600 ms 網路寬限。
+
+**投票（`voting`）**
+
+- 揭曉整段話（卡住的段落跳過）。參與者可對別人的每一段按「讚」或「大便」，可改、可收回；不能投自己的或卡住的段落。
+- 投票中不下發票數，只下發投過票的人數。
+- 投票時間 = 60 秒 + 每段 0.6 秒（總和無條件進位到整秒），房主可提早公布。
+
+**結算獎項**（只計在場玩家，皆可並列；2 人以上時若全員並列就不頒）
+
+| 獎項 | 欄位 | 條件 |
+|---|---|---|
+| 神接手 | `best` | 各段收到的讚加總最多（> 0） |
+| 大便製造機 | `poop` | 收到的大便加總最多（> 0） |
+| 閃電手 | `fastest` | 平均送出時間最短（至少接成一段） |
+| 卡關王 | `stuck` | 卡住次數最多（> 0） |
+
+結算另列整段話（可複製）、每段的作者／秒數／票數，並標出讚數最高的段落（`bestSegments`）；資料中也有 `poopSegments`。
+
+**中途狀況**
+
+- 輪到的人離開：同一棒由下一位接手並重新計時。總段數不變。
+- 房主在 `relay` 或 `voting` 提前結束：直接進結算，`relay` 中結束就沒有投票。
+
 ### 2.2 詞的限制與「相同」判定
 
 不變：中文字與英文字母，1–12 字；英文不分大小寫，全形英文轉半形；不支援也不偵測簡體（「蘋果」≠「苹果」）；逾時未送出為空白，空白不等於任何詞。前後端都檢查，伺服器為準。
@@ -84,6 +121,19 @@ waiting ─開始→ writing ─全員送出／時間到→ revealed ─自動�
 
 結算榜：🏆 默契王（最高分，可並列）、🎯 終局結果、📊 分數榜、💘 最佳拍檔（比例最高且 > 0，最多 3 組）、💔 頭號死對頭（比例最低，需有高低差，2 人局不列，依雙方總同詞數再固定雜湊排序）、🦄 最特別（獨一無二最多次）、🤣 離譜王（收到最多 🤣）、🤝 個人默契指數（與所有人比例平均）、N×N 熱力圖。同分排序用固定雜湊，結果可重現。
 
+**圖片素材**（`vue-app/public/same-word/`，載入失敗不顯示破圖）
+
+| 圖 | 位置 |
+|---|---|
+| `badge-t1`–`t8` | 最佳拍檔的稱號徽章 |
+| `badge-unique`、`badge-outlier` | 最特別、離譜王 |
+| `fx-crown` | 默契王 |
+| `fx-heart`、`fx-thread` | 最佳拍檔的標題、第一組 |
+| `fx-broken` | 頭號死對頭的標題 |
+| `badge-magnet` | 個人默契指數最高者（可並列） |
+| `fx-sparkle` | 揭曉橫幅：全員同詞 |
+| `badge-loner` | 揭曉橫幅：沒有人想到一起 |
+
 ### 2.5 表情反應
 
 揭曉階段每人可對「別人的詞」貼一個 emoji（🤣 🤔 👏），可換、可收回，不能對自己、空白或已離場者。只下發每張卡收到的個數，不公開是誰貼的。不影響計分，🤣 用來頒離譜王。
@@ -92,11 +142,13 @@ waiting ─開始→ writing ─全員送出／時間到→ revealed ─自動�
 
 | 選項 | 值 | 預設 |
 |---|---|---|
-| `mode` | `prompts` / `chain` | `prompts` |
+| `mode` | `prompts` / `chain` / `relay` | `prompts` |
 | `rounds` | 3–10 題（僅題目模式） | 5 |
-| `timerSeconds` | 15–180 | 30 |
+| `timerSeconds` | 15–180（題目、接龍模式） | 30 |
 | `converge` | true / false（僅題目模式） | true |
-| `revealSeconds` | 5–60 | 10（大廳 UI 未開放，可由伺服器調整） |
+| `revealSeconds` | 5–60（題目、接龍模式） | 10（大廳 UI 未開放，可由伺服器調整） |
+| `turnSeconds` | 5–30 秒（僅接句模式，每一棒） | 8 |
+| `laps` | 1–5（僅接句模式，每人接幾次） | 2 |
 
 玩家數 2–12。房間模組不保存建房 options，由房主進房後用 `sw:set-options` 設定。
 
@@ -111,19 +163,42 @@ waiting ─開始→ writing ─全員送出／時間到→ revealed ─自動�
 ## 3. 架構
 
 ```
+server/protocol/
+  same-word.json      前後端共用常數：人數、詞與段落規則、稱號門檻、計分常數、預設設定
 server/same-word/
-  gameLogic.js        純函式：createGame / startGame / submitWord / settleRound / react / nextRound / finishNow / leavePlayer / buildResult / buildView
-  prompts.js          題庫（60 題）
-  index.js            registerNamespace：房間 hooks + sw:* 事件 + 書寫倒數／揭曉自動前進計時器
+  index.js            registerNamespace：房間 hooks + sw:* 事件 + 計時器（書寫／揭曉／接句／投票）
+  gameLogic.js        對外入口：重新匯出 logic/，並放跨模式分派 startGame / finishNow / leavePlayer
+  logic/
+    core.js           建局、設定、常數、共用工具
+    prompts.js        題目輪與終局：書寫、揭曉計分、反應、nextRound（接龍共用）
+    chain.js          接龍專屬規則：用過的詞、結束條件
+    relay.js          接句：換棒、逾時、投票
+    result.js         兩兩默契、結算榜、接句獎項、finishGame
+    view.js           buildView（每人專屬視圖）
+  prompts.js          題庫（題目、接龍模式）
+  relayThemes.js      接句主題
 server/tests/
   unit/same-word/gameLogic.test.js   單元測試
   integration/same-word.test.js      socket 整合測試
 vue-app/src/apps/same-word/
-  pages/              SameWordLobbyPage / SameWordRoomPage
-  components/         SwPrompt（題目／終局線索）、SwWriteBox、SwRevealBoard（逐組翻牌＋反應）、SwScoreboard、SwResultBoard、SwPairMatrix
-  composables/useSameWord.js
-  data/constants.js
+  manifest.js
+  pages/
+    SameWordLobbyPage.vue
+    SameWordRoomPage.vue     連線、暱稱遮罩、階段切換、toast
+  components/
+    SwLobbySettings.vue      大廳設定、玩法說明、預估分鐘數
+    SwPromptPhase.vue        題目／接龍的書寫＋揭曉
+      SwPrompt.vue、SwWriteBox.vue、SwRevealBoard.vue、SwScoreboard.vue
+    SwRelayPhase.vue         接句的輪寫＋投票
+      SwRelayTurn.vue、SwRelayStory.vue
+    SwResultBoard.vue        題目／接龍結算（含 SwPairMatrix.vue）
+    SwRelayResult.vue        接句結算
+    SwVoteIcon.vue、SwArt.vue（裝飾圖）
+  composables/        useSameWord.js、useNow.js（倒數用時間）
+  data/               constants.js、ui.js（共用樣式 class）
 ```
+
+依賴方向：`core ← result / chain ← prompts / relay ← view ← gameLogic`，不可反向引用。
 
 ### Socket 事件（namespace `/same-word`）
 
@@ -133,6 +208,10 @@ vue-app/src/apps/same-word/
 | C→S | `sw:start` / `sw:finish-now` / `sw:restart` / `sw:next-round` | 僅房主；`next-round` 僅揭曉階段，等同跳過倒數 |
 | C→S | `sw:submit` | `{ word }`（writing 可覆蓋） |
 | C→S | `sw:react` | `{ targetId, emoji }`（revealed；`emoji: null` 收回） |
+| C→S | `sw:segment` | `{ text }`（relay，僅輪到的人） |
+| C→S | `sw:vote` | `{ index, value }`（voting；`value` 為 `up` / `poop`，`null` 收回） |
+| C→S | `sw:end-voting` | 僅房主（voting） |
+| C→S | `sw:sync` | 索取自己的視圖 |
 | S→C | `sw:state` | 每人專屬視圖 |
 | S→C | `sw:error` / `sw:notice` | — |
 
@@ -140,16 +219,17 @@ vue-app/src/apps/same-word/
 
 - `writing`：只下發 `submitted`（誰已送出）與自己的詞；不下發送出時間、別人的詞、未來的題目。
 - `revealed` 後才下發該輪 `words`；反應只下發個數。
+- 接句：`relay` 中只有輪到的人拿到上一段（`relay.prev`）；`voting` 起才下發全部段落，票數到結算才公開。
 
 ---
 
 ## 4. 待辦與已知限制
 
-- 尚未瀏覽器實機試玩；逐組翻牌節奏、揭曉停留秒數、各題的同詞機率需實測後調整。
-- 題庫 60 題為初版，需試玩後汰換太開放或太冷門的題目；是否開放玩家自訂題目未定。
-- `docs/same-word-ui-assets-animation.md`、`docs/same-word-image-prompts.md` 仍是 v3 敘述（稱號與「與眾不同」），素材檔仍可沿用；音效與動畫細節待對照 v4 更新。
+- 逐組翻牌節奏、揭曉停留秒數、各題的同詞機率可依試玩回饋調整。
+- 題庫需依試玩結果汰換太開放或太冷門的題目；是否開放玩家自訂題目未定。
+- `docs/same-word-ui-assets-animation.md`、`docs/same-word-image-prompts.md` 仍是 v3 敘述（稱號與「與眾不同」）；現行素材用法見下方「圖片素材」。
 - 若要重做平衡：用 `game-designer` skill 寫模擬，調整終局分數與全員同詞加成。
 
 ---
 
-*最後更新：2026-11-03*
+*最後更新：2026-12-08*

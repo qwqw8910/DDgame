@@ -3,7 +3,9 @@
         <!-- 本輪結果橫幅（全部翻完才出現） -->
         <Transition enter-active-class="transition duration-500 ease-[cubic-bezier(.3,1.4,.5,1)] motion-reduce:transition-none"
             enter-from-class="opacity-0 scale-75">
-            <p v-if="done && banner" class="m-0 rounded-xl border border-border-glow bg-card px-3 py-2 text-center font-bold text-heading">{{ banner }}</p>
+            <p v-if="done && banner" class="m-0 flex items-center justify-center gap-2 rounded-xl border border-border-glow bg-card px-3 py-2 text-center font-bold text-heading">
+                <SwArt v-if="bannerArt" :key="bannerArt" :name="bannerArt" :size="40" />{{ banner }}
+            </p>
         </Transition>
 
         <!-- 詞卡：落單的先翻，最大的同詞組最後翻 -->
@@ -45,6 +47,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { GROUP_COLORS, REACTIONS, ALL_SAME_BONUS } from '../data/constants.js'
+import SwArt from './SwArt.vue'
 
 const props = defineProps({
     round: { type: Object, required: true },
@@ -88,6 +91,12 @@ watch(() => props.roundKey, play)
 onMounted(play)
 onUnmounted(() => clearInterval(_timer))
 
+// 橫幅配圖：全員同詞放閃光，沒有人想到一起放孤狼
+const bannerArt = computed(() => {
+    const r = props.round
+    if (r.allSame) return 'fx-sparkle'
+    return r.kind !== 'converge' && !r.groups.some(g => g.length >= 2) ? 'badge-loner' : ''
+})
 const banner = computed(() => {
     const r = props.round
     if (r.kind === 'converge') {

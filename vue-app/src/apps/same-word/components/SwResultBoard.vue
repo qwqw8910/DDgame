@@ -3,6 +3,7 @@
         <!-- 🏆 冠軍 -->
         <section class="rounded-2xl border border-border-glow bg-card p-4 text-center">
             <template v-if="result.winners.length">
+                <SwArt name="fx-crown" :size="56" class="mx-auto" />
                 <p class="m-0 text-sm text-label">🏆 默契王{{ result.winners.length > 1 ? '（並列）' : '' }}</p>
                 <p class="m-0 text-3xl font-extrabold text-heading">{{ result.winners.map(id => names[id]).join('、') }}</p>
                 <p class="m-0 mt-1 text-sm text-body">{{ result.scores[result.winners[0]] }} 分</p>
@@ -43,9 +44,9 @@
 
         <!-- 💘 最佳拍檔 -->
         <section v-if="result.bestPairs.length" class="game-card !p-3">
-            <h3 class="m-0 mb-2 text-base text-heading">💘 最佳拍檔</h3>
+            <h3 class="m-0 mb-2 flex items-center gap-1.5 text-base text-heading"><SwArt name="fx-heart" fallback="💘" />最佳拍檔</h3>
             <ul class="m-0 flex list-none flex-col gap-2 p-0">
-                <li v-for="p in result.bestPairs" :key="p.a + p.b" class="flex items-center gap-3">
+                <li v-for="(p, i) in result.bestPairs" :key="p.a + p.b" class="flex items-center gap-3">
                     <img v-if="!broken[tierOf(p.tierId).badge]" :src="badgeUrl(tierOf(p.tierId).badge)" alt="" width="48" height="48"
                         class="h-12 w-12 shrink-0 object-contain" @error="broken[tierOf(p.tierId).badge] = true" />
                     <span v-else class="grid h-12 w-12 shrink-0 place-items-center text-3xl" aria-hidden="true">{{ tierOf(p.tierId).emoji }}</span>
@@ -53,13 +54,14 @@
                         <p class="m-0 font-bold text-heading">{{ names[p.a] }} × {{ names[p.b] }}</p>
                         <p class="m-0 text-sm text-body">{{ tierOf(p.tierId).title }}・{{ p.total }} 題中有 {{ p.count }} 題同詞</p>
                     </div>
+                    <SwArt v-if="i === 0" name="fx-thread" :size="48" class="ml-auto" />
                 </li>
             </ul>
         </section>
 
         <!-- 💔 頭號死對頭 -->
         <section v-if="result.worstPairs.length" class="game-card !p-3">
-            <h3 class="m-0 mb-2 text-base text-heading">💔 頭號死對頭</h3>
+            <h3 class="m-0 mb-2 flex items-center gap-1.5 text-base text-heading"><SwArt name="fx-broken" fallback="💔" />頭號死對頭</h3>
             <ul class="m-0 flex list-none flex-col gap-1 p-0">
                 <li v-for="(p, i) in result.worstPairs" :key="p.a + p.b" class="text-heading"
                     :class="i === 0 ? 'text-xl font-extrabold' : 'text-base'">
@@ -92,7 +94,10 @@
             <h3 class="m-0 mb-2 text-base text-heading">🤝 個人默契指數</h3>
             <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
                 <li v-for="id in chemistryRanking" :key="id" class="flex items-center gap-2 text-sm">
-                    <span class="w-20 shrink-0 truncate text-body">{{ names[id] }}</span>
+                    <span class="flex w-24 shrink-0 items-center gap-1 text-body">
+                        <span class="truncate">{{ names[id] }}</span>
+                        <SwArt v-if="topChemistry > 0 && result.chemistry[id] === topChemistry" name="badge-magnet" />
+                    </span>
                     <span class="h-2.5 flex-1 overflow-hidden rounded-full bg-border">
                         <span class="block h-full rounded-full bg-[#FB7185]" :style="{ width: `${result.chemistry[id]}%` }"></span>
                     </span>
@@ -113,6 +118,7 @@
 import { computed, reactive } from 'vue'
 import { badgeUrl, tierOf } from '../data/constants.js'
 import SwPairMatrix from './SwPairMatrix.vue'
+import SwArt from './SwArt.vue'
 
 const props = defineProps({
     result: { type: Object, required: true },
@@ -126,4 +132,6 @@ const broken = reactive({})
 const ids = computed(() => Object.keys(props.result.chemistry))
 const maxScore = computed(() => Math.max(0, ...Object.values(props.result.scores)))
 const chemistryRanking = computed(() => [...ids.value].sort((a, b) => props.result.chemistry[b] - props.result.chemistry[a]))
+// 默契指數最高者（可並列）掛磁鐵
+const topChemistry = computed(() => Math.max(0, ...Object.values(props.result.chemistry)))
 </script>
