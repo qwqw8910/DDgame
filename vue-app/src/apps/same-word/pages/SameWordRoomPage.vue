@@ -4,6 +4,9 @@
 
         <RoomHeader title="同詞相遇" :room-id="roomState.roomId" :progress="headerProgress"
             @leave="goHome" @invite="handleCopyLink">
+            <template #actions="{ btnClass }">
+                <SwSoundButton :btn-class="btnClass" />
+            </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
                     :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
@@ -63,6 +66,7 @@
             </template>
         </main>
 
+        <ConfirmDialog />
 
         <Transition name="toast">
             <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
@@ -87,6 +91,10 @@ import SwPromptPhase from '../components/SwPromptPhase.vue'
 import SwRelayPhase from '../components/SwRelayPhase.vue'
 import SwResultBoard from '../components/SwResultBoard.vue'
 import SwRelayResult from '../components/SwRelayResult.vue'
+import SwSoundButton from '../components/SwSoundButton.vue'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
+import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { preloadBadges, roundLabel, MIN_PLAYERS, DEFAULT_OPTIONS } from '../data/constants.js'
 import { primaryBtn } from '../data/ui.js'
 
@@ -139,9 +147,34 @@ const headerProgress = computed(() => {
     return view.value?.round && ['writing', 'revealed'].includes(phase.value) ? roundLabel(view.value) : ''
 })
 
-function confirmFinish() {
-    const msg = phase.value === 'relay' ? '要提前結束嗎？會直接揭曉目前接到的部分。' : '要提前結算這一局嗎？'
-    if (confirm(msg)) finishNow()
+// ── 音效：伺服器確認收下我的詞／段落時 ────────────────────────────
+const { playSfx, startSfx, stopSfx } = useSameWordSfx()
+watch(view, (v, old) => {
+    if (!v || !old) return
+    const me = myId.value
+    if (old.phase === 'writing') {
+        // 最後一個送出的人會直接收到揭曉畫面，詞要從揭曉結果拿
+        const word = v.phase === 'writing' ? v.myWord : v.rounds[v.rounds.length - 1]?.words[me]
+        if (word && word !== old.myWord) playSfx('submit')
+    } else if (old.phase === 'relay' && old.relay?.writerId === me && v.relay?.done > old.relay.done) {
+        if (!v.relay.turns[old.relay.done]?.timeout) playSfx('submit')
+    }
+})
+
+// ── 確認對話框 ────────────────────────────────────────────────────
+const confirm = useConfirm()
+const PLAYING = ['writing', 'revealed', 'relay', 'voting']
+
+async function confirmFinish() {
+    const relay = phase.value === 'relay'
+    const ok = await confirm({
+        title: relay ? '要提前結束嗎？' : '要提前結算這一局嗎？',
+        message: relay ? '會直接揭曉目前接到的部分。' : '這一局會到此為止，直接看結算。',
+        confirmText: relay ? '提前結束' : '提前結算',
+        danger: true,
+    })
+    // 回答前局面可能已經結束
+    if (ok && PLAYING.includes(phase.value)) finishNow()
 }
 
 async function handleCopyLink() {
@@ -155,8 +188,12 @@ function goLobby() {
     router.push({ name: 'same-word' })
 }
 async function goHome() {
-    if (['writing', 'revealed', 'relay', 'voting'].includes(phase.value) && isParticipant.value
-        && !confirm('遊戲進行中離開，這一局你會被排除。確定要離開嗎？')) return
+    if (PLAYING.includes(phase.value) && isParticipant.value && !await confirm({
+        title: '確定要離開嗎？',
+        message: '遊戲進行中離開，這一局你會被排除。',
+        confirmText: '離開',
+        danger: true,
+    })) return
     await leaveRoom()
     goLobby()
 }
@@ -164,6 +201,7 @@ async function goHome() {
 // ── 初始化 ────────────────────────────────────────────────────────
 onMounted(() => {
     preloadBadges()
+    startSfx()
 
     const roomId = (route.query.id || '').toUpperCase()
     const nickname = route.query.nickname?.trim() || getSavedNickname()
@@ -182,6 +220,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     clearTimeout(_toastTimer)
+    stopSfx()
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>

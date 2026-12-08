@@ -93,3 +93,9 @@ export function roundLabel(view) {
   if (view.options.mode === 'chain') return `接龍 第 ${view.promptIndex} / ${view.promptTotal} 輪`
   return `第 ${view.promptIndex} / ${view.promptTotal} 題`
 }
+
+// 倒數急迫程度：剩 30% 以內提醒、剩 15% 或 3 秒以內告急（依比例，短倒數才不會全程紅色）
+export function timerUrgency(seconds, total) {
+  if (seconds / total <= 0.15 || Math.ceil(seconds) <= 3) return 'danger'
+  return seconds / total <= 0.3 ? 'warn' : 'normal'
+}

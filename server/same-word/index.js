@@ -51,16 +51,17 @@ function registerNamespace(io, db) {
     game._timer = setTimeout(() => {
       game._timer = null;
       if (getGame(roomId) !== game || game.phase !== 'writing') return;
-      settle(roomId, game);
+      // setTimeout 可能比 roundEndsAt 早幾毫秒觸發，揭曉時間至少算到截止點
+      settle(roomId, game, game.roundEndsAt);
     }, Math.max(0, game.roundEndsAt - Date.now()));
     game._timer.unref?.();
   }
 
-  function settle(roomId, game) {
+  // notBefore 只有倒數到期時要帶；全員提早送出就以當下起算揭曉停留時間
+  function settle(roomId, game, notBefore = 0) {
     clearTimers(game);
     try {
-      // setTimeout 可能比 roundEndsAt 早幾毫秒觸發，所以取較大者
-      L.settleRound(game, { now: Math.max(Date.now(), game.roundEndsAt ?? 0) });
+      L.settleRound(game, { now: Math.max(Date.now(), notBefore) });
     } catch (err) {
       console.error('[SameWord settle]', err);
       return;

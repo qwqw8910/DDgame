@@ -131,6 +131,8 @@ test('完整一局：設定 → 開局 → 書寫（別人的詞不外洩）→ 
   assert.deepEqual(a.view.rounds[0].lone, ['id-a']);
   assert.equal(a.view.nextStep, 'prompt');
   assert.ok(a.view.autoNextAt > Date.now());
+  // 全員提早送出：停留時間從揭曉當下起算，不能把剩下的作答時間也加進去
+  assert.ok(a.view.autoNextAt <= Date.now() + a.view.options.revealSeconds * 1000);
 
   emit(roomId, b, 'sw:react', { targetId: 'id-a', emoji: '🤣' });
   await until(() => a.view.rounds[0].reactions['id-a']?.['🤣'] === 1, 'reaction counted');
