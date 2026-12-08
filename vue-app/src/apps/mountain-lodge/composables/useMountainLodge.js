@@ -21,6 +21,7 @@ export function useMountainLodge() {
     keepCard:      (cardId, passTo) => emit('keep', { cardId, passTo }),
     autoPlay:      () => emit('autoplay'),
     endDiscussion: () => emit('end-discussion'),
+    readyToVote:   () => emit('ready-to-vote'),
     vote:          (targetId) => emit('vote', { targetId }),
     forceResult:   () => emit('force-result'),
     revealAbility: (targetId) => emit('reveal', { targetId }),

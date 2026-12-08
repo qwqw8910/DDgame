@@ -1,78 +1,45 @@
 <template>
     <div class="lodge-bg flex h-[100dvh] w-full flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]" :style="{ '--lodge-pattern': `url(${PATTERN_BG_IMG})` }">
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
-        <!-- Header -->
-        <header class="relative z-40 shrink-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 border-b border-border bg-header backdrop-blur-md">
-            <div class="flex items-center gap-1 min-w-0">
-                <button class="header-back-btn" aria-label="離開房間" @click="goHome">
-                    ←<span class="hidden sm:inline"> 離開</span>
+
+        <!-- 共用房間頂列；別館專屬按鈕（音效、故事、角色、備忘）放在 #actions -->
+        <RoomHeader title="山中別館" :room-id="roomState.roomId" :progress="inGame ? phaseLabel : ''"
+            @leave="goHome" @invite="handleCopyLink">
+            <template #actions="{ btnClass }">
+                <LodgeSoundPanel :btn-class="btnClass" />
+                <button type="button" :class="btnClass" title="故事背景" aria-label="故事背景" @click="openGuide('story')">📜</button>
+                <button type="button" :class="btnClass" title="角色介紹" aria-label="角色介紹" @click="openGuide('roles')">🎭</button>
+                <!-- 手機直式的備忘入口（桌面／橫向用右下角浮動按鈕），避免蓋住底部操作按鈕 -->
+                <button v-if="canTakeNotes" type="button" :class="[btnClass, 'relative side:hidden']" title="備忘錄" aria-label="備忘錄"
+                    :aria-expanded="showNotes" @click="showNotes = !showNotes">
+                    📝<span v-if="notes" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-neon-cyan" aria-hidden="true"></span>
                 </button>
-                <span class="font-bold text-heading truncate">山中別館 🏚️</span>
-            </div>
-            <div :class="['flex items-center gap-2 order-last w-full justify-center sm:order-none sm:w-auto', inGame ? 'max-sm:hidden' : '']">
-                <span class="font-mono font-semibold tracking-[3px] text-neon-purple-light">{{ roomState.roomId }}</span>
-                <span class="text-sm text-body">{{ roomState.players.length }}/{{ roomState.room?.max_players ?? '?' }} 人</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
+            </template>
+            <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
+                    :confirm-fn="confirm" :kick-locked-ids="kickLockedIds" kick-locked-hint="遊戲進行中無法踢出參賽者（離線的玩家會自動代傳）"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
-                <LodgeSoundPanel />
-                <button class="header-icon-btn" title="故事背景" aria-label="故事背景" @click="showStory = true">📜</button>
-                <button class="header-icon-btn" title="角色介紹" aria-label="角色介紹" @click="showRoles = true">🎭</button>
-                <button class="header-icon-btn" title="複製邀請連結" aria-label="複製邀請連結" @click="handleCopyLink">🔗</button>
-            </div>
-        </header>
+            </template>
+        </RoomHeader>
 
-        <!-- 故事背景（開場說明用） -->
-        <GameGuideModal v-model="showStory" title="📜 故事背景" confirm-text="關閉">
-            <div class="flex flex-col gap-3 leading-relaxed text-body">
-                <p class="m-0">故事發生在一座偏僻的山中別館。</p>
-                <p class="m-0">賓客受主人邀請來到別館，當晚主人被殺。警察無法立刻趕到，而最恐怖的是：<strong class="text-heading">殺人魔就在賓客之中</strong>。</p>
-                <p class="m-0">在警察到達之前，大家決定先把最可疑的人關進地下的鍋爐室。問題是，沒有人知道誰才是殺人魔。</p>
-                <p class="m-0">玩家只能依靠：</p>
-                <p class="m-0 text-center font-semibold text-heading">目擊情報 + 玩家說詞 + 角色能力 + 推理</p>
-                <p class="m-0">找出殺人魔躲在哪個地點。</p>
-            </div>
-        </GameGuideModal>
-
-        <!-- 角色介紹：圖片 + 能力 -->
-        <LodgeRoleGuide v-model="showRoles" :active-roles="view?.levelRoles ?? []" />
+        <!-- 說明彈窗：入口頁與房間頁共用同一套（房間頁會標示本局出現的角色） -->
+        <LodgeGuideModal v-model="showGuide" :initial-tab="guideTab" :active-roles="view?.levelRoles ?? []" />
 
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
-            <div class="text-5xl mb-3">🏚️</div>
             <span class="spinner mb-3.5"></span>
             <p class="text-body text-base">{{ state.loadingText || '連線中…' }}</p>
         </div>
 
-        <!-- 被踢出 / 無法加入 -->
-        <div v-else-if="state.kicked || (state.error && !roomState.room)" class="overlay">
-            <div class="overlay-card text-center">
-                <div class="text-4xl mb-2">🚪</div>
-                <p class="text-heading text-lg font-semibold mb-1">{{ state.kicked ? '你已離開房間' : '無法進入房間' }}</p>
-                <p class="text-body mb-4">{{ state.kicked || state.error }}</p>
-                <button class="btn-primary" @click="goLobby">回到入口</button>
-            </div>
-        </div>
+        <!-- 被踢出 / 無法加入（暱稱重複不算，留在暱稱遮罩上改名） -->
+        <RoomBlocked v-else-if="state.kicked || (state.error && !roomState.room && !nicknameTaken)" :kicked="!!state.kicked"
+            :message="state.kicked || state.error" @back="goLobby" />
 
         <!-- 暱稱遮罩 -->
-        <div v-else-if="showNicknameOverlay" class="overlay">
-            <div class="overlay-card">
-                <div class="section-header mb-4">
-                    <div class="section-icon">👤</div>
-                    <h2 class="neon-heading text-xl">輸入你的暱稱</h2>
-                    <p class="text-sm text-body m-0">讓朋友知道你是誰！</p>
-                </div>
-                <div class="input-wrapper mb-3">
-                    <span class="input-icon">✏️</span>
-                    <input v-model="overlayNickname" ref="overlayInputRef" class="game-input" type="text"
-                        placeholder="你的暱稱…" maxlength="12" aria-label="暱稱" autocomplete="off"
-                        @keydown.enter="joinWithNickname" />
-                </div>
-                <button class="btn-primary" @click="joinWithNickname">加入房間 🚀</button>
-            </div>
-        </div>
+        <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
+            title="山中別館" :room-id="(route.query.id || '').toUpperCase()" :max-length="NICKNAME_MAX"
+            @submit="joinWithNickname" />
 
         <main v-else-if="roomState.room && view"
             :class="inGame
@@ -85,22 +52,19 @@
             </div>
 
             <!-- 觀戰提示 -->
-            <div v-if="roomState.isSpectator" class="game-card shrink-0 flex flex-wrap items-center justify-between gap-2 py-3" role="status">
-                <span class="text-label">👀 你正在觀戰（牌局進行中），看不到任何人的手牌。</span>
-                <button v-if="roomState.spectatorCanJoin || phase === 'lobby'" class="btn-primary btn-full sm:w-auto"
-                    @click="upgradeFromSpectator">加入下一局</button>
-            </div>
+            <RoomSpectatorBar v-if="roomState.isSpectator" class="shrink-0"
+                :can-join="roomState.spectatorCanJoin || phase === 'lobby'"
+                message="你正在觀戰（牌局進行中），看不到任何人的手牌。" @join="upgradeFromSpectator" />
 
             <!-- ═════════════ 大廳 ═════════════ -->
             <LodgeLobbyPanel v-if="phase === 'lobby'" :view="view" :room-state="roomState"
-                :need-players="needPlayers" :player-limit="playerLimit"
-                @copy-link="handleCopyLink" @settings="setSettings" @start="startGame" />
+                :need-players="needPlayers" :player-limit="playerLimit" :pending="pending"
+                @copy-link="handleCopyLink" @settings="setSettings" @start="guard(startGame)" />
 
             <!-- ═════════════ 牌局進行中 / 結算 ═════════════ -->
             <template v-else>
                 <!-- 狀態列 -->
-                <LodgeStatusBar :view="view" :phase="phase" :phase-label="phaseLabel" :phase-hint="phaseHint"
-                    :remaining="remaining" :is-my-turn="isMyTurn" :can-act-now="canActNow" :name-of="nameOf" />
+                <LodgeStatusBar />
 
                 <!-- 4×2 場地盤面（左／上）+ 我的操作區（右／下）：整塊固定在視窗內，不捲動 -->
                 <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,42%)] gap-2 side:grid-cols-[minmax(0,1fr)_clamp(300px,32vw,400px)] side:grid-rows-1">
@@ -118,6 +82,7 @@
                             :voted="phase === 'voting' && view.votedIds.includes(p.id)"
                             :vote-count="showVoteCounts ? result.voteCounts[p.id] : null"
                             :boiler="!!result && result.boilerIds.includes(p.id)"
+                            :pass-step="result ? null : passStepOf(p.id)"
                             :reveal-delay="revealDelayOf(i)"
                             @select="selectSeat(p.id)" />
                         <div v-else class="rounded-xl border border-dashed border-border/40" aria-hidden="true"></div>
@@ -127,6 +92,7 @@
                         :selectable="isSeatSelectable(LODGE_ROOM_ID)" :selected="isSeatSelected(LODGE_ROOM_ID)"
                         :vote-count="showVoteCounts ? result.voteCounts[LODGE_ROOM_ID] : null"
                         :boiler="!!result && result.boilerIds.includes(LODGE_ROOM_ID)"
+                        :pass-step="result ? null : passStepOf(LODGE_ROOM_ID)"
                         :reveal-delay="revealDelayOf(boardSlots.length)"
                         @select="selectSeat(LODGE_ROOM_ID)" />
                     <LodgeBoiler :cards="result ? result.boilerIds.map(cardOf) : []"
@@ -143,58 +109,47 @@
                 <PartyAwards v-if="phase === 'result' && result" :key="view.gameNo" :awards="result.awards" :name-of="nameOf"
                     title="山中別館・本局頒獎" :delay="2500" :hold="!!revealEvent" @card="play('myTurn')" />
 
-                <!-- 我的區域 -->
-                <LodgeMyArea v-if="view.me && !result"
-                    v-model:keep-choice="keepChoice" v-model:ability-open="abilityOpen" v-model:accuse-choice="accuseChoice"
-                    :view="view" :phase="phase" :my-id="myId" :remaining="remaining"
-                    :is-my-turn="isMyTurn" :my-hand="myHand" :is-last-player="isLastPlayer"
-                    :can-confirm-pass="canConfirmPass" :pass-locked="passLocked" :vote-choice="voteChoice"
-                    :ability-role="abilityRole" :show-ability-panel="showAbilityPanel"
-                    :lawyer-target="lawyerTarget" :detective-targets="detectiveTargets"
-                    :name-of="nameOf" :location-of="locationOf" :target-name="targetName"
-                    @confirm-pass="confirmPass" @confirm-vote="confirmVote"
-                    @confirm-accuse="confirmAccuse" @confirm-butler="confirmButler"
-                    @reveal-ability="revealAbility()" @show-aside="showAside" />
+                <!-- 我的區域（各階段的操作面板在內部，資料由 useLodgeRoom 的 context 提供） -->
+                <LodgeMyArea v-if="view.me && !result" />
 
                 <!-- 房主控制 -->
                 <section v-if="roomState.isHost && hostControlsVisible" class="flex flex-wrap gap-2 justify-center">
-                    <button v-if="phase === 'passing' && actorOffline" class="btn-secondary" @click="autoPlay">
-                        代 {{ nameOf(view.actorId) }}（離線）隨機傳牌
+                    <button v-if="phase === 'passing' && actorOffline" class="btn-secondary" :disabled="pending" @click="autoPlay">
+                        代 {{ nameOf(view.actorId) }}（離線）立刻隨機傳牌
                     </button>
-                    <button v-if="phase === 'discussion'" class="btn-secondary" @click="endDiscussion">提前進入投票 ⏭️</button>
-                    <button v-if="phase === 'voting'" class="btn-secondary" @click="forceResult">強制開票</button>
-                    <button v-if="phase === 'reveal'" class="btn-secondary" @click="forceResult">直接結算 ⏭️</button>
+                    <button v-if="phase === 'discussion'" class="btn-secondary" :disabled="pending" @click="endDiscussion">提前進入投票</button>
+                    <button v-if="phase === 'voting'" class="btn-secondary" :disabled="pending" @click="forceResult">強制開票</button>
+                    <button v-if="phase === 'reveal'" class="btn-secondary" :disabled="pending" @click="forceResult">直接結算</button>
                 </section>
 
                 <!-- 開票與結算：誰投了哪裡全部公開，能力公開即時顯示 -->
-                <LodgeBallots v-if="showBallots" :view="view" :phase="phase" :ballots="ballots"
-                    :voided-ids="voidedIds" :merchant-ids="merchantIds"
-                    :name-of="nameOf" :location-of="locationOf" :reveal-text="revealText" />
+                <LodgeBallots v-if="showBallots" />
 
-                <!-- 傳牌紀錄：進行中只顯示自己的動作，完整紀錄於結算時由回放公開 -->
-                <section v-if="myPassLog.length && phase !== 'result'" class="game-card py-3">
-                    <h3 class="m-0 mb-2 text-sm font-semibold text-label">我的傳牌紀錄</h3>
-                    <ol class="m-0 pl-5 text-sm text-body leading-relaxed">
-                        <li v-for="l in myPassLog" :key="l.step">
-                            {{ nameOf(l.from) }} → {{ l.to === 'lodge-room' ? '客房' : nameOf(l.to) }}
-                        </li>
-                    </ol>
+                <!-- 傳牌路線：誰把牌傳給誰是公開資訊（牌的內容與留了哪張，結算時由回放揭露） -->
+                <section v-if="passLog.length && ['discussion', 'voting', 'reveal'].includes(phase)" class="game-card py-3">
+                    <h3 class="m-0 mb-2 text-sm font-semibold text-label">傳牌路線（公開）</h3>
+                    <LodgePassRoute />
                 </section>
 
                     <!-- 結算：真相回放（全螢幕面板）與再來一局 -->
                     <section v-if="phase === 'result' && result" class="flex shrink-0 flex-col gap-2">
-                        <button class="btn-primary btn-full" @click="showReplay = true">🔍 真相回放</button>
-                        <button v-if="roomState.isHost" class="btn-secondary btn-full" @click="playAgain">再來一局 🔄</button>
+                        <button class="btn-primary btn-full" @click="showReplay = true">真相回放</button>
+                        <button v-if="roomState.isHost" class="btn-secondary btn-full" :disabled="pending" @click="playAgain">再來一局</button>
                         <p v-else class="m-0 text-center text-sm text-body">等待房主開啟下一局…</p>
                     </section>
                 </div>
                 </div>
 
                 <!-- 真相回放：全螢幕面板，面板內部捲動 -->
-                <LodgeReplayModal v-if="phase === 'result' && result && showReplay" :result="result"
-                    :players="roomState.players" :locations="view.locations"
-                    :reveal-text="revealText" :card-names="cardNames" @close="showReplay = false" />
+                <LodgeReplayModal v-if="phase === 'result' && result && showReplay" :result="result" @close="showReplay = false" />
             </template>
+        </main>
+
+        <!-- 已進房但還沒收到第一包 state：先佔好 4×2 盤面的位置，版面不會跳動 -->
+        <main v-else-if="roomState.room" class="flex min-h-0 w-full flex-1 flex-col gap-2 p-2 sm:p-3" aria-busy="true" aria-label="載入牌桌中">
+            <div class="grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-[clamp(4px,1vw,12px)]">
+                <div v-for="i in 8" :key="i" class="animate-pulse rounded-xl bg-card-solid" aria-hidden="true"></div>
+            </div>
         </main>
 
         <!-- 階段切換的眼皮轉場 -->
@@ -205,113 +160,103 @@
         <LodgeRevealModal :event="revealEvent" @close="nextReveal" />
 
         <!-- 備忘錄：開局到結算隨時可寫（只存在這個瀏覽器） -->
-        <LodgeNotes v-if="phase !== 'lobby' && view?.me" v-model:open="showNotes" v-model:notes="notes" />
+        <LodgeNotes v-if="canTakeNotes" v-model:open="showNotes" v-model:notes="notes" />
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <ConfirmDialog />
+        <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
-import GameGuideModal from '@/shared/components/GameGuideModal.vue'
+import RoomHeader from '@/shared/components/room/RoomHeader.vue'
+import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
+import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
+import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import AppToast from '@/shared/components/AppToast.vue'
+import PartyAwards from '@/shared/components/PartyAwards.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
+import { useToast } from '@/shared/composables/useToast.js'
 import { useMountainLodge } from '../composables/useMountainLodge.js'
 import { useLodgeDarkTheme } from '../composables/useLodgeDarkTheme.js'
-import { useLodgeView } from '../composables/useLodgeView.js'
-import { useRevealQueue } from '../composables/useRevealQueue.js'
-import { useLodgeCues } from '../composables/useLodgeCues.js'
-import { useLodgeActions } from '../composables/useLodgeActions.js'
-import { useLodgeNotes } from '../composables/useLodgeNotes.js'
+import { useLodgeRoom } from '../composables/useLodgeRoom.js'
+import { useSound } from '../composables/useSound.js'
 import LodgeSoundPanel from '../components/LodgeSoundPanel.vue'
 import LodgeEyelids from '../components/LodgeEyelids.vue'
 import LodgeSeat from '../components/LodgeSeat.vue'
 import LodgeBoiler from '../components/LodgeBoiler.vue'
-import LodgeRoleGuide from '../components/LodgeRoleGuide.vue'
+import LodgeGuideModal from '../components/LodgeGuideModal.vue'
 import LodgeRevealModal from '../components/LodgeRevealModal.vue'
 import LodgePhaseBanner from '../components/LodgePhaseBanner.vue'
 import LodgeLobbyPanel from '../components/LodgeLobbyPanel.vue'
 import LodgeStatusBar from '../components/LodgeStatusBar.vue'
 import LodgeResultBanner from '../components/LodgeResultBanner.vue'
-import PartyAwards from '@/shared/components/PartyAwards.vue'
-import { useSound } from '../composables/useSound.js'
 import LodgeMyArea from '../components/LodgeMyArea.vue'
 import LodgeBallots from '../components/LodgeBallots.vue'
+import LodgePassRoute from '../components/LodgePassRoute.vue'
 import LodgeReplayModal from '../components/LodgeReplayModal.vue'
 import LodgeNotes from '../components/LodgeNotes.vue'
-import { PATTERN_BG_IMG, ROLES, LODGE_ROOM, LODGE_ROOM_ID } from '../data/constants.js'
+import { PATTERN_BG_IMG, ROLES, LODGE_ROOM, LODGE_ROOM_ID, NICKNAME_MAX } from '../data/constants.js'
 
 const route = useRoute()
 const router = useRouter()
+const confirm = useConfirm()
+const { toast, showToast } = useToast()
 
+const api = useMountainLodge()
 const {
-    state, roomState, connect, setSettings, startGame, keepCard, autoPlay, endDiscussion,
-    vote, forceResult, playAgain, clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator, revealAbility, showAside,
-} = useMountainLodge()
+    state, roomState, connect, setSettings, startGame, clearError, clearNotice, disconnect, copyInviteLink,
+    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
+} = api
 
 // ── 主題（固定深色）──────────────────────────────────────────────
 useLodgeDarkTheme()
 
-// ── 故事背景 ──────────────────────────────────────────────────────
-const showStory = ref(false)
-const showRoles = ref(false)
+// ── 視圖衍生資料與操作（建立順序固定在 useLodgeRoom 內，並 provide 給子元件）──
+const {
+    view, phase, result, myId, needPlayers, playerLimit, nameOf, locationOf, cardOf,
+    boardSlots, inGame, passLog, passStepOf, actorOffline, hostControlsVisible,
+    abilityRole, showVoteCounts, showBallots, canActNow, iWon, phaseLabel, resultReason, remaining,
+    revealEvent, nextReveal, revealDelayOf, phaseBanner,
+    showReplay, showNotes, notes, pending, guard,
+    isSeatSelectable, isSeatSelected, selectSeat,
+    autoPlay, endDiscussion, forceResult, playAgain,
+} = useLodgeRoom({ api, showToast, confirm })
 
-// ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
+const { play } = useSound()
+
+// ── 說明彈窗（入口頁同一套）──────────────────────────────────────
+const showGuide = ref(false)
+const guideTab = ref('story')
+function openGuide(tab) {
+    guideTab.value = tab
+    showGuide.value = true
 }
+
+const canTakeNotes = computed(() => phase.value !== 'lobby' && !!view.value?.me)
+// 遊戲進行中不能踢參賽者：一人被踢等於一人離開，改由離線代傳處理
+const kickLockedIds = computed(() =>
+    phase.value !== 'lobby' && phase.value !== 'result' ? (view.value?.order ?? []) : [])
 
 // ── 暱稱遮罩 ──────────────────────────────────────────────────────
 const showNicknameOverlay = ref(false)
-const overlayNickname = ref('')
-const overlayInputRef = ref(null)
-
-function joinWithNickname() {
-    const nickname = overlayNickname.value.trim()
-    if (!nickname) { showToast('請輸入暱稱！', 'error'); return }
+// 進房時暱稱被用走了：留在遮罩上換一個，而不是丟到「無法進入」
+const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
+function joinWithNickname(nickname) {
+    clearError()
     saveNickname(nickname)
     showNicknameOverlay.value = false
     connect((route.query.id || '').toUpperCase(), nickname, false)
 }
 
-// ── 視圖衍生資料與操作 ────────────────────────────────────────────
-// 呼叫順序有相依性：後面的 composable 會用到前面宣告的 ref
-const game = useLodgeView({ state, roomState })
-const {
-    view, phase, result, myId, needPlayers, playerLimit, nameOf, locationOf, cardOf,
-    boardSlots, inGame, myPassLog, isMyTurn, myHand, isLastPlayer, actorOffline, hostControlsVisible,
-    abilityRole, voidedIds, merchantIds, lawyerTarget, detectiveTargets, targetName,
-    revealText, cardNames, showVoteCounts, showBallots, ballots, canActNow, iWon,
-    phaseLabel, phaseHint, resultReason, remaining,
-} = game
-
-const showReplay = ref(false)
-const { play } = useSound()
-watch(phase, p => { if (p !== 'result') showReplay.value = false })
-
-const { revealEvent, nextReveal } = useRevealQueue(game)
-const { revealDelayOf, phaseBanner } = useLodgeCues({ ...game, roomState, revealEvent, showToast })
-
-const {
-    abilityOpen, showAbilityPanel, accuseChoice, confirmAccuse, confirmButler,
-    keepChoice, passLocked, canConfirmPass, confirmPass,
-    voteChoice, confirmVote, isSeatSelectable, isSeatSelected, selectSeat,
-} = useLodgeActions({ ...game, keepCard, vote, revealAbility })
-
 // ── 眼皮轉場：只在第一次進入牌局（開局）時播放 ──────────────────
 const blinkKey = ref(0)
 watch(phase, (p, old) => { if (old === 'lobby' && p === 'passing') blinkKey.value++ })
-
-const { showNotes, notes } = useLodgeNotes({ view, roomState })
 
 // ── 通知 / 錯誤 ───────────────────────────────────────────────────
 watch(() => state.notice, (msg) => {
@@ -321,9 +266,9 @@ watch(() => state.error, (msg) => {
     if (msg && roomState.room) { showToast(msg, 'error'); clearError() }
 })
 
-function handleCopyLink() {
-    copyInviteLink()
-    showToast('邀請連結已複製 🔗', 'success')
+async function handleCopyLink() {
+    if (await copyInviteLink()) showToast('邀請連結已複製', 'success')
+    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
 }
 
 // ── 離開 ──────────────────────────────────────────────────────────
@@ -332,9 +277,11 @@ function goLobby() {
     router.push({ name: 'mountain-lodge' })
 }
 async function goHome() {
-    const inGame = phase.value !== 'lobby' && !!view.value?.me
-    const msg = inGame ? '離開房間會中止本局，確定要離開嗎？' : '確定要離開房間嗎？離開後再進來會是全新的人。'
-    if (!confirm(msg)) return
+    const playing = phase.value !== 'lobby' && phase.value !== 'result' && !!view.value?.me
+    const ok = await confirm(playing
+        ? { title: '要離開牌局嗎？', message: '離開後你的位置會由系統代傳／棄票，其他人可以繼續（在線玩家剩不到 2 位才會中止），你無法再回到這一局。', confirmText: '離開', danger: true }
+        : { title: '確定要離開房間嗎？', message: '離開後再進來會是全新的人。', confirmText: '離開', danger: true })
+    if (!ok) return
     await leaveRoom()
     goLobby()
 }
@@ -350,7 +297,6 @@ onMounted(() => {
 
     if (!nickname) {
         showNicknameOverlay.value = true
-        nextTick(() => overlayInputRef.value?.focus())
         return
     }
 
@@ -362,7 +308,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-    clearTimeout(_toastTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>

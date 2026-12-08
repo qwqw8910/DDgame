@@ -8,10 +8,10 @@
             <p v-if="hint" class="m-0 mt-3 text-base text-ink-muted">{{ hint }}</p>
 
             <label for="nick-gate-input" class="mt-5 block text-base text-ink">你的暱稱</label>
-            <input id="nick-gate-input" ref="inputRef" v-model="nickname" type="text" maxlength="12" autocomplete="nickname"
+            <input id="nick-gate-input" ref="inputRef" v-model="nickname" type="text" :maxlength="maxLength" autocomplete="nickname"
                 enterkeyhint="go" :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? 'nick-gate-error' : undefined"
                 class="mt-2 h-12 w-full rounded-inset border-0 bg-fill px-4 text-lg text-ink shadow-[inset_0_0_0_1px_var(--color-hairline)] outline-none placeholder:text-ink-faint focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)] aria-invalid:shadow-[inset_0_0_0_2px_var(--color-brand)]"
-                placeholder="最多 12 個字" @input="error = ''" />
+                :placeholder="`最多 ${maxLength} 個字`" @input="error = ''" />
             <p v-if="error" id="nick-gate-error" class="m-0 mt-2 text-base text-brand-ink" role="alert">{{ error }}</p>
 
             <button type="submit"
@@ -32,6 +32,8 @@ const props = defineProps({
     hint: { type: String, default: '' },
     // 伺服器退回的錯誤（例如暱稱重複），顯示在欄位下方
     serverError: { type: String, default: '' },
+    // 暱稱長度上限（各遊戲不同，預設 12）
+    maxLength: { type: Number, default: 12 },
 })
 
 const emit = defineEmits(['submit'])

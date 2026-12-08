@@ -291,7 +291,25 @@ test('各 Level 人數上限；超過時拒絕開局', () => {
   assert.doesNotThrow(() => L.startGame(L.createLobby({ level: 8 }), ids(6)));
 });
 
-test('Level 3、5–8 至少 4 人（SOLO_TEST 時不限）', { skip: L.SOLO_TEST }, () => {
+// 單人試玩旗標只看環境變數 LODGE_SOLO_TEST=1；測試內臨時開啟
+function withSolo(fn) {
+  const prev = process.env.LODGE_SOLO_TEST;
+  process.env.LODGE_SOLO_TEST = '1';
+  try { return fn(); } finally {
+    if (prev === undefined) delete process.env.LODGE_SOLO_TEST; else process.env.LODGE_SOLO_TEST = prev;
+  }
+}
+
+test('預設（未設 LODGE_SOLO_TEST）1–2 人不能開局，view 帶人數範圍', () => {
+  assert.equal(L.isSoloTest(), false);
+  assert.throws(() => L.startGame(L.createLobby({ level: 1 }), ids(1)), { code: 'NOT_ENOUGH' });
+  assert.throws(() => L.startGame(L.createLobby({ level: 4 }), ids(2)), { code: 'NOT_ENOUGH' });
+  const v = L.buildView(L.createLobby({ level: 3 }), null);
+  assert.equal(v.minPlayers, 4);
+  assert.equal(v.maxPlayers, 6);
+});
+
+test('Level 3、5–8 至少 4 人（solo 模式不限）', () => {
   for (const level of [3, 5, 6, 7, 8]) {
     assert.throws(() => L.startGame(L.createLobby({ level }), ids(3)), { code: 'NOT_ENOUGH' });
   }
@@ -375,7 +393,7 @@ test('開票階段視圖：能力資格只給持有者；票與公開能力全�
   assert.equal(JSON.stringify(L.buildView(g, 'p3')).includes('"kind":"killer"'), false);
 });
 
-test('單人試玩：1 人可完整跑完傳牌 → 投票 → 結算', { skip: !L.SOLO_TEST }, () => {
+test('單人試玩（LODGE_SOLO_TEST=1）：1 人可完整跑完傳牌 → 投票 → 結算', () => withSolo(() => {
   for (const level of L.LEVELS) {
     const g = L.createLobby({ level });
     L.startGame(g, ['p1']);
@@ -388,7 +406,7 @@ test('單人試玩：1 人可完整跑完傳牌 → 投票 → 結算', { skip: 
     const r = L.resolveGame(g);
     assert.equal(r.boilerIds[0], 'p1');
   }
-});
+}));
 
 test('閱牌倒數：發牌時設定解鎖時間，時間未到不能傳牌，傳牌後下一位重新倒數', () => {
   const g = L.createLobby({ level: 1 });
@@ -463,7 +481,7 @@ test('自動開票：有投票權的人離線時要等；全員都沒有投票�
   assert.equal(L.isVotingComplete(g, only('p1', 'p2')), true);
   assert.equal(L.isVotingComplete(g, only('p1', 'p2', 'p3')), false);
 
-  const solo = discussing(7, ['butler']);
+  const solo = withSolo(() => discussing(7, ['butler']));
   L.revealAbility(solo, 'p1');
   L.beginVoting(solo);
   assert.equal(L.isVotingComplete(solo, only('p1')), true);
@@ -471,4 +489,27 @@ test('自動開票：有投票權的人離線時要等；全員都沒有投票�
 
 test('沒有律師 / 富商的 Level 不需要開票階段', () => {
   assert.deepEqual(L.LEVELS.filter(L.hasRevealPhase), [3, 5, 7, 8]);
+});
+
+test('投票有時限；可改票；ready-to-vote 過半才算', () => {
+  const g = discussing(1, ['killer', 'guest', 'guest']);
+  const t0 = 1_000_000;
+  L.beginVoting(g, t0);
+  assert.equal(g.endsAt, t0 + L.config.votingSeconds * 1000);
+  L.castVote(g, 'p1', 'p2');
+  L.castVote(g, 'p1', 'p3');
+  assert.equal(g.votes.p1, 'p3');
+});
+
+test('ready-to-vote：連線玩家過半才提早投票', () => {
+  const g = discussing(1, ['killer', 'guest', 'guest', 'guest']);
+  const online = () => true;
+  assert.equal(L.toggleReady(g, 'p1'), true);
+  assert.equal(L.isMajorityReady(g, online), false);
+  L.toggleReady(g, 'p2');
+  assert.equal(L.isMajorityReady(g, online), false); // 2/4 不算過半
+  L.toggleReady(g, 'p3');
+  assert.equal(L.isMajorityReady(g, online), true);
+  assert.equal(L.toggleReady(g, 'p3'), false); // 再按一次取消
+  assert.deepEqual(L.buildView(g, 'p4').readyIds.sort(), ['p1', 'p2']);
 });

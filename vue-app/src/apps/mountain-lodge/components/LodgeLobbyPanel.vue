@@ -1,8 +1,7 @@
 <template>
     <section class="game-card animate-slide-up flex flex-col gap-5 w-full lg:max-w-xl lg:mx-auto">
         <div class="section-header">
-            <div class="section-icon">🏠</div>
-            <h2 class="neon-heading text-[22px]">等待玩家加入</h2>
+                        <h2 class="neon-heading text-[22px]">等待玩家加入</h2>
             <p class="text-sm text-body m-0">Level {{ view.level }} 需要 {{ needPlayers }} ～ {{ playerLimit }} 人</p>
         </div>
 
@@ -33,7 +32,7 @@
                 難度
                 <select class="game-input cursor-pointer" :value="view.level"
                     @change="$emit('settings', { level: Number($event.target.value) })">
-                    <option v-for="l in LEVEL_CHOICES" :key="l.value" :value="l.value">{{ l.label }}（{{ l.players }}・{{ l.desc }}）</option>
+                    <option v-for="l in levelOptions" :key="l.value" :value="l.value">{{ l.text }}</option>
                 </select>
             </label>
             <label class="flex flex-col gap-1 text-sm text-label">
@@ -45,18 +44,19 @@
             </label>
         </fieldset>
 
-        <p v-if="roomState.players.length < needPlayers" class="text-center text-sm text-body m-0">
-            還需要 {{ needPlayers - roomState.players.length }} 人才能開始
+        <template v-if="roomState.isHost">
+            <button class="btn-primary btn-full" :disabled="!!blockReason || pending" @click="$emit('start')">
+                {{ pending ? '送出中…' : '開始遊戲' }}
+            </button>
+            <!-- 無法開始的原因放在按鈕正下方 -->
+            <p v-if="blockReason" class="m-0 text-center text-sm text-ruby" role="alert">{{ blockReason }}</p>
+        </template>
+        <p v-else class="text-center text-body m-0">
+            {{ blockReason || '等待房主開始遊戲…' }}
         </p>
-        <p v-else-if="roomState.players.length > playerLimit" class="text-center text-sm text-ruby m-0" role="alert">
-            Level {{ view.level }} 最多 {{ playerLimit }} 人，請改選其他難度
-        </p>
-        <button v-if="roomState.isHost" class="btn-primary btn-full"
-            :disabled="roomState.players.length < needPlayers || roomState.players.length > playerLimit" @click="$emit('start')">開始遊戲 🚀</button>
-        <p v-else class="text-center text-body m-0">等待房主開始遊戲…</p>
 
         <details class="text-sm text-body">
-            <summary class="cursor-pointer text-label">📖 玩法簡介</summary>
+            <summary class="cursor-pointer text-label">玩法簡介</summary>
             <ol class="mt-2 pl-5 leading-relaxed">
                 <li>每人拿到一個地點，角色牌蓋在自己的地點上；多出的一張會放進「客房」。</li>
                 <li>傳牌：抽 2 張、留 1 張，另一張傳給任一尚無角色的人，並用語音說出「目擊情報」（可以說謊）。</li>
@@ -69,12 +69,28 @@
 </template>
 
 <script setup>
-import { LEVEL_CHOICES, DISCUSSION_CHOICES } from '../data/constants.js'
+import { computed } from 'vue'
+import { LEVEL_CHOICES, LEVEL_PLAYERS, DISCUSSION_CHOICES, REVEAL_SECONDS } from '../data/constants.js'
 
-defineProps({
-    view: Object, roomState: Object, needPlayers: Number, playerLimit: Number,
+const props = defineProps({
+    view: Object, roomState: Object, needPlayers: Number, playerLimit: Number, pending: Boolean,
 })
 defineEmits(['copy-link', 'settings', 'start'])
 
-const REVEAL_SECONDS = 20 // 與 server REVEAL_SECONDS 對應（僅用於說明文字）
+const count = computed(() => props.roomState.players.length)
+
+// 難度選單依目前人數標示是否可開局；不符合的排在後面但仍可選（房主可能還在等人）
+const levelOptions = computed(() => LEVEL_CHOICES
+    .map(l => {
+        const [min, max] = LEVEL_PLAYERS[l.value]
+        const ok = count.value >= min && count.value <= max
+        return { ...l, ok, text: `${ok ? '✓ 可開局' : `需 ${min}–${max} 人`}｜${l.label}（${l.desc}）` }
+    })
+    .sort((a, b) => Number(b.ok) - Number(a.ok) || a.value - b.value))
+
+const blockReason = computed(() => {
+    if (count.value < props.needPlayers) return `Level ${props.view.level} 還需要 ${props.needPlayers - count.value} 人才能開始`
+    if (count.value > props.playerLimit) return `Level ${props.view.level} 最多 ${props.playerLimit} 人，請改選其他難度`
+    return ''
+})
 </script>

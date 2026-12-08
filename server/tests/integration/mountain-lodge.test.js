@@ -154,7 +154,7 @@ test('完整一局：建立 → 加入 → 傳牌 → 討論 → 投票 → 結�
   assert.equal(a.view.level, 2);
 });
 
-test('遊戲中加入者成為觀戰者：看得到公開桌面但沒有手牌；離開的玩家使牌局中止', async () => {
+test('遊戲中加入者成為觀戰者：看得到公開桌面但沒有手牌；一人離開不中止、在線不足才中止', async () => {
   const roomId = 'LODGE2';
   const [a, b, c, s] = await Promise.all(['a2', 'b2', 'c2', 's2'].map(connect));
   a.socket.emit('room:create', { roomId, nickname: 'a2', playerId: a.id, maxPlayers: 4, appId: 'mountain-lodge' });
@@ -176,9 +176,19 @@ test('遊戲中加入者成為觀戰者：看得到公開桌面但沒有手牌�
   assert.ok(Array.isArray(levelRoles));
   assert.ok(!JSON.stringify(rest).includes('killer'));
 
-  // 玩家離開 → 回大廳
+  // 一位玩家離開 → 牌局繼續（還剩 2 位在線）
   c.socket.emit('room:leave');
+  await until(() => a.view.order.length === 3 && !a.errors.length, 'still playing');
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(a.view.phase, 'passing');
+  assert.equal(a.view.order.length, 3);
+
+  // 再離開一位 → 在線不足 2 位，中止回大廳
+  const notices = [];
+  a.socket.on('lodge:notice', n => notices.push(n.message));
+  b.socket.emit('room:leave');
   await until(() => a.view.phase === 'lobby', 'aborted to lobby');
+  assert.ok(notices.some(m => m.includes('b2')), '中止通知帶上離開者暱稱');
 });
 
 test('房間人數上限不可超過 6 人', async () => {
@@ -230,4 +240,123 @@ test('偵探於討論階段指定後直接結算', async () => {
   await until(() => all.every(p => p.view.phase === 'result'), 'detective result');
   assert.deepEqual(a.view.result.boilerIds, ['lodge-room']);
   assert.equal(a.view.result.detective.playerId, detective.id);
+});
+
+
+// ── 共用：建房並讓 n 人進入大廳 ──────────────────────────────────
+async function setupRoom(roomId, names, maxPlayers = 6) {
+  const ps = await Promise.all(names.map(connect));
+  const [host, ...rest] = ps;
+  host.socket.emit('room:create', { roomId, nickname: host.name, playerId: host.id, maxPlayers, appId: 'mountain-lodge' });
+  await until(() => host.ack, 'host ack');
+  for (const p of rest) {
+    p.socket.emit('room:join', { roomId, nickname: p.name, playerId: p.id });
+    await until(() => p.ack, `${p.name} ack`);
+  }
+  await until(() => ps.every(p => p.view?.phase === 'lobby'), 'lobby views');
+  return ps;
+}
+
+test('未設 LODGE_SOLO_TEST 時 1 人不能開局，且 view 帶人數範圍', async () => {
+  assert.equal(process.env.LODGE_SOLO_TEST, undefined);
+  const [a] = await setupRoom('LODGE5', ['a5']);
+  assert.equal(a.view.minPlayers, 3);
+  assert.equal(a.view.maxPlayers, 4); // Level 1：3–4 人
+  a.socket.emit('lodge:start', { roomId: 'LODGE5' });
+  await until(() => a.errors.length, 'not enough');
+  assert.equal(a.errors[0].code, 'NOT_ENOUGH');
+  assert.equal(a.view.phase, 'lobby');
+});
+
+test('傳牌者斷線超過 afkSeconds 後自動代傳', async () => {
+  const roomId = 'LODGE6';
+  const saved = L.config.afkSeconds;
+  L.config.afkSeconds = 0.4;
+  try {
+    const all = await setupRoom(roomId, ['a6', 'b6', 'c6']);
+    const [a] = all;
+    const byId = Object.fromEntries(all.map(p => [p.id, p]));
+    a.socket.emit('lodge:start', { roomId });
+    await until(() => all.every(p => p.view.phase === 'passing'), 'passing');
+
+    // 讓非房主的傳牌者斷線；若第一位是房主，則等他傳完換人
+    let actor = byId[a.view.actorId];
+    if (actor === a) {
+      await until(() => a.view.me.hand.length === 2, 'hand');
+      a.socket.emit('lodge:keep', { roomId, cardId: a.view.me.hand[0].id, passTo: a.view.me.passTargets[0] });
+      await until(() => a.view.actorId !== a.id, 'next actor');
+      actor = byId[a.view.actorId];
+    }
+    const kept = a.view.keptIds.length;
+    actor.socket.close();
+    await until(() => a.view.afkEndsAt, 'afk countdown visible');
+    assert.equal(a.view.afkActorId, actor.id);
+    await until(() => a.view.keptIds.length > kept, 'auto played', 3000);
+    assert.notEqual(a.view.phase, 'lobby', '代傳後牌局繼續');
+  } finally {
+    L.config.afkSeconds = saved;
+  }
+});
+
+test('傳牌者在代傳倒數內重連 → 取消倒數', async () => {
+  const roomId = 'LODGE7';
+  const saved = L.config.afkSeconds;
+  L.config.afkSeconds = 30;
+  try {
+    const all = await setupRoom(roomId, ['a7', 'b7', 'c7']);
+    const [a] = all;
+    a.socket.emit('lodge:start', { roomId });
+    await until(() => all.every(p => p.view.phase === 'passing'), 'passing');
+    // 取第一位傳牌者；若是房主就改看另一位玩家的視圖
+    const actor = all.find(p => p.id === a.view.actorId);
+    const watcher = all.find(p => p !== actor);
+    actor.socket.close();
+    await until(() => watcher.view.afkEndsAt, 'afk countdown');
+    // 同一個 playerId 重連
+    const again = await connect(actor.name);
+    again.socket.emit('room:join', { roomId, nickname: actor.name, playerId: actor.id });
+    await until(() => again.view?.me?.hand?.length === 2, 'reconnected with hand');
+    await until(() => watcher.view.afkEndsAt === null, 'afk cleared');
+    assert.equal(watcher.view.actorId, actor.id);
+  } finally {
+    L.config.afkSeconds = saved;
+  }
+});
+
+test('投票可改票；投票逾時自動開票', async () => {
+  const roomId = 'LODGE8';
+  const saved = L.config.votingSeconds;
+  L.config.votingSeconds = 0.5;
+  try {
+    const all = await setupRoom(roomId, ['a8', 'b8', 'c8']);
+    const [a, b] = all;
+    const byId = Object.fromEntries(all.map(p => [p.id, p]));
+    a.socket.emit('lodge:start', { roomId });
+    await until(() => all.every(p => p.view.phase === 'passing'), 'passing');
+    for (let step = 0; step < 3; step++) {
+      const actor = byId[a.view.actorId];
+      await until(() => actor.view.me.hand.length === 2, 'hand');
+      const count = a.view.keptIds.length;
+      actor.socket.emit('lodge:keep', { roomId, cardId: actor.view.me.hand[0].id, passTo: actor.view.me.passTargets[0] ?? null });
+      if (step < 2) await until(() => a.view.keptIds.length === count + 1, 'step');
+    }
+    await until(() => all.every(p => p.view.phase === 'discussion'), 'discussion');
+    a.socket.emit('lodge:end-discussion', { roomId });
+    await until(() => all.every(p => p.view.phase === 'voting'), 'voting');
+    assert.ok(a.view.endsAt > Date.now() - 100, '投票有截止時間');
+
+    // 改票：先投 a 再改投 b，只有最後一票有效
+    a.socket.emit('lodge:vote', { roomId, targetId: a.id });
+    await until(() => a.view.me.myVote === a.id, 'first vote');
+    a.socket.emit('lodge:vote', { roomId, targetId: b.id });
+    await until(() => a.view.me.myVote === b.id, 'changed vote');
+    assert.equal(a.errors.length, 0);
+
+    // 其餘人不投 → 逾時自動結算（Level 1 沒有開票階段）
+    await until(() => all.every(p => p.view.phase === 'result'), 'timeout result', 3000);
+    assert.equal(a.view.result.votes[a.id], b.id);
+    assert.equal(a.view.result.voteCounts[b.id], 1);
+  } finally {
+    L.config.votingSeconds = saved;
+  }
 });

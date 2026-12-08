@@ -16,7 +16,7 @@
                     <span class="text-body text-xs">（{{ h.from === 'deck' ? '牌堆' : '被傳來' }}）</span>
                 </template>
                 ，留下 <strong class="text-neon-purple-light">{{ labelById(s.keptId) }}</strong>，
-                <template v-if="s.passedTo === 'lodge-room'">
+                <template v-if="s.passedTo === LODGE_ROOM_ID">
                     另一張 <strong class="text-heading">{{ labelById(s.passedId) }}</strong> 放進 <strong class="text-heading">客房</strong>。
                 </template>
                 <template v-else>
@@ -30,23 +30,22 @@
 
 <script setup>
 import { computed } from 'vue'
-import { LOCATIONS, cardLabel } from '../data/constants.js'
+import { LODGE_ROOM_ID, cardLabel } from '../data/constants.js'
+import { useLodgeContext } from '../composables/useLodgeRoom.js'
 
 const props = defineProps({
-    replay:    { type: Array, required: true },
-    players:   { type: Array, required: true },     // roomState.players
-    locations: { type: Object, required: true },    // { [playerId]: locationId }
+    replay: { type: Array, required: true },
 })
 
-const nameMap = computed(() => Object.fromEntries(props.players.map(p => [p.id, p.nickname])))
+// 玩家暱稱與地點名稱沿用房間頁的 nameOf / locationOf
+const { nameOf: name, locationOf } = useLodgeContext()
+const locationName = id => locationOf(id).name
 const cards = computed(() => {
     const m = {}
     for (const s of props.replay) for (const h of s.hand) m[h.id] = h
     return m
 })
 
-const name = id => nameMap.value[id] ?? '（已離開）'
-const locationName = id => LOCATIONS[props.locations[id]]?.name ?? ''
 const label = card => cardLabel(card)
 const labelById = id => cardLabel(cards.value[id])
 </script>

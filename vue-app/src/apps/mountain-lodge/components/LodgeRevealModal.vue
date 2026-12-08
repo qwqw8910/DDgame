@@ -16,7 +16,7 @@
                 <div class="h-1 rounded-full bg-subtle overflow-hidden" aria-hidden="true">
                     <div class="h-full bg-neon-purple-light origin-left" :style="barStyle"></div>
                 </div>
-                <button class="btn-secondary btn-full" @click="$emit('close')">知道了</button>
+                <button ref="okRef" class="btn-secondary btn-full" @click="$emit('close')">知道了</button>
             </div>
         </div>
     </Transition>
@@ -25,12 +25,17 @@
 <script setup>
 import { ref, watch, computed, onUnmounted } from 'vue'
 import LodgeCard from './LodgeCard.vue'
+import { useModalA11y } from '../composables/useModalA11y.js'
 import { REVEAL_POPUP_SECONDS } from '../data/constants.js'
 
 const props = defineProps({
     event: { type: Object, default: null }, // { kind, title, text, tone }
 })
 const emit = defineEmits(['close'])
+
+// 事件出現時焦點移到「知道了」、Esc 可關閉，關閉後焦點歸還
+const okRef = ref(null)
+useModalA11y({ open: () => !!props.event, onClose: () => emit('close'), focusRef: okRef })
 
 const faceUp = ref(false)
 let _flip = null

@@ -8,7 +8,7 @@
 //    - 殺人魔 / 共犯開局互不相識
 //    - 每人 1 票，可投自己的地點，也可以投客房；鍋爐室不可投
 //    - 平票：所有同票最高的地點（含客房），其角色牌一併進鍋爐室
-//    - Level 配置見 LEVEL_ROLES（不足的牌補客人），人數範圍見 LEVEL_PLAYERS
+//    - Level 配置見 LEVEL_ROLES（不足的牌補客人），人數範圍見 LEVEL_PLAYERS（皆來自 protocol/mountain-lodge.json）
 //    - 客人牌共 4 張（黃 2、藍 1、紅 1），每局隨機抽需要的張數
 //    - 討論階段能力：偵探指定一處直接進鍋爐室並結算；管家查看 2 張離場角色但失去投票權
 //    - 開票階段能力：律師公開 → 律師投的那個地點主人，其 1 票作廢；富商公開 → 自己的票算 2 票
@@ -18,40 +18,36 @@
 
 const { computeAwards } = require('./awards');
 
-// 單人試玩模式：true 時 1 人即可開局（所有 Level 皆不限最少人數）。
-// TODO: 正式上線改回 false（需與 vue-app/src/apps/mountain-lodge/data/constants.js 的 SOLO_TEST 同步）
-const SOLO_TEST = true;
-const MIN_PLAYERS = SOLO_TEST ? 1 : 3;
-const MAX_PLAYERS = 6;
-const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
-const FULL_ROLES = ['killer', 'accomplice', 'bomber', 'lawyer', 'merchant', 'detective', 'butler'];
+// 前後端共用的規則常數集中在 server/protocol/mountain-lodge.json（前端以 @protocol 讀取同一份）
+const SHARED = require('../protocol/mountain-lodge.json');
+
+// 單人試玩模式：只在環境變數 LODGE_SOLO_TEST=1 時開啟（預設關閉）；每次呼叫都讀取，方便測試切換。
+// 前端不持有這個旗標，人數範圍一律來自 buildView 的 minPlayers / maxPlayers。
+const isSoloTest = () => process.env.LODGE_SOLO_TEST === '1';
+const MIN_PLAYERS = SHARED.minPlayers;
+const MAX_PLAYERS = SHARED.maxPlayers;
+const LEVELS = SHARED.levels;
 // 各 Level 的特殊角色（不足的牌補客人）
-const LEVEL_ROLES = {
-  1: ['killer'],
-  2: ['killer', 'accomplice'],
-  3: ['killer', 'accomplice', 'lawyer'],
-  4: ['killer', 'bomber'],
-  5: ['killer', 'bomber', 'merchant'],
-  6: ['killer', 'bomber', 'detective'],
-  7: FULL_ROLES,
-  8: FULL_ROLES,
-};
+const LEVEL_ROLES = Object.fromEntries(Object.entries(SHARED.levelRoles).map(([k, v]) => [Number(k), v]));
 // 各 Level 的人數範圍 [最少, 最多]
-const LEVEL_PLAYERS = {
-  1: [3, 4], 2: [3, 5], 3: [4, 6], 4: [3, 5], 5: [4, 6], 6: [4, 6], 7: [4, 6], 8: [4, 6],
-};
+const LEVEL_PLAYERS = Object.fromEntries(Object.entries(SHARED.levelPlayers).map(([k, v]) => [Number(k), v]));
 const BUTLER_ASIDE = 2;               // 有管家的局：開局蓋在鍋爐室旁的牌數
 const LEVEL_REMOVED = { 8: 2 };       // 額外祕密移出遊戲的牌數
-const REVEAL_SECONDS = 20; // 開票階段固定時長（不提前結束，避免從時間差推測誰有能力）
-const DISCUSSION_ROLES = ['detective', 'butler']; // 討論階段發動
-const REVEAL_ROLES = ['lawyer', 'merchant'];      // 開票階段發動
+const REVEAL_SECONDS = SHARED.revealSeconds; // 開票階段固定時長（不提前結束，避免從時間差推測誰有能力）
+const rolesByPhase = phase => Object.keys(SHARED.abilityPhase).filter(k => SHARED.abilityPhase[k] === phase);
+const DISCUSSION_ROLES = rolesByPhase('discussion'); // 討論階段發動
+const REVEAL_ROLES = rolesByPhase('reveal');         // 開票階段發動
 // 傳牌閱牌時間：牌一發到手就開始倒數，期間不能確認傳牌（endsAt 在 passing 階段即為解鎖時間，全員可見）
-// 以可變物件匯出，讓整合測試可以調成 0
-const config = { passLockSeconds: 10 };
+// 以可變物件匯出，讓整合測試可以調成 0 / 縮短
+const config = {
+  passLockSeconds: SHARED.passLockSeconds,
+  votingSeconds: SHARED.votingSeconds,   // 投票階段時限
+  afkSeconds: SHARED.afkSeconds,         // 傳牌者離線後自動代傳的等待秒數
+};
 const PASS_LOCK_TOLERANCE_MS = 500; // 容許網路 / 時鐘微小誤差
 const KILLER_TEAM = ['killer', 'accomplice'];
-const DISCUSSION_CHOICES = [60, 120, 180, 240, 300];
-const DEFAULT_DISCUSSION_SECONDS = 180;
+const DISCUSSION_CHOICES = SHARED.discussionChoices;
+const DEFAULT_DISCUSSION_SECONDS = SHARED.defaultDiscussionSeconds;
 
 // 玩家可分配的地點（客房、鍋爐室固定在中央，不在此列）
 const PLAYER_LOCATIONS = ['lounge', 'gallery', 'billiards', 'study', 'entrance', 'dining'];
@@ -65,7 +61,8 @@ const GUEST_CARDS = ['yellow', 'yellow', 'blue', 'red'];
 const PHASES = ['lobby', 'passing', 'discussion', 'voting', 'reveal', 'result'];
 
 const rolesForLevel = level => LEVEL_ROLES[level] ?? LEVEL_ROLES[1];
-const minPlayersForLevel = level => (SOLO_TEST ? 1 : (LEVEL_PLAYERS[level]?.[0] ?? MIN_PLAYERS));
+const minPlayers = () => (isSoloTest() ? 1 : MIN_PLAYERS);
+const minPlayersForLevel = level => (isSoloTest() ? 1 : (LEVEL_PLAYERS[level]?.[0] ?? MIN_PLAYERS));
 const maxPlayersForLevel = level => LEVEL_PLAYERS[level]?.[1] ?? MAX_PLAYERS;
 // 只有本局有律師 / 富商時才需要開票階段
 const hasRevealPhase = level => rolesForLevel(level).some(k => REVEAL_ROLES.includes(k));
@@ -110,7 +107,9 @@ function createLobby(settings = {}) {
     history: [],
     publicLog: [],
     endsAt: null,
+    afkEndsAt: null,    // 傳牌者離線代傳的截止時間（由 index.js 維護）
     votes: {},
+    readyIds: [],       // 討論階段按下「想投票」的玩家（公開資訊）
     reveals: [],
     result: null,
   };
@@ -145,7 +144,7 @@ const buildDeck = (level, playerCount, rng = Math.random) => buildSetup(level, p
 function startGame(game, playerIds, rng = Math.random, now = Date.now()) {
   if (game.phase !== 'lobby') throw new GameError('GAME_IN_PROGRESS', '遊戲已經開始');
   const n = playerIds.length;
-  if (n < MIN_PLAYERS) throw new GameError('NOT_ENOUGH', `至少需要 ${MIN_PLAYERS} 位玩家！`);
+  if (n < minPlayers()) throw new GameError('NOT_ENOUGH', `至少需要 ${minPlayers()} 位玩家！`);
   if (n > MAX_PLAYERS) throw new GameError('TOO_MANY', `最多 ${MAX_PLAYERS} 位玩家！`);
   const need = minPlayersForLevel(game.level);
   if (n < need) throw new GameError('NOT_ENOUGH', `Level ${game.level} 至少需要 ${need} 位玩家！`);
@@ -173,6 +172,7 @@ function startGame(game, playerIds, rng = Math.random, now = Date.now()) {
   game.history = [];
   game.publicLog = [];
   game.votes = {};
+  game.readyIds = [];
   game.reveals = [];
   game.result = null;
   game.endsAt = now + config.passLockSeconds * 1000;
@@ -244,7 +244,7 @@ function assertPassUnlocked(game, now = Date.now()) {
   }
 }
 
-// 玩家離線時由房主代為決定：隨機留一張、隨機傳給候選人
+// 玩家離線時由房主（或離線計時器到期）代為決定：隨機留一張、隨機傳給候選人
 function autoPlay(game, rng = Math.random) {
   if (game.phase !== 'passing' || !game.actorId) throw new GameError('BAD_PHASE', '現在不是傳牌階段');
   const keep = game.hand[Math.floor(rng() * game.hand.length)].card.id;
@@ -259,13 +259,33 @@ function beginDiscussion(game, now = Date.now()) {
   game.endsAt = now + game.discussionSeconds * 1000;
 }
 
-function beginVoting(game) {
+// 投票有時限（endsAt 全員可見）；時間到未投的人視為棄票
+function beginVoting(game, now = Date.now()) {
   game.phase = 'voting';
-  game.endsAt = null;
+  game.endsAt = now + config.votingSeconds * 1000;
   game.votes = {};
+  game.readyIds = [];
+}
+
+// 討論階段「想提早投票」的開關；回傳目前是否已按下
+function toggleReady(game, playerId) {
+  if (game.phase !== 'discussion') throw new GameError('BAD_PHASE', '現在不是討論階段');
+  if (!game.order.includes(playerId)) throw new GameError('FORBIDDEN', '觀戰者不能操作');
+  const i = game.readyIds.indexOf(playerId);
+  if (i >= 0) game.readyIds.splice(i, 1); else game.readyIds.push(playerId);
+  return i < 0;
+}
+
+// 連線中的玩家有過半想投票 → 可提早進入投票
+function isMajorityReady(game, isOnline) {
+  const online = game.order.filter(isOnline);
+  if (!online.length) return false;
+  const ready = online.filter(id => game.readyIds.includes(id));
+  return ready.length * 2 > online.length;
 }
 
 // targetId = 被投地點的主人（地點由玩家持有，投票對象仍是「地點」），也可以是客房（LODGE_ROOM_ID）
+// 規則：投票期間可改票（覆寫自己的票），直到全員投完自動開票、時間到或房主強制開票
 function castVote(game, voterId, targetId) {
   if (game.phase !== 'voting') throw new GameError('BAD_PHASE', '現在不是投票階段');
   if (!game.order.includes(voterId)) throw new GameError('FORBIDDEN', '觀戰者不能投票');
@@ -414,8 +434,14 @@ function buildView(game, viewerId = null) {
     actorId: game.actorId,
     keptIds: Object.keys(game.kept),
     lodgeRoomFilled: !!game.lodgeRoomCard,
+    minPlayers: minPlayersForLevel(game.level),
+    maxPlayers: maxPlayersForLevel(game.level),
     publicLog: [...game.publicLog],
     endsAt: game.endsAt,
+    // 傳牌者離線：到這個時間若仍離線，伺服器自動代傳（全員可見）
+    afkActorId: game.afkEndsAt ? game.actorId : null,
+    afkEndsAt: game.afkEndsAt ?? null,
+    readyIds: game.phase === 'discussion' ? [...game.readyIds] : [],
     serverNow: Date.now(), // 讓前端校正與伺服器的時鐘差
     votedIds: game.phase === 'voting' ? Object.keys(game.votes) : [],
     // 開票階段：票全員可見（結算後的票在 result 內）
@@ -476,11 +502,11 @@ class GameError extends Error {
 
 module.exports = {
   config, assertPassUnlocked,
-  SOLO_TEST, MIN_PLAYERS, MAX_PLAYERS, LEVELS, LEVEL_ROLES, LEVEL_PLAYERS, REVEAL_SECONDS,
+  isSoloTest, minPlayers, MIN_PLAYERS, MAX_PLAYERS, LEVELS, LEVEL_ROLES, LEVEL_PLAYERS, REVEAL_SECONDS,
   minPlayersForLevel, maxPlayersForLevel, hasRevealPhase, hasLostVote, detectiveReveal, showAside, isVotingComplete,
   DISCUSSION_CHOICES, DEFAULT_DISCUSSION_SECONDS,
   PLAYER_LOCATIONS, GUEST_CARDS, PHASES, LODGE_ROOM_ID,
   GameError, shuffle, normalizeSettings,
   createLobby, buildSetup, buildDeck, startGame, keepCard, autoPlay,
-  beginDiscussion, beginVoting, castVote, beginReveal, revealAbility, resolveGame, resetToLobby, buildView,
+  beginDiscussion, beginVoting, toggleReady, isMajorityReady, castVote, beginReveal, revealAbility, resolveGame, resetToLobby, buildView,
 };

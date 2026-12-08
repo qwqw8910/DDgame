@@ -12,21 +12,39 @@
 //
 //  伺服器只會把玩家「有權看到的內容」推給該玩家（見 gameLogic.buildView），
 //  他人角色牌在結算前永不離開伺服器。觀戰者一律不能操作。
+//
+//  韌性規則：
+//    - 傳牌者離線（斷線 / 離開 / 被踢）→ afkSeconds 秒後自動代傳，重連即取消
+//    - 遊戲中有人離開不會中止牌局，只有在線玩家少於 2 位才中止
+//    - 投票有 votingSeconds 時限；投票期間可改票
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');
 const L = require('./gameLogic');
 
+const MIN_ACTIVE_PLAYERS = 2; // 遊戲中在線玩家低於此數就中止
+
 function clearTimer(game) {
   if (game._timer) { clearTimeout(game._timer); game._timer = null; }
+}
+
+function clearAfk(game) {
+  if (game._afkTimer) { clearTimeout(game._afkTimer); game._afkTimer = null; }
+  game._afkActor = null;
+  game.afkEndsAt = null;
+}
+
+function disposeGame(game) {
+  clearTimer(game);
+  clearAfk(game);
 }
 
 function registerNamespace(io, db) {
   const kit = createGameNamespace(io, db, {
     path: '/mountain-lodge', appId: 'mountain-lodge', prefix: 'lodge', tag: 'Lodge',
     GameError: L.GameError,
-    newGame: () => ({ ...L.createLobby(), _timer: null }),
-    disposeGame: clearTimer,
+    newGame: () => ({ ...L.createLobby(), names: {}, _timer: null, _afkTimer: null, _afkActor: null }),
+    disposeGame,
     viewFor: (roomId, game, socket) => L.buildView(game, socket.data.isSpectator ? null : socket.data.playerId),
   });
   const { pushState, roomPlayers, getGame, notice } = kit;
@@ -36,9 +54,44 @@ function registerNamespace(io, db) {
 
   const logFinish = err => console.error('[Lodge finish]', err.message);
 
+  // ── 傳牌者離線自動代傳 ───────────────────────────────────────
+  // 傳牌階段、輪到的人不在線 → 掛計時器；到期仍離線就隨機代傳。其餘情況清除。
+  // 必須在 pushState 之前呼叫，讓 afkEndsAt 隨視圖一起送出。
+  function syncAfk(roomId, game) {
+    const waiting = game.phase === 'passing' && game.actorId && !isOnline(roomId, game.actorId);
+    if (!waiting) { clearAfk(game); return; }
+    if (game._afkTimer && game._afkActor === game.actorId) return; // 已在倒數
+    clearAfk(game);
+    game._afkActor = game.actorId;
+    game.afkEndsAt = Date.now() + L.config.afkSeconds * 1000;
+    game._afkTimer = setTimeout(() => runAfkAutoPlay(roomId, game), L.config.afkSeconds * 1000);
+    game._afkTimer.unref();
+  }
+
+  function runAfkAutoPlay(roomId, game) {
+    const actor = game._afkActor;
+    game._afkTimer = null;
+    if (game.phase !== 'passing' || game.actorId !== actor || isOnline(roomId, actor)) {
+      syncAfk(roomId, game);
+      return;
+    }
+    try {
+      advanceAutoPlay(roomId, game);
+    } catch (err) { logFinish(err); }
+  }
+
+  // 代傳一次並推進（可能進入討論）；下一位若也離線會再掛計時器
+  function advanceAutoPlay(roomId, game) {
+    clearAfk(game);
+    const { done } = L.autoPlay(game);
+    if (done) enterDiscussion(roomId, game);
+    else { syncAfk(roomId, game); pushState(roomId); }
+  }
+
   // ── 階段推進 ─────────────────────────────────────────────────
   function enterDiscussion(roomId, game) {
     clearTimer(game);
+    clearAfk(game);
     L.beginDiscussion(game);
     game._timer = setTimeout(() => enterVoting(roomId, game), game.discussionSeconds * 1000);
     game._timer.unref();
@@ -49,6 +102,9 @@ function registerNamespace(io, db) {
     clearTimer(game);
     if (game.phase !== 'discussion') return;
     L.beginVoting(game);
+    // 投票時限：時間到未投的人視為棄票，直接開票
+    game._timer = setTimeout(() => endVoting(roomId, game), L.config.votingSeconds * 1000);
+    game._timer.unref();
     pushState(roomId);
     maybeFinishVoting(roomId, game);
   }
@@ -57,23 +113,24 @@ function registerNamespace(io, db) {
   function endVoting(roomId, game) {
     if (game.phase !== 'voting') return;
     if (!L.hasRevealPhase(game.level)) {
-      finishGame(roomId, game).catch(logFinish);
+      finishGame(roomId, game);
       return;
     }
     clearTimer(game);
     L.beginReveal(game);
-    game._timer = setTimeout(() => finishGame(roomId, game).catch(logFinish), L.REVEAL_SECONDS * 1000);
+    game._timer = setTimeout(() => finishGame(roomId, game), L.REVEAL_SECONDS * 1000);
     game._timer.unref();
     pushState(roomId);
   }
 
-  async function finishGame(roomId, game) {
+  // 結算：先推送結果，勝場寫入 DB 改為背景進行（DB 慢也不會卡住全場）
+  function finishGame(roomId, game) {
     clearTimer(game);
     const detectiveActed = game.phase === 'discussion' && !!L.detectiveReveal(game);
     if (game.phase !== 'voting' && game.phase !== 'reveal' && !detectiveActed) return;
     const result = L.resolveGame(game);
-    await kit.awardScores(roomId, result.winnerIds);
     pushState(roomId);
+    kit.awardScores(roomId, result.winnerIds).catch(logFinish);
   }
 
   // 有投票權的連線玩家都投完票 → 自動開票
@@ -84,6 +141,7 @@ function registerNamespace(io, db) {
 
   function backToLobby(roomId, game) {
     clearTimer(game);
+    clearAfk(game);
     L.resetToLobby(game);
     kit.setRoomStatus(roomId, 'waiting');
     pushState(roomId);
@@ -97,7 +155,7 @@ function registerNamespace(io, db) {
 
   kit.register({
     hooks: {
-      minPlayers: L.MIN_PLAYERS,
+      minPlayers: L.minPlayers(),
       maxPlayers: L.MAX_PLAYERS,
       // 遊戲進行中不能加入，改為觀戰
       canJoinAsPlayer: inLobby,
@@ -110,7 +168,8 @@ function registerNamespace(io, db) {
       },
 
       onPlayerJoined(socket, roomId) {
-        kit.ensureGame(roomId);
+        const game = kit.ensureGame(roomId);
+        syncAfk(roomId, game); // 傳牌者重連 → 取消代傳倒數
         pushState(roomId); // 新加入 / 重連的人拿到自己的視圖，其他人更新人數
       },
 
@@ -122,20 +181,28 @@ function registerNamespace(io, db) {
         const game = getGame(roomId);
         if (!game) return;
 
-        if (reason === 'disconnect') {
-          // 斷線：牌局保留，重連後補發。投票中若剩下的人都投完則直接開票。
-          maybeFinishVoting(roomId, game);
-          pushState(roomId);
-          return;
+        const inGame = game.phase !== 'lobby' && game.order.includes(playerId);
+
+        if (inGame && reason !== 'disconnect') {
+          // 主動離開 / 被踢：視為永久離線。牌局繼續，只有在線玩家不足才中止
+          const alive = game.order.filter(id => isOnline(roomId, id));
+          if (alive.length < MIN_ACTIVE_PLAYERS) {
+            const name = game.names?.[playerId] ?? '有玩家';
+            backToLobby(roomId, game);
+            notice(roomId, `${name} 離開了房間，在線玩家不足，本局中止，回到大廳。`);
+            return;
+          }
         }
 
-        // 主動離開 / 被踢：牌局缺一人無法繼續 → 中止並回大廳
-        if (game.phase !== 'lobby' && game.order.includes(playerId)) {
-          backToLobby(roomId, game);
-          notice(roomId, '有玩家離開了房間，本局已中止，回到大廳。');
-        } else {
-          pushState(roomId);
+        // 斷線 / 離開：牌局保留。傳牌者不在就倒數代傳；投票中若剩下的人都投完則直接開票。
+        syncAfk(roomId, game);
+        maybeFinishVoting(roomId, game);
+        // 想投票的人離線後，剩下的人可能已過半
+        if (game.phase === 'discussion' && L.isMajorityReady(game, id => isOnline(roomId, id))) {
+          enterVoting(roomId, game);
+          return;
         }
+        pushState(roomId);
       },
     },
 
@@ -154,6 +221,7 @@ function registerNamespace(io, db) {
       start: { host: '只有房主可以開始遊戲', run({ roomId, game }) {
         L.startGame(game, roomPlayers(roomId).map(p => p.id));
         kit.setRoomStatus(roomId, 'playing');
+        syncAfk(roomId, game);
         pushState(roomId);
       } },
 
@@ -161,25 +229,31 @@ function registerNamespace(io, db) {
       keep({ roomId, game, playerId }, { cardId, passTo }) {
         if (game.phase === 'passing' && game.actorId === playerId) L.assertPassUnlocked(game);
         const { done } = L.keepCard(game, playerId, cardId, passTo);
+        clearAfk(game);
         if (done) enterDiscussion(roomId, game);
-        else pushState(roomId);
+        else { syncAfk(roomId, game); pushState(roomId); }
       },
 
-      // 房主代離線玩家操作（隨機決定）
+      // 房主代離線玩家操作（隨機決定）；離線計時器到期時會自動執行同樣的事
       autoplay: { host: '只有房主可以代為操作', run({ roomId, game }) {
         if (game.phase !== 'passing' || !game.actorId) return;
         if (isOnline(roomId, game.actorId)) {
           throw new L.GameError('ACTOR_ONLINE', '該玩家仍在線上，請等他操作');
         }
-        const { done } = L.autoPlay(game);
-        if (done) enterDiscussion(roomId, game);
-        else pushState(roomId);
+        advanceAutoPlay(roomId, game);
       } },
 
       // 房主提前結束討論
       'end-discussion': { host: '只有房主可以提前結束討論', run: ({ roomId, game }) => enterVoting(roomId, game) },
 
-      // 投票（投地點；可改票，直到所有人投完或房主強制開票）
+      // 玩家表示「想提早投票」（公開資訊）；連線玩家過半即進入投票
+      'ready-to-vote'({ roomId, game, playerId }) {
+        L.toggleReady(game, playerId);
+        if (L.isMajorityReady(game, id => isOnline(roomId, id))) enterVoting(roomId, game);
+        else pushState(roomId);
+      },
+
+      // 投票（投地點；可改票，直到所有人投完、時間到或房主強制開票）
       vote({ roomId, game, playerId }, { targetId }) {
         L.castVote(game, playerId, targetId);
         pushState(roomId);
@@ -189,13 +263,13 @@ function registerNamespace(io, db) {
       // 房主強制開票（有人遲遲不投時）
       'force-result': { host: '只有房主可以強制開票', run({ roomId, game }) {
         if (game.phase === 'voting') endVoting(roomId, game);
-        else finishGame(roomId, game).catch(logFinish);
+        else finishGame(roomId, game);
       } },
 
       // 公開身份發動能力：討論階段偵探（需帶 targetId）/ 管家，開票階段律師 / 富商
       reveal({ roomId, game, playerId }, { targetId }) {
         L.revealAbility(game, playerId, targetId);
-        if (L.detectiveReveal(game)) finishGame(roomId, game).catch(logFinish);
+        if (L.detectiveReveal(game)) finishGame(roomId, game);
         else pushState(roomId);
       },
 

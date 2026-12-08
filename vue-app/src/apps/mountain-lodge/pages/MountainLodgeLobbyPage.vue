@@ -40,7 +40,7 @@
                 <div class="animate-slide-up flex w-full flex-col items-center gap-4 text-center">
                     <h1 class="lobby-title m-0">山中別館殺人事件</h1>
                     <div class="lobby-lead">
-                        <p><b class="text-[#ee5353]">殺人魔</b>就在賓客之中！</p>
+                        <p><b class="text-[color:var(--lodge-blood)]">殺人魔</b>就在賓客之中！</p>
                         <p><b class="text-white">說謊</b>是規則的一部分 ——</p>
                         <p>看牌、傳牌、目擊情報，殺人魔究竟在哪個「<b class="text-white">地點</b>」？</p>
                         <p>把最<b class="text-white underline">可疑的人</b>關進鍋爐室，努力活下去吧。</p>
@@ -55,7 +55,7 @@
                             <p class="paper-text">山莊最多可同時接納 {{ MAX_PLAYERS }} 位房客加入。</p>
                             <div class="paper-fields">
                                 <input v-model="createNickname" ref="createNicknameRef" type="text" placeholder="您的名稱（限8個字）"
-                                    maxlength="8" class="paper-input" @keydown.enter="handleCreateRoom" />
+                                    :maxlength="NICKNAME_MAX" class="paper-input" @keydown.enter="handleCreateRoom" />
                                 <select v-model="maxPlayers" class="paper-input paper-select" aria-label="房間人數上限">
                                     <option v-for="n in playerCounts" :key="n" :value="n">{{ n === 1 ? '1 人（單人試玩）' : `${n}人房` }}</option>
                                 </select>
@@ -73,7 +73,7 @@
                             </p>
                             <div class="paper-fields">
                                 <input v-model="joinNickname" ref="joinNicknameRef" type="text" placeholder="您的名稱（限8個字）"
-                                    maxlength="8" class="paper-input" @keydown.enter="handleJoinRoom" />
+                                    :maxlength="NICKNAME_MAX" class="paper-input" @keydown.enter="handleJoinRoom" />
                                 <input v-if="!hasRoomFromUrl" v-model="joinCode" type="text" placeholder="請輸入房號（6碼）" maxlength="6"
                                     class="paper-input" @input="joinCode = joinCode.toUpperCase()" @keydown.enter="joinNicknameRef?.focus()" />
                             </div>
@@ -84,24 +84,25 @@
             </div>
         </div>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getOrCreatePlayerId, getSavedNickname, saveNickname, generateRoomId } from '@/shared/data/identity.js'
 import { warmUpServer } from '@/shared/api/config.js'
-import { MIN_PLAYERS, MAX_PLAYERS, LOBBY_BANNER_IMG, LOBBY_TEXTURE_IMGS } from '../data/constants.js'
+import { MIN_PLAYERS, MAX_PLAYERS, SOLO_SELECT, NICKNAME_MAX, LOBBY_BANNER_IMG, LOBBY_TEXTURE_IMGS } from '../data/constants.js'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 import { useLodgeDarkTheme } from '../composables/useLodgeDarkTheme.js'
 import LodgeGuideModal from '../components/LodgeGuideModal.vue'
 
 const ARROW_LEFT_ICON = `${import.meta.env.BASE_URL}mountain-lodge/icons/arrow-left.svg`
 
 const router = useRouter()
+const route = useRoute()
 
 const showGuide = ref(false)
 const guideTab = ref('story')
@@ -109,7 +110,9 @@ function openGuide(tab) {
     guideTab.value = tab
     showGuide.value = true
 }
-const playerCounts = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
+// 人數下拉：預設固定 3–6 人；本機試玩時以 VITE_LODGE_SOLO_TEST=1 加入 1 人房（伺服器端還要設 LODGE_SOLO_TEST=1 才會允許）
+const minCount = SOLO_SELECT ? 1 : MIN_PLAYERS
+const playerCounts = Array.from({ length: MAX_PLAYERS - minCount + 1 }, (_, i) => minCount + i)
 
 useLodgeDarkTheme()
 
@@ -121,34 +124,27 @@ const createNicknameRef = ref(null)
 const joinNicknameRef = ref(null)
 const hasRoomFromUrl = ref(false)
 
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
+
+const ROOM_CODE_RE = /^[A-Z0-9]{6}$/
 
 onMounted(() => {
     warmUpServer()
     const saved = getSavedNickname()
-    if (saved) { createNickname.value = saved.slice(0, 8); joinNickname.value = saved.slice(0, 8) }
+    if (saved) { createNickname.value = saved.slice(0, NICKNAME_MAX); joinNickname.value = saved.slice(0, NICKNAME_MAX) }
 
-    // 分享連結：#/mountain-lodge?room=XXXXXX
-    const hash = window.location.hash
-    const hashParams = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
-    const roomCode = (hashParams.get('room') || hashParams.get('id') || '').toUpperCase()
-    if (roomCode) {
-        joinCode.value = roomCode
+    // 分享連結：#/mountain-lodge?room=XXXXXX（用 router 的 query 讀，格式不合法就忽略）
+    const raw = String(route.query.room ?? route.query.id ?? '').trim().toUpperCase()
+    if (raw && ROOM_CODE_RE.test(raw)) {
+        joinCode.value = raw
         hasRoomFromUrl.value = true
         setTimeout(() => joinNicknameRef.value?.focus(), 100)
-        showToast('請輸入暱稱後加入房間 🎉', 'info')
+        showToast('請輸入暱稱後加入房間', 'info')
     } else {
+        if (raw) showToast('連結裡的房號格式不正確，請手動輸入房號', 'error', 4500)
         createNicknameRef.value?.focus()
     }
 })
-
-onUnmounted(() => clearTimeout(_toastTimer))
 
 // 依房間系統統一規範：Lobby 只做輸入驗證 + 路由跳轉，不碰 DB / Socket
 function handleCreateRoom() {
@@ -174,7 +170,7 @@ function handleJoinRoom() {
 
 <style scoped>
 /* 對應 Figma「01_首頁」(node 28:122)：深黑紙紋底、白字紅暈標題、米白撕紙卡片 */
-.lobby-root { background-color: #171717; }
+.lobby-root { background-color: var(--lodge-bg); }
 
 .lobby-topbar {
     position: fixed;
@@ -194,10 +190,10 @@ function handleJoinRoom() {
     gap: 4px;
     height: 36px;
     padding: 0 12px;
-    background: #212121;
-    border: 1px solid #676767;
+    background: var(--lodge-btn);
+    border: 1px solid var(--lodge-line);
     color: #fff;
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
+    font-family: var(--lodge-serif);
     font-size: 14px;
     font-weight: 500;
     text-decoration: none;
@@ -205,7 +201,7 @@ function handleJoinRoom() {
     cursor: pointer;
     transition: border-color 0.15s, background-color 0.15s;
 }
-.topbar-btn:hover { background: #2c2c2c; border-color: #9a9a9a; }
+.topbar-btn:hover { background: var(--lodge-btn-hover); border-color: var(--lodge-line-hover); }
 .topbar-back { height: 40px; padding: 0 12px 0 8px; font-weight: 400; }
 @media (max-width: 480px) {
     .lobby-topbar { padding: 0 12px; }
@@ -223,29 +219,29 @@ function handleJoinRoom() {
 }
 
 .lobby-title {
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
+    font-family: var(--lodge-serif);
     font-weight: 600;
     font-size: clamp(30px, 8vw, 48px);
     letter-spacing: 0.08em;
     line-height: normal;
     color: #fff;
-    text-shadow: 0 0 24px #892f2f;
+    text-shadow: 0 0 24px var(--lodge-blood-glow);
 }
 
 .lobby-lead {
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
+    font-family: var(--lodge-serif);
     font-size: clamp(15px, 4vw, 18px);
     line-height: 1.4;
-    color: #e2e2e2;
-    text-shadow: 0 0 8px #892f2f;
+    color: var(--lodge-lead);
+    text-shadow: 0 0 8px var(--lodge-blood-glow);
 }
 .lobby-lead b { font-weight: 600; }
 
 .paper-card {
     position: relative;
     isolation: isolate;
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
-    color: #3c3c3c;
+    font-family: var(--lodge-serif);
+    color: var(--lodge-ink);
 }
 /* 紙張底：套用撕紙濾鏡，文字與輸入框不受影響 */
 .paper-card::before {
@@ -253,7 +249,7 @@ function handleJoinRoom() {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: #dddad7;
+    background: var(--lodge-paper);
     filter: url(#lodge-torn);
 }
 
@@ -264,12 +260,12 @@ function handleJoinRoom() {
     z-index: 1;
     margin: 0;
     padding: 8px 12px;
-    background: #eee;
+    background: var(--lodge-paper-light);
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0;
-    color: #3c3c3c;
+    color: var(--lodge-ink);
     white-space: nowrap;
     line-height: normal;
 }
@@ -288,18 +284,18 @@ function handleJoinRoom() {
     width: 100%;
     height: 42px;
     padding: 4px 12px;
-    background: #eee;
-    border: 1px solid #d0cac4;
+    background: var(--lodge-paper-light);
+    border: 1px solid var(--lodge-paper-line);
     border-radius: 0;
     font-family: inherit;
     font-size: 14px;
     font-weight: 500;
-    color: #3c3c3c;
+    color: var(--lodge-ink);
     outline: none;
     box-shadow: none;
 }
-.paper-input::placeholder { color: #a5a5a5; font-weight: 500; }
-.paper-input:focus { border-color: #3c3c3c; box-shadow: none; }
+.paper-input::placeholder { color: var(--lodge-placeholder); font-weight: 500; }
+.paper-input:focus { border-color: var(--lodge-ink); box-shadow: none; }
 
 .paper-select {
     appearance: none;
@@ -312,7 +308,7 @@ function handleJoinRoom() {
 
 .paper-btn {
     padding: 8px 12px;
-    background: #212121;
+    background: var(--lodge-btn);
     border: 0;
     border-radius: 0;
     font-family: inherit;
@@ -321,6 +317,6 @@ function handleJoinRoom() {
     cursor: pointer;
     transition: background-color 0.15s;
 }
-.paper-btn:hover { background: #333; }
+.paper-btn:hover { background: var(--lodge-btn-hover); }
 .paper-btn:active { background: #000; }
 </style>

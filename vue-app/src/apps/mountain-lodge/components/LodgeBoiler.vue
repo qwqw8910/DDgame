@@ -9,7 +9,7 @@
 
         <div class="absolute inset-x-1 top-[5%] flex h-[62%] items-start justify-center gap-1">
             <template v-if="cards.length">
-                <LodgeCard v-for="(c, i) in cards" :key="i" :card="c" revealed compact fluid />
+                <LodgeCard v-for="c in cards" :key="c.id" :card="c" revealed compact fluid />
             </template>
             <!-- 管家局：結算前顯示事前離開的牌（看得到內容的人直接開著） -->
             <template v-else-if="asideCount">

@@ -1,3 +1,23 @@
+/* ── 別館專屬 token：入口頁（Figma 紙張風）與房間頁共用；放在 :root 讓首次繪製前就可用 ── */
+:root {
+  --lodge-bg: #171717;            /* 入口頁底色 */
+  --lodge-paper: #dddad7;         /* 紙張 */
+  --lodge-paper-light: #eee;      /* 紙上的欄位 / 標籤 */
+  --lodge-paper-line: #d0cac4;    /* 紙上的邊線 */
+  --lodge-ink: #3c3c3c;           /* 紙上文字 */
+  --lodge-ink-faint: #6b6b6b;
+  --lodge-btn: #212121;           /* 直角按鈕 */
+  --lodge-btn-hover: #333;
+  --lodge-line: #676767;          /* 頂欄按鈕邊線 */
+  --lodge-line-hover: #9a9a9a;
+  --lodge-scroll: #aea69c;
+  --lodge-placeholder: #a5a5a5;
+  --lodge-lead: #e2e2e2;
+  --lodge-blood: #ee5353;         /* 標題強調紅 */
+  --lodge-blood-glow: #892f2f;    /* 標題暈光 */
+  --lodge-serif: 'Noto Serif TC', 'Songti TC', serif;
+}
+
 /* 山中別館主題覆蓋：低飽和暖金 + 磚紅，取代全站霓虹紫/玫瑰。
    由 useLodgeDarkTheme 在 <html> 設 data-app="lodge"（Teleport 到 body 的彈窗也吃得到），離開頁面即還原。 */
 html[data-app="lodge"] {
@@ -92,3 +112,46 @@ html[data-app="lodge"] .lodge-bg :is(h1, h2, h3, .neon-heading) {
   font-family: 'Iowan Old Style', 'Palatino Linotype', 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
   letter-spacing: 0.04em;
 }
+
+/* ── 1.1 房間頁換上入口頁的紙張 / 墨色語言：只覆寫共用 class 與 v2 token，不必逐元件改 class ── */
+html[data-app="lodge"] {
+  /* 設計系統 v2 的 token（RoomHeader / ConfirmDialog / RoomNicknameGate 等共用元件吃這組） */
+  --font-display: var(--lodge-serif);
+  --font-text: var(--lodge-serif), 'Noto Sans TC', sans-serif;
+  --color-canvas: #0c1216;
+  --color-raised: #111B21;
+  --color-fill: #1c2a30;
+  --color-hairline: rgba(174, 145, 89, 0.28);
+  --color-ink: #F2EBDC;
+  --color-ink-muted: #BDC5BD;
+  --color-ink-faint: #9AA39A;
+  --color-brand: #B4534C;
+  --color-brand-ink: #E8AFA8;
+  --color-on-brand: #FFF8EC;
+  --color-brand-soft: rgba(180, 83, 76, 0.2);
+  --color-warning-ink: #E9D3A9;
+  --color-danger-ink: #EFB2AD;
+  --radius-tile: 6px;
+  --radius-inset: 4px;
+}
+html[data-app="lodge"] .lodge-bg .game-card {
+  border-radius: 6px;
+  font-family: var(--lodge-serif);
+}
+html[data-app="lodge"] .lodge-bg .btn-primary,
+html[data-app="lodge"] .lodge-bg .btn-secondary {
+  border-radius: 0;
+  font-family: var(--lodge-serif);
+  letter-spacing: 0.08em;
+  background-image: none;
+  box-shadow: none;
+  border: 1px solid var(--lodge-line);
+}
+html[data-app="lodge"] .lodge-bg .btn-primary { background: var(--lodge-btn); color: #fff; }
+html[data-app="lodge"] .lodge-bg .btn-primary:hover:not(:disabled) { background: var(--lodge-btn-hover); border-color: var(--lodge-line-hover); box-shadow: none; transform: none; }
+html[data-app="lodge"] .lodge-bg .btn-primary::before { display: none; }
+html[data-app="lodge"] .lodge-bg .btn-secondary { background: transparent; color: var(--color-heading); }
+html[data-app="lodge"] .lodge-bg .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); border-color: var(--lodge-line-hover); box-shadow: none; transform: none; }
+html[data-app="lodge"] .lodge-bg .game-input,
+html[data-app="lodge"] .lodge-bg .badge { border-radius: 0; }
+html[data-app="lodge"] .lodge-bg .neon-heading { font-weight: 600; text-shadow: 0 0 18px var(--lodge-blood-glow); }
