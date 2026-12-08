@@ -6,16 +6,24 @@
                 <span class="text-xs sm:text-sm text-body truncate">{{ phaseHint }}</span>
             </div>
         </Transition>
-        <div v-if="phase === 'passing' && view.actorId && remaining > 0" class="flex flex-col items-end" role="timer">
+        <div v-if="phase === 'passing' && view.actorId && afkActorId" class="flex flex-col items-end" role="timer">
+            <span class="text-xs text-ruby">{{ nameOf(afkActorId) }} 已離線</span>
+            <span class="text-sm font-bold text-ruby tabular-nums">{{ afkRemaining }} 秒後自動代傳</span>
+        </div>
+        <div v-else-if="phase === 'passing' && view.actorId && remaining > 0" class="flex flex-col items-end" role="timer">
             <span class="text-xs text-label">{{ isMyTurn ? '你' : nameOf(view.actorId) }} 閱牌中</span>
             <span :class="['font-mono text-2xl sm:text-3xl font-bold tabular-nums', remaining <= 3 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan']">{{ formatSeconds(remaining) }}</span>
         </div>
-        <div v-else-if="phase === 'discussion'" class="font-mono text-2xl sm:text-3xl font-bold tabular-nums"
-            :class="remaining <= 30 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan'" role="timer">
-            {{ formatSeconds(remaining) }}
+        <div v-else-if="phase === 'discussion'" class="flex flex-col items-end">
+            <span class="font-mono text-2xl sm:text-3xl font-bold tabular-nums"
+                :class="remaining <= 30 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan'" role="timer">
+                {{ formatSeconds(remaining) }}
+            </span>
+            <span v-if="view.readyIds.length" class="text-xs text-label">{{ view.readyIds.length }} 人想投票</span>
         </div>
-        <div v-else-if="phase === 'voting'" class="text-sm text-label">
-            已投 {{ view.votedIds.length }}/{{ view.order.length - view.lostVoteIds.length }}
+        <div v-else-if="phase === 'voting'" class="flex flex-col items-end" role="timer">
+            <span :class="['font-mono text-2xl sm:text-3xl font-bold tabular-nums', remaining <= 10 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan']">{{ formatSeconds(remaining) }}</span>
+            <span class="text-xs text-label">已投 {{ view.votedIds.length }}/{{ view.order.length - view.lostVoteIds.length }}</span>
         </div>
         <div v-else-if="phase === 'reveal'" role="timer"
             :class="['font-mono font-bold tabular-nums', canActNow ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-3xl', remaining <= 5 ? 'text-ruby animate-timer-pulse' : 'text-neon-cyan']">
@@ -32,9 +40,7 @@
 
 <script setup>
 import { ROLES, formatSeconds } from '../data/constants.js'
+import { useLodgeContext } from '../composables/useLodgeRoom.js'
 
-defineProps({
-    view: Object, phase: String, phaseLabel: String, phaseHint: String, remaining: Number,
-    isMyTurn: Boolean, canActNow: Boolean, nameOf: Function,
-})
+const { view, phase, phaseLabel, phaseHint, remaining, isMyTurn, canActNow, nameOf, afkActorId, afkRemaining } = useLodgeContext()
 </script>

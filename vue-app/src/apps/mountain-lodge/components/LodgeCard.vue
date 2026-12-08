@@ -4,7 +4,7 @@
         :class="[
             'relative select-none overflow-hidden rounded-xl border flex flex-col items-center justify-center text-center transition-transform duration-150',
             sizeClass,
-            showFace ? 'border-border-glow bg-card-solid' : 'border-border-glow bg-card-solid',
+            'border-border-glow bg-card-solid',
             showFace ? 'animate-card-flip' : '',
             peekable ? 'cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-neon-purple' : '',
         ]"

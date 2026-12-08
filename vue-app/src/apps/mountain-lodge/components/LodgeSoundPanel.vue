@@ -1,7 +1,6 @@
 <template>
     <div ref="rootRef" class="relative">
-        <button class="header-icon-btn" title="聲音設定" aria-label="聲音設定" :aria-expanded="open"
-            :class="anyOn ? '' : 'opacity-50'" @click="open = !open">{{ anyOn ? '🔊' : '🔇' }}</button>
+        <button :class="[btnClass || 'header-icon-btn', anyOn ? '' : 'opacity-50']" title="聲音設定" aria-label="聲音設定" :aria-expanded="open" @click="open = !open">{{ anyOn ? '🔊' : '🔇' }}</button>
         <div v-if="open"
             class="absolute right-0 top-full z-50 mt-2 flex w-[240px] flex-col gap-3 rounded-[10px] border border-border-glow bg-card-solid p-3 shadow-[0_6px_22px_rgba(0,0,0,0.55)]">
             <div v-for="ch in channels" :key="ch.key" class="flex flex-col gap-1">
@@ -21,6 +20,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useSound } from '../composables/useSound.js'
+
+// 放在 RoomHeader 的 #actions 時傳入 btnClass，與其他頂列按鈕一致
+defineProps({ btnClass: { type: String, default: '' } })
 
 const { sfxOn, sfxVol } = useSound()
 const open = ref(false)

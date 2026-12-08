@@ -1,11 +1,25 @@
 // 山中別館殺人事件 — 前端共用常數（id 與 server/mountain-lodge/gameLogic.js 對應）
 
+// 前後端都要用的規則常數（人數範圍、各 Level 角色、秒數…）來自 server/protocol/mountain-lodge.json
+import shared from '@protocol/mountain-lodge.json'
+
 export const APP_ID = 'mountain-lodge'
-// 單人試玩模式（與 server/mountain-lodge/gameLogic.js 的 SOLO_TEST 同步）
-// TODO: 正式上線改回 false
-export const SOLO_TEST = true
-export const MIN_PLAYERS = SOLO_TEST ? 1 : 3
-export const MAX_PLAYERS = 6
+// 單人試玩旗標由伺服器環境變數 LODGE_SOLO_TEST 決定；前端不持有，人數範圍一律讀 view.minPlayers / maxPlayers。
+// 唯一例外：入口頁人數下拉選單可用 VITE_LODGE_SOLO_TEST 顯示 1 人房（僅供本機試玩）。
+export const SOLO_SELECT = import.meta.env.VITE_LODGE_SOLO_TEST === '1'
+export const MIN_PLAYERS = shared.minPlayers
+export const MAX_PLAYERS = shared.maxPlayers
+export const NICKNAME_MAX = shared.nicknameMax
+export const REVEAL_SECONDS = shared.revealSeconds
+export const VOTING_SECONDS = shared.votingSeconds
+export const AFK_SECONDS = shared.afkSeconds
+export const DEFAULT_DISCUSSION_SECONDS = shared.defaultDiscussionSeconds
+// 各 Level 的人數範圍 [最少, 最多]
+export const LEVEL_PLAYERS = Object.fromEntries(Object.entries(shared.levelPlayers).map(([k, v]) => [Number(k), v]))
+// 各 Level 的特殊角色（不足的牌補客人）
+export const LEVEL_ROLES = Object.fromEntries(Object.entries(shared.levelRoles).map(([k, v]) => [Number(k), v]))
+// 能力發動階段：{ detective: 'discussion', lawyer: 'reveal', ... }
+export const ABILITY_PHASE = shared.abilityPhase
 
 // 圖片素材（public/mountain-lodge/，webp）
 const IMG = `${import.meta.env.BASE_URL}mountain-lodge/`
@@ -49,26 +63,30 @@ export const ROLES = {
 }
 
 // 角色介紹彈窗用：能力與勝利條件（顯示順序）
-export const ROLE_GUIDE = [
-  { kind: 'killer',     level: 'Level 1+', ability: '可以說謊、誤導大家，把嫌疑推給別人。', win: '殺人魔沒有被送進鍋爐室。' },
-  { kind: 'accomplice', level: 'Level 2、3、7、8', ability: '不一定知道誰是殺人魔；可假扮殺人魔，或製造假嫌疑人。', win: '與殺人魔相同：殺人魔沒有進鍋爐室。' },
-  { kind: 'lawyer',     level: 'Level 3、7、8', ability: '開票階段可公開身份，你投票的那個地點主人，他投出的 1 票無效（投客房則沒有票可作廢）。', win: '殺人魔被送進鍋爐室。' },
-  { kind: 'bomber',     level: 'Level 4～8', ability: '裝成殺人魔，想辦法讓大家把自己關進鍋爐室。', win: '自己被送進鍋爐室，單獨獲勝，其他人的勝利條件全部失效。' },
-  { kind: 'merchant',   level: 'Level 5、7、8', ability: '開票階段可公開身份，自己投的票算 2 票。', win: '殺人魔被送進鍋爐室。' },
-  { kind: 'detective',  level: 'Level 6～8', ability: '討論階段可公開身份，指定其他玩家的地點或客房直接進鍋爐室，立刻結算。可以選擇不發動。', win: '殺人魔被送進鍋爐室。' },
-  { kind: 'butler',     level: 'Level 7、8', ability: '開局有 2 張角色牌蓋在鍋爐室旁。討論階段可公開身份查看（也可給大家看），但失去投票權。', win: '殺人魔被送進鍋爐室。' },
-  { kind: 'guest',      level: '所有 Level', ability: '沒有特殊能力。客人牌有黃 2、藍 1、紅 1，服色是找出說詞矛盾的線索。', win: '殺人魔被送進鍋爐室。' },
+const ROLE_GUIDE_BASE = [
+  { kind: 'killer',     ability: '可以說謊、誤導大家，把嫌疑推給別人。', win: '殺人魔沒有被送進鍋爐室。' },
+  { kind: 'accomplice', ability: '不一定知道誰是殺人魔；可假扮殺人魔，或製造假嫌疑人。', win: '與殺人魔相同：殺人魔沒有進鍋爐室。' },
+  { kind: 'lawyer',     ability: '開票階段可公開身份，你投票的那個地點主人，他投出的 1 票無效（投客房則沒有票可作廢）。', win: '殺人魔被送進鍋爐室。' },
+  { kind: 'bomber',     ability: '裝成殺人魔，想辦法讓大家把自己關進鍋爐室。', win: '自己被送進鍋爐室，單獨獲勝，其他人的勝利條件全部失效。' },
+  { kind: 'merchant',   ability: '開票階段可公開身份，自己投的票算 2 票。', win: '殺人魔被送進鍋爐室。' },
+  { kind: 'detective',  ability: '討論階段可公開身份，指定其他玩家的地點或客房直接進鍋爐室，立刻結算。可以選擇不發動。', win: '殺人魔被送進鍋爐室。' },
+  { kind: 'butler',     ability: '開局有 2 張角色牌蓋在鍋爐室旁。討論階段可公開身份查看（也可給大家看），但失去投票權。', win: '殺人魔被送進鍋爐室。' },
+  { kind: 'guest',      ability: '沒有特殊能力。客人牌有黃 2、藍 1、紅 1，服色是找出說詞矛盾的線索。', win: '殺人魔被送進鍋爐室。' },
 ]
+
+// 登場 Level 由 protocol 的 levelRoles 推算（連續區間寫成「4～8」，其餘用頓號）
+function levelText(kind) {
+  if (kind === 'guest') return '所有 Level'
+  const lv = Object.keys(LEVEL_ROLES).map(Number).filter(l => LEVEL_ROLES[l].includes(kind)).sort((a, b) => a - b)
+  if (!lv.length) return ''
+  const consecutive = lv.length > 2 && lv.every((l, i) => i === 0 || l === lv[i - 1] + 1)
+  return `Level ${consecutive ? `${lv[0]}～${lv[lv.length - 1]}` : lv.join('、')}`
+}
+export const ROLE_GUIDE = ROLE_GUIDE_BASE.map(g => ({ ...g, level: levelText(g.kind) }))
 
 export const TEAM_NAMES ={ good: '好人陣營', killer: '殺人魔陣營', bomber: '炸彈客' }
 
-export const DISCUSSION_CHOICES = [60, 120, 180, 240, 300]
-// 各 Level 的人數範圍 [最少, 最多]（與 server LEVEL_PLAYERS 對應）
-export const LEVEL_PLAYERS = {
-  1: [3, 4], 2: [3, 5], 3: [4, 6], 4: [3, 5], 5: [4, 6], 6: [4, 6], 7: [4, 6], 8: [4, 6],
-}
-export const minPlayersForLevel = level => (SOLO_TEST ? 1 : (LEVEL_PLAYERS[level]?.[0] ?? MIN_PLAYERS))
-export const maxPlayersForLevel = level => LEVEL_PLAYERS[level]?.[1] ?? MAX_PLAYERS
+export const DISCUSSION_CHOICES = shared.discussionChoices
 
 export const LEVEL_CHOICES = [
   { value: 1, label: 'Level 1：殺人魔 + 客人', desc: '新手建議' },
@@ -100,14 +118,31 @@ export function formatSeconds(total) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-// 傳牌閱牌倒數（與 server config.passLockSeconds 對應；實際倒數以伺服器 endsAt 為準，這裡只用於說明文字）
-export const PASS_LOCK_SECONDS = 10
+// 傳牌閱牌倒數（實際倒數以伺服器 endsAt 為準，這裡只用於說明文字）
+export const PASS_LOCK_SECONDS = shared.passLockSeconds
 
 // 能力公開彈窗：所有「公開身份」類卡片共用，新卡片只要在這裡補一筆
 export const REVEAL_POPUP_SECONDS = 4
+// 「公開身份」文案的唯一來源：title / text 給彈窗，short 給列表（投票明細、回放），tone 是彈窗標題色
 export const REVEAL_EVENTS = {
-  lawyer:   (actor, target) => ({ title: '律師公開身份', text: target ? `${actor} 公開了律師身份，作廢 ${target} 的 1 票` : `${actor} 公開了律師身份，但沒有票可以作廢`, tone: 'text-neon-cyan' }),
-  detective: (actor, target) => ({ title: '偵探出手', text: `${actor} 公開了偵探身份，把「${target}」直接送進鍋爐室`, tone: 'text-neon-cyan' }),
-  butler:   (actor) => ({ title: '管家公開身份', text: `${actor} 公開了管家身份，查看事前離開的角色，失去投票權`, tone: 'text-amber-300' }),
-  merchant: (actor)         => ({ title: '富商公開身份', text: `${actor} 公開了富商身份，這一票算 2 票`, tone: 'text-amber-300' }),
+  lawyer: (actor, target) => ({
+    title: '律師公開身份', tone: 'text-neon-cyan',
+    text: target ? `${actor} 公開了律師身份，作廢 ${target} 的 1 票` : `${actor} 公開了律師身份，但沒有票可以作廢`,
+    short: target ? `⚖️ ${actor} 公開了律師身份，作廢 ${target} 的 1 票` : `⚖️ ${actor} 公開了律師身份，沒有票可作廢`,
+  }),
+  detective: (actor, target) => ({
+    title: '偵探出手', tone: 'text-neon-cyan',
+    text: `${actor} 公開了偵探身份，把「${target}」直接送進鍋爐室`,
+    short: `🕵️ ${actor} 公開了偵探身份，指定「${target}」`,
+  }),
+  butler: (actor) => ({
+    title: '管家公開身份', tone: 'text-amber-300',
+    text: `${actor} 公開了管家身份，查看事前離開的角色，失去投票權`,
+    short: `🤵 ${actor} 公開了管家身份，查看事前離開的角色`,
+  }),
+  merchant: (actor) => ({
+    title: '富商公開身份', tone: 'text-amber-300',
+    text: `${actor} 公開了富商身份，這一票算 2 票`,
+    short: `💰 ${actor} 公開了富商身份，票算 2 票`,
+  }),
 }

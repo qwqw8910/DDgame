@@ -31,6 +31,7 @@
         <div class="absolute left-1 top-1 flex flex-col items-start gap-0.5 text-[clamp(9px,3cqw,12px)] font-semibold leading-none">
             <span v-if="isActor" class="rounded bg-black/60 px-1 py-0.5 text-lemon">⏳<span class="hidden @[100px]:inline"> 操作中</span></span>
             <span v-else-if="voted" class="rounded bg-black/60 px-1 py-0.5 text-success-text">✓<span class="hidden @[100px]:inline"> 已投</span></span>
+            <span v-if="passStep" class="rounded bg-black/60 px-1 py-0.5 text-neon-cyan" :title="`第 ${passStep} 次傳牌，牌傳到這裡`">📨<span class="hidden @[100px]:inline"> 第{{ passStep }}手</span><span class="@[100px]:hidden">{{ passStep }}</span></span>
             <span v-if="voteCount !== null" :key="voteCount" class="animate-pop-in rounded bg-black/60 px-1 py-0.5 text-white">{{ voteCount }}<span class="hidden @[100px]:inline"> 票</span></span>
         </div>
         <span v-if="boiler" class="absolute right-1 bottom-1 text-lg" title="被送進鍋爐室" aria-hidden="true">🔥</span>
@@ -63,6 +64,7 @@ const props = defineProps({
     voted:        { type: Boolean, default: false },
     voteCount:    { type: Number, default: null },
     boiler:       { type: Boolean, default: false },
+    passStep:     { type: Number, default: null },         // 傳牌路線：第幾次傳牌時有牌傳到這裡（公開資訊）
     revealDelay:  { type: Number, default: 0 },            // 結算翻牌的錯開秒數
 })
 defineEmits(['select'])

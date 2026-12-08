@@ -46,9 +46,9 @@
                                     @click="onTransfer(p)">
                                     <RoomIcon name="crown" />
                                 </button>
-                                <button type="button"
-                                    class="h-11 cursor-pointer rounded-full border-0 bg-transparent px-3 text-base text-brand-ink transition-[background-color] duration-150 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                                    :aria-label="`踢出 ${p.nickname}`" @click="onKick(p)">
+                                <button type="button" :disabled="kickLocked(p)"
+                                    class="h-11 cursor-pointer rounded-full border-0 bg-transparent px-3 text-base text-brand-ink transition-[background-color] duration-150 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                                    :aria-label="`踢出 ${p.nickname}`" :title="kickLocked(p) ? kickLockedHint : undefined" @click="onKick(p)">
                                     踢出
                                 </button>
                             </span>
@@ -79,8 +79,8 @@
                             <div v-if="isHost && p.id !== myId" class="rpp__actions">
                                 <button class="btn-ghost-sm" title="移交房主"
                                     @click="onTransfer(p)">👑</button>
-                                <button class="btn-danger-sm" title="踢出"
-                                    @click="onKick(p)">踢</button>
+                                <button class="btn-danger-sm" :title="kickLocked(p) ? kickLockedHint : '踢出'"
+                                    :disabled="kickLocked(p)" @click="onKick(p)">踢</button>
                             </div>
                         </div>
                     </div>
@@ -100,6 +100,11 @@ const props = defineProps({
     hostId:  { type: String, default: '' },
     isHost:  { type: Boolean, default: false },
     triggerClass: { type: String, default: '' },
+    // 選用：自訂確認對話框（例如 useConfirm()），回傳 Promise<boolean>；未傳則用原生 confirm
+    confirmFn: { type: Function, default: null },
+    // 選用：暫時不能踢的玩家 id（例如遊戲進行中的參賽者），按鈕停用並顯示 kickLockedHint
+    kickLockedIds: { type: Array, default: () => [] },
+    kickLockedHint: { type: String, default: '目前無法踢出這位玩家' },
 })
 
 const emit = defineEmits(['kick', 'transfer-host'])
@@ -119,14 +124,18 @@ function playerOnline(p) {
     return true
 }
 
-function onKick(p) {
-    if (!confirm(`確定要踢出 ${p.nickname}？`)) return
+const kickLocked = p => props.kickLockedIds.includes(p.id)
+const ask = async (opts) => (props.confirmFn ? props.confirmFn(opts) : window.confirm(opts.message))
+
+async function onKick(p) {
+    if (kickLocked(p)) return
+    if (!await ask({ title: '踢出玩家？', message: `確定要踢出 ${p.nickname}？`, confirmText: '踢出', danger: true })) return
     emit('kick', p.id, p.nickname)
     open.value = false
 }
 
-function onTransfer(p) {
-    if (!confirm(`將房主移交給 ${p.nickname}？`)) return
+async function onTransfer(p) {
+    if (!await ask({ title: '移交房主？', message: `將房主移交給 ${p.nickname}？`, confirmText: '移交' })) return
     emit('transfer-host', p.id, p.nickname)
     open.value = false
 }

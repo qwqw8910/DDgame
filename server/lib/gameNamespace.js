@@ -112,11 +112,11 @@ function createGameNamespace(io, db, spec) {
     for (const s of socketsInRoom(roomId)) if (s.data.isSpectator) s.emit(EV.ROOM_SPECTATOR_CAN_JOIN);
   }
 
-  // 結算：勝方每人 players.score +1（記憶體 + DB），再廣播玩家列表
+  // 結算：勝方每人 players.score +1（記憶體 + DB，平行寫入），再廣播玩家列表
   async function awardScores(roomId, winnerIds) {
-    for (const id of winnerIds) {
+    await Promise.all(winnerIds.map(async (id) => {
       const p = roomPlayers(roomId).find(x => x.id === id);
-      if (!p) continue;
+      if (!p) return;
       const score = (p.score ?? 0) + 1;
       roomCache.updatePlayer(roomId, id, { score });
       try {
@@ -124,7 +124,7 @@ function createGameNamespace(io, db, spec) {
       } catch (err) {
         console.error(`[${tag}] score update:`, err.message);
       }
-    }
+    }));
     broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
   }
 

@@ -1,5 +1,5 @@
 // 音效／提示：只觀察牌局狀態並發聲、跳橫幅或 toast，不改變牌局
-// 傳入的 ref 必須在呼叫前就宣告好：watch 的 getter 建立時就會執行
+// 由 useLodgeRoom 統一決定建立順序；傳入的 ref 必須在呼叫前就宣告好（watch 的 getter 建立時就會執行）
 import { ref, watch, onUnmounted } from 'vue'
 import { useSound } from './useSound.js'
 
@@ -25,6 +25,9 @@ export function useLodgeCues({
     // 閱牌倒數最後 3 秒：嗶聲
     watch(() => (isMyTurn.value && remaining.value > 0 ? Math.ceil(remaining.value) : 0),
         (s, old) => { if (s && s <= 3 && s !== old) play('beep') })
+    // 投票倒數最後 10 秒：每秒嗶一聲
+    watch(() => (phase.value === 'voting' && remaining.value > 0 ? Math.ceil(remaining.value) : 0),
+        (s, old) => { if (s && s <= 10 && s !== old) play('beep') })
     // 我投下一票
     watch(() => view.value?.me?.myVote ?? null, (v, old) => { if (v && !old) play('vote') })
 

@@ -2,7 +2,7 @@
     <Teleport to="body">
         <Transition name="toast">
             <div v-if="modelValue" class="guide-overlay" role="dialog" aria-modal="true" aria-label="遊戲說明"
-                @click.self="close" @keydown.esc="close">
+                @click.self="close">
                 <div ref="cardRef" class="guide-card" tabindex="-1">
                     <!-- 分頁列 + 關閉 -->
                     <div class="guide-tabs-row">
@@ -45,9 +45,9 @@
 
                             <!-- 角色介紹 -->
                             <div v-else class="guide-roles">
-                                <p class="guide-roles-note">每人只會拿到 1 張角色牌，其他人的牌在結算前都看不到。</p>
+                                <p class="guide-roles-note">每人只會拿到 1 張角色牌，其他人的牌在結算前都看不到。{{ activeRoles.length ? '標示「本局出現」的是這一局牌組裡有的角色。' : '' }}</p>
                                 <ul>
-                                    <li v-for="r in roles" :key="r.kind">
+                                    <li v-for="r in roles" :key="r.kind" :class="{ 'is-active': r.active }">
                                         <div class="guide-role-img">
                                             <img v-if="r.img" :src="r.img" :alt="r.name" draggable="false" />
                                             <span v-else aria-hidden="true">{{ r.emoji }}</span>
@@ -56,6 +56,7 @@
                                             <div class="guide-role-head">
                                                 <strong>{{ r.name }}</strong>
                                                 <span>{{ TEAM_NAMES[r.team] }}</span>
+                                                <span v-if="r.active" class="guide-role-active">本局出現</span>
                                             </div>
                                             <p><b>能力：</b>{{ r.ability }}</p>
                                             <p><b>勝利：</b>{{ r.win }}</p>
@@ -75,13 +76,16 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
-import { ROLES, ROLE_GUIDE, GUEST_COLORS, TEAM_NAMES, PASS_LOCK_SECONDS } from '../data/constants.js'
+import { ref, computed, watch } from 'vue'
+import { ROLES, ROLE_GUIDE, GUEST_COLORS, TEAM_NAMES, PASS_LOCK_SECONDS, REVEAL_SECONDS, VOTING_SECONDS, DEFAULT_DISCUSSION_SECONDS, DISCUSSION_CHOICES } from '../data/constants.js'
+import { useModalA11y } from '../composables/useModalA11y.js'
 
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
     // 開啟時預設的分頁：story | rules | roles
     initialTab: { type: String, default: 'story' },
+    // 本局牌組出現的角色（view.levelRoles）；入口頁、大廳時為空
+    activeRoles: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -100,8 +104,8 @@ const RULES = [
         '收到牌的人再抽 1 張，二選一留下，剩下的繼續傳；傳給誰不必是隔壁。',
         `最後一位玩家一張自留、一張放進客房。每次選牌有 ${PASS_LOCK_SECONDS} 秒閱牌時間才能確認。`,
     ] },
-    { title: '討論', lines: ['大家用語音討論（約 3 分鐘），可以說任何話，包含「我剛才說謊」。', '把每個人的傳牌路徑串起來，找出矛盾。', '偵探、管家可在此階段公開身份發動能力。'] },
-    { title: '投票與結算', lines: ['每人 1 票，投給你認為殺人魔所在的「地點」，可以投自己的地點與客房；開票後公開誰投了哪裡。', '有律師、富商的局，開票後可公開身份發動能力。', '得票最高地點的角色牌送進鍋爐室；平票時，同票最高的地點全部進去。', '殺人魔進鍋爐室 → 好人獲勝；沒進去 → 殺人魔陣營獲勝；炸彈客自己進去則單獨獲勝。'] },
+    { title: '討論', lines: [`大家用語音討論（預設 ${DEFAULT_DISCUSSION_SECONDS / 60} 分鐘，房主可調整為 ${DISCUSSION_CHOICES[0] / 60}–${DISCUSSION_CHOICES[DISCUSSION_CHOICES.length - 1] / 60} 分鐘），可以說任何話，包含「我剛才說謊」。想提早投票的人過半，也可以提前進入投票。`, '把每個人的傳牌路徑串起來，找出矛盾。', '偵探、管家可在此階段公開身份發動能力。'] },
+    { title: '投票與結算', lines: [`每人 1 票，投給你認為殺人魔所在的「地點」，可以投自己的地點與客房；投票限時 ${VOTING_SECONDS} 秒，全員投完前都可以改票；開票後公開誰投了哪裡。`, `有律師、富商的局，開票後 ${REVEAL_SECONDS} 秒內可公開身份發動能力。`, '得票最高地點的角色牌送進鍋爐室；平票時，同票最高的地點全部進去。', '殺人魔進鍋爐室 → 好人獲勝；沒進去 → 殺人魔陣營獲勝；炸彈客自己進去則單獨獲勝。'] },
 ]
 
 const tab = ref(props.initialTab)
@@ -109,17 +113,17 @@ const cardRef = ref(null)
 
 const roles = computed(() => ROLE_GUIDE.map(g => {
     const role = ROLES[g.kind]
-    return { ...g, ...role, img: role.img ?? (g.kind === 'guest' ? GUEST_COLORS.yellow.img : null) }
+    return { ...g, ...role, img: role.img ?? (g.kind === 'guest' ? GUEST_COLORS.yellow.img : null), active: props.activeRoles.includes(g.kind) }
 }))
 
 function close() {
     emit('update:modelValue', false)
 }
 
+// Esc 關閉（document 層級）、開啟時焦點進入彈窗、關閉後焦點歸還給觸發按鈕
+useModalA11y({ open: () => props.modelValue, onClose: close, focusRef: cardRef })
 watch(() => props.modelValue, (open) => {
-    if (!open) return
-    tab.value = props.initialTab
-    nextTick(() => cardRef.value?.focus())
+    if (open) tab.value = props.initialTab
 })
 </script>
 
@@ -147,7 +151,7 @@ watch(() => props.modelValue, (open) => {
     height: 560px;
     outline: none;
     filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.8));
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
+    font-family: var(--lodge-serif);
 }
 
 .guide-tabs-row { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
@@ -156,8 +160,8 @@ watch(() => props.modelValue, (open) => {
 .guide-tab {
     padding: 12px 24px;
     border: 0;
-    border-right: 1px solid #dddad7;
-    background: #212121;
+    border-right: 1px solid var(--lodge-paper);
+    background: var(--lodge-btn);
     color: #fff;
     font-family: inherit;
     font-size: 14px;
@@ -167,7 +171,7 @@ watch(() => props.modelValue, (open) => {
 }
 .guide-tab:first-child { border-top-left-radius: 4px; }
 .guide-tab:last-child { border-top-right-radius: 4px; border-right: 0; }
-.guide-tab.is-active { background: #dddad7; color: #212121; }
+.guide-tab.is-active { background: var(--lodge-paper); color: var(--lodge-btn); }
 
 .guide-close {
     display: flex;
@@ -186,9 +190,9 @@ watch(() => props.modelValue, (open) => {
     gap: 16px;
     min-height: 0;
     padding: 24px;
-    background: #dddad7;
+    background: var(--lodge-paper);
     border-radius: 0 4px 4px 4px;
-    color: #3c3c3c;
+    color: var(--lodge-ink);
 }
 
 .guide-scroll {
@@ -197,16 +201,16 @@ watch(() => props.modelValue, (open) => {
     overflow-y: auto;
     padding-right: 12px;
     scrollbar-width: thin;
-    scrollbar-color: #aea69c transparent;
+    scrollbar-color: var(--lodge-scroll) transparent;
 }
 .guide-scroll::-webkit-scrollbar { width: 8px; }
-.guide-scroll::-webkit-scrollbar-thumb { background: #aea69c; border-radius: 40px; }
+.guide-scroll::-webkit-scrollbar-thumb { background: var(--lodge-scroll); border-radius: 40px; }
 
 .guide-confirm {
     flex-shrink: 0;
     padding: 8px 12px;
     border: 0;
-    background: #212121;
+    background: var(--lodge-btn);
     color: #fff;
     font-family: inherit;
     font-size: 16px;
@@ -214,7 +218,7 @@ watch(() => props.modelValue, (open) => {
     cursor: pointer;
     transition: background-color 0.15s;
 }
-.guide-confirm:hover { background: #333; }
+.guide-confirm:hover { background: var(--lodge-btn-hover); }
 
 /* 故事背景：置中 */
 .guide-story { display: flex; min-height: 100%; flex-direction: column; justify-content: center; text-align: center; font-size: 16px; line-height: 1.7; }
@@ -223,22 +227,24 @@ watch(() => props.modelValue, (open) => {
 
 /* 遊戲簡介：左對齊分段 */
 .guide-rules { display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 1.7; }
-.guide-rules h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; color: #212121; letter-spacing: 0; }
+.guide-rules h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; color: var(--lodge-btn); letter-spacing: 0; }
 .guide-rules ul { margin: 0; padding-left: 20px; }
 
 /* 角色介紹：圖 + 說明 */
 .guide-roles { font-size: 14px; line-height: 1.6; }
 .guide-roles-note { margin: 0 0 12px; }
 .guide-roles ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.guide-roles li { display: flex; gap: 12px; padding: 10px; background: #eee; border: 1px solid #d0cac4; }
-.guide-role-img { flex-shrink: 0; width: 64px; height: 90px; overflow: hidden; background: #212121; }
+.guide-roles li { display: flex; gap: 12px; padding: 10px; background: var(--lodge-paper-light); border: 1px solid var(--lodge-paper-line); }
+.guide-role-img { flex-shrink: 0; width: 64px; height: 90px; overflow: hidden; background: var(--lodge-btn); }
 .guide-role-img span { display: flex; height: 100%; align-items: center; justify-content: center; font-size: 30px; }
 .guide-role-img img { width: 100%; height: 100%; object-fit: cover; }
 .guide-role-text { min-width: 0; }
 .guide-role-text p { margin: 2px 0 0; }
 .guide-role-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.guide-role-head strong { font-size: 16px; color: #212121; }
-.guide-role-head span, .guide-role-level { font-size: 12px; color: #6b6b6b; }
+.guide-role-head strong { font-size: 16px; color: var(--lodge-btn); }
+.guide-roles li.is-active { border-color: var(--lodge-ink); }
+.guide-role-head .guide-role-active { padding: 0 6px; background: var(--lodge-btn); color: #fff; }
+.guide-role-head span, .guide-role-level { font-size: 12px; color: var(--lodge-ink-faint); }
 
 @media (max-width: 480px) {
     .guide-tab { padding: 10px 14px; font-size: 13px; }
