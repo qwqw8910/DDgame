@@ -7,4 +7,3 @@
 | sfx/card-flip.mp3 | 翻牌(收到新牌、結算) | | | |
 | sfx/card-pass.mp3 | 傳牌 | | | |
 | sfx/tick.mp3 | 討論最後 30 秒老鐘滴答(循環) | | | |
-| ambient/rain.mp3 | 雨 + 雷環境音(循環,預設關閉) | | | |

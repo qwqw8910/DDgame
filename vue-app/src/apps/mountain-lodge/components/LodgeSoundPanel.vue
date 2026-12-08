@@ -22,14 +22,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useSound } from '../composables/useSound.js'
 
-const { sfxOn, ambientOn, sfxVol, ambientVol } = useSound()
+const { sfxOn, sfxVol } = useSound()
 const open = ref(false)
 const rootRef = ref(null)
-const anyOn = computed(() => (sfxOn.value && sfxVol.value > 0) || (ambientOn.value && ambientVol.value > 0))
+const anyOn = computed(() => sfxOn.value && sfxVol.value > 0)
 
 const channels = [
     { key: 'sfx', icon: '🔊', label: '音效', on: sfxOn, vol: sfxVol },
-    { key: 'ambient', icon: '🌧️', label: '雨聲', on: ambientOn, vol: ambientVol },
 ]
 
 function onOutside(e) {
