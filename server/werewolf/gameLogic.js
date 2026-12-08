@@ -30,6 +30,8 @@ const BOARDS = {
   12: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, prankster: 1, villager: 3 },
 };
 
+const { computeAwards } = require('./awards');
+
 const ROLES = {
   wolf:     { name: '狼人',   team: 'wolf', god: false },
   villager: { name: '平民',   team: 'good', god: false },
@@ -595,7 +597,7 @@ function finish(game, { winner, reason }) {
   game.endsAt = null;
   game.actorId = null;
   game.night = null;
-  game.result = { winner, reason };
+  game.result = { winner, reason, awards: computeAwards(game, ROLES) };
   game.winnerIds = game.seats
     .filter(s => ROLES[s.role].team === winner && !s.left && !s.bot)
     .map(s => s.id);
@@ -821,6 +823,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
       winner: game.result.winner,
       reason: game.result.reason,
       winnerIds: game.winnerIds,
+      awards: game.result.awards,
       roles: Object.fromEntries(game.seats.map(s => [s.id, s.role])),
       log: game.log,
       wolfChat: game.wolfChat,

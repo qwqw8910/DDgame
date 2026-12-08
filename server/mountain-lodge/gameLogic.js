@@ -16,6 +16,8 @@
 //    - 勝負：炸彈客在鍋爐室 → 炸彈客單獨獲勝（優先），否則看殺人魔
 // ================================================================
 
+const { computeAwards } = require('./awards');
+
 // 單人試玩模式：true 時 1 人即可開局（所有 Level 皆不限最少人數）。
 // TODO: 正式上線改回 false（需與 vue-app/src/apps/mountain-lodge/data/constants.js 的 SOLO_TEST 同步）
 const SOLO_TEST = true;
@@ -382,6 +384,7 @@ function resolveGame(game) {
     winnerIds,
     killerInLodgeRoom: game.lodgeRoomCard?.kind === 'killer',
   };
+  game.result.awards = computeAwards(game, game.result, { killerTeam: KILLER_TEAM, lodgeRoomId: LODGE_ROOM_ID });
   return game.result;
 }
 
