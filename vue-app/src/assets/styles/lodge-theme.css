@@ -64,10 +64,29 @@ html[data-app="lodge"] {
   58%  { transform: translateY(0); }
   100% { transform: translateY(101%); }
 }
+/* 階段切換橫幅：一道暗色光帶淡入、停留、淡出 */
+@keyframes lodge-banner {
+  0%   { opacity: 0; transform: scale(1.15); letter-spacing: 0.6em; filter: blur(4px); }
+  18%  { opacity: 1; transform: scale(1); letter-spacing: 0.3em; filter: blur(0); }
+  78%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.97); }
+}
+.lodge-banner {
+  background: radial-gradient(ellipse at center, rgba(10, 6, 4, 0.82) 0%, rgba(10, 6, 4, 0.55) 55%, transparent 75%);
+  animation: lodge-banner 1.8s ease-out both;
+}
+/* 輪到某人操作：地點邊框檸檬色呼吸光 */
+@keyframes lodge-actor-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--color-lemon); }
+  50%      { box-shadow: 0 0 0 2px var(--color-lemon), 0 0 18px 4px rgba(250, 204, 21, 0.55); }
+}
+.lodge-actor-pulse { animation: lodge-actor-pulse 1.4s ease-in-out infinite; }
+/* 結算：牌依序翻開（延遲由 style 的 animation-delay 決定） */
+.lodge-reveal-stagger { animation: card-flip 0.5s ease both; }
 .lodge-lid-top    { animation: lodge-lid-top 1.5s ease-in-out both; }
 .lodge-lid-bottom { animation: lodge-lid-bottom 1.5s ease-in-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .lodge-fire, .lodge-lid-top, .lodge-lid-bottom { animation: none !important; }
+  .lodge-fire, .lodge-lid-top, .lodge-lid-bottom, .lodge-actor-pulse, .lodge-reveal-stagger, .lodge-banner { animation: none !important; }
 }
 html[data-app="lodge"] .lodge-bg :is(h1, h2, h3, .neon-heading) {
   font-family: 'Iowan Old Style', 'Palatino Linotype', 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;

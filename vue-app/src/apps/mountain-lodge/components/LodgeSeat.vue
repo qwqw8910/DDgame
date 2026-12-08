@@ -7,7 +7,7 @@
             '@container relative block h-full w-full min-h-0 min-w-0 overflow-hidden rounded-xl border p-0 text-center transition-all duration-150 bg-card-solid',
             selected ? 'z-10 scale-[1.03] border-neon-purple [box-shadow:0_0_0_2px_var(--color-neon-purple)]' : 'border-border',
             isMe && !selected ? 'border-neon-cyan/70' : '',
-            isActor ? '[box-shadow:0_0_0_2px_var(--color-lemon)] border-lemon' : '',
+            isActor ? 'lodge-actor-pulse border-lemon' : '',
             selectable ? 'cursor-pointer hover:border-neon-purple focus-visible:outline-2 focus-visible:outline-neon-purple' : '',
             boiler ? 'animate-boiler-glow border-neon-rose' : '',
         ]"
@@ -21,7 +21,8 @@
 
         <!-- 牌（蓋著 / 揭曉 / 空位）：高度為格高的一部分，隨格子縮放 -->
         <div :class="['absolute right-[4%] top-[5%] flex justify-end', revealedCard ? 'h-[62%]' : 'h-[42%]']">
-            <LodgeCard v-if="revealedCard" :card="revealedCard" revealed compact fluid />
+            <LodgeCard v-if="revealedCard" :card="revealedCard" revealed compact fluid
+                class="lodge-reveal-stagger" :style="{ animationDelay: `${revealDelay}s` }" />
             <LodgeCard v-else-if="hasCard" compact fluid class="animate-card-deal" />
             <LodgeCard v-else compact fluid empty class="opacity-30" />
         </div>
@@ -62,6 +63,7 @@ const props = defineProps({
     voted:        { type: Boolean, default: false },
     voteCount:    { type: Number, default: null },
     boiler:       { type: Boolean, default: false },
+    revealDelay:  { type: Number, default: 0 },            // 結算翻牌的錯開秒數
 })
 defineEmits(['select'])
 
