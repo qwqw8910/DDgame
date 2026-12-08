@@ -82,6 +82,8 @@
                         <!-- 結算橫幅 -->
                         <WolfResultBanner v-if="phase === 'finished' && view.result" :result="view.result" :is-player="!!me" :i-won="iWon"
                             :is-host="roomState.isHost" @replay="showReplay = true" @again="playAgain" />
+                        <PartyAwards v-if="phase === 'finished' && view.result" :key="view.gameNo" :awards="view.result.awards"
+                            :name-of="seatLabel" title="月夜村莊・本局頒獎" @card="play('turn')" />
 
                         <!-- 我的身份 -->
                         <WolfMyIdentity :me="me" :seat-label="seatLabel" @mission="showMission = true" />
@@ -170,6 +172,7 @@ import WolfLobbySettings from '../components/WolfLobbySettings.vue'
 import WolfStatusBar from '../components/WolfStatusBar.vue'
 import WolfBoard from '../components/WolfBoard.vue'
 import WolfResultBanner from '../components/WolfResultBanner.vue'
+import PartyAwards from '@/shared/components/PartyAwards.vue'
 import WolfMyIdentity from '../components/WolfMyIdentity.vue'
 import WolfTagPanel from '../components/WolfTagPanel.vue'
 import WolfDealingPanel from '../components/WolfDealingPanel.vue'

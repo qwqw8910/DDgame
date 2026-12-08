@@ -140,6 +140,8 @@
                 <!-- 結算橫幅 -->
                 <LodgeResultBanner v-if="phase === 'result' && result" :result="result" :reason="resultReason"
                     :is-spectator="roomState.isSpectator" :i-won="iWon" />
+                <PartyAwards v-if="phase === 'result' && result" :key="view.gameNo" :awards="result.awards" :name-of="nameOf"
+                    title="山中別館・本局頒獎" :delay="2500" :hold="!!revealEvent" @card="play('myTurn')" />
 
                 <!-- 我的區域 -->
                 <LodgeMyArea v-if="view.me && !result"
@@ -235,6 +237,8 @@ import LodgePhaseBanner from '../components/LodgePhaseBanner.vue'
 import LodgeLobbyPanel from '../components/LodgeLobbyPanel.vue'
 import LodgeStatusBar from '../components/LodgeStatusBar.vue'
 import LodgeResultBanner from '../components/LodgeResultBanner.vue'
+import PartyAwards from '@/shared/components/PartyAwards.vue'
+import { useSound } from '../composables/useSound.js'
 import LodgeMyArea from '../components/LodgeMyArea.vue'
 import LodgeBallots from '../components/LodgeBallots.vue'
 import LodgeReplayModal from '../components/LodgeReplayModal.vue'
@@ -291,6 +295,7 @@ const {
 } = game
 
 const showReplay = ref(false)
+const { play } = useSound()
 watch(phase, p => { if (p !== 'result') showReplay.value = false })
 
 const { revealEvent, nextReveal } = useRevealQueue(game)

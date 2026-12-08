@@ -13,6 +13,7 @@ const { registerNamespace } = require('../../gem-td/index');
 const { MAX_LEVEL } = require('../../gem-td/config');
 const L = require('../../gem-td/gameLogic');
 const { unpackView } = require('../../gem-td/wire');
+const { isWaypoint } = require('../../gem-td/logic/util');
 
 // ── Mock DB（rooms / players 兩張表）────────────────────────────
 function makeMockDb() {
@@ -110,6 +111,18 @@ async function placeAndKeep(roomId, p, row) {
   await until(() => p.view.me.choosing, `${p.name} placed`);
   emit(roomId, p, 'gt:keep', { towerId: p.view.me.fresh[0].id });
   await until(() => p.view.me.resolved, `${p.name} resolved`);
+}
+
+// 建造者從地圖起點出發，而起點每局隨機：目標格要依實際位置挑，寫死座標有時會走超過等待時間。
+// 挑往地圖中央約 6 格的位置（超出施工範圍，仍需走一小段）
+function cellNearBuilder(roomId, p) {
+  const { board, shared } = games[roomId];
+  const b = shared.builders[p.id];
+  const y = Math.floor(b.y);
+  const dir = b.x < board.width / 2 ? 1 : -1;
+  let x = Math.floor(b.x) + dir * 6;
+  while (isWaypoint(board, x, y)) x += dir;
+  return { x, y };
 }
 
 // 把這一波縮短到幾秒內打完
@@ -433,11 +446,12 @@ test('合作迷宮建造者：移動、施工、取消、完成，兩邊同步�
   await until(() => a.errors.length === 1, 'place rejected');
   assert.equal(a.errors[0].code, 'USE_BUILDER');
 
-  // a 走向 (10,10) 並施工；b 看到格子被佔（施工開始）與進度串流
-  emit(roomId, a, 'gt:build', { slot: 0, x: 6, y: 4 });
+  const cell = cellNearBuilder(roomId, a);
+  // a 走向目標格並施工；b 看到格子被佔（施工開始）與進度串流
+  emit(roomId, a, 'gt:build', { slot: 0, ...cell });
   await until(() => b.view.builders.find(x => x.id === a.id).job?.started, 'job started visible to b');
   assert.ok(b.builders, '收到 gt:builders 串流');
-  emit(roomId, b, 'gt:build', { slot: 0, x: 6, y: 4 });
+  emit(roomId, b, 'gt:build', { slot: 0, ...cell });
   await until(() => b.errors.length === 1, 'b CELL_TAKEN');
   assert.equal(b.errors[0].code, 'CELL_TAKEN');
 
@@ -446,7 +460,7 @@ test('合作迷宮建造者：移動、施工、取消、完成，兩邊同步�
   await until(() => a.view.builders.find(x => x.id === a.id).job === null, 'cancelled');
   assert.equal(a.view.me.pending.length, 5);
   assert.equal(games[roomId].shared.grid.size, 0);
-  emit(roomId, a, 'gt:build', { slot: 0, x: 6, y: 4 });
+  emit(roomId, a, 'gt:build', { slot: 0, ...cell });
   await until(() => a.view.towers.length === 1, 'tower built', 8000);
   assert.equal(b.view.towers[0].owner, a.id);
   assert.equal(a.view.me.pending.length, 4);
@@ -471,10 +485,11 @@ test('合作迷宮試玩紀錄：房主中途結束也寫一行 JSON（aborted�
     await until(() => b.view.options.mode === 'coop', 'coop');
     emit(roomId, a, 'gt:start');
     await until(() => [a, b].every(p => p.view?.phase === 'build'), 'build');
+    const cell = cellNearBuilder(roomId, a);
     // 兩人搶同一格：b 收到 CELL_TAKEN，會算進紀錄
-    emit(roomId, a, 'gt:build', { slot: 0, x: 6, y: 4 });
+    emit(roomId, a, 'gt:build', { slot: 0, ...cell });
     await until(() => b.view.builders.find(x => x.id === a.id).job?.started, 'started');
-    emit(roomId, b, 'gt:build', { slot: 0, x: 6, y: 4 });
+    emit(roomId, b, 'gt:build', { slot: 0, ...cell });
     await until(() => b.errors.length === 1, 'b CELL_TAKEN');
     emit(roomId, a, 'gt:cancel-job');
     await until(() => a.view.builders.find(x => x.id === a.id).job === null, 'cancelled');
