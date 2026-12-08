@@ -182,3 +182,18 @@ export function createBuilderSprites(imageOf) {
     return c
   }
 }
+
+// 滑鼠在浮動的左欄或右欄範圍內（含卡片之間的空隙）：滾輪只捲那一欄。有處理回傳 true（地圖就不要再動）
+export function scrollSidePanel(e, canvas) {
+  const game = canvas?.closest('.gt-game')
+  for (const [panel, scroller] of [['.gt-side', '.gt-side'], ['.gt-rail', '.gt-rail-top']]) {
+    const el = game?.querySelector(panel)
+    if (!el || getComputedStyle(el).position !== 'absolute') continue
+    const r = el.getBoundingClientRect()
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      ;(el.matches(scroller) ? el : el.querySelector(scroller))?.scrollBy({ top: e.deltaY })
+      return true
+    }
+  }
+  return false
+}

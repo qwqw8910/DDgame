@@ -38,15 +38,18 @@
 // 地圖畫布：只負責畫面與輸入。座標以「格」為單位，格子中心是 (x + .5, y + .5)。
 // 手機點一下先預覽、同一格再點一下才放；滑鼠直接放。按鈕或雙指縮放（滾輪不縮放），放大後拖曳平移。
 import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
-import { CAKE_IMAGE, CHECKPOINT_IMAGE, NEST_IMAGE, GEM_LOOK, MONSTER_LOOK, PLAYER_MARKS, gemScale, isSpecial, monsterImage, towerImage } from '../data/gems.js'
-import {
-    BOARD_COLOR, createImageCache, createClothCache, createPathPreview, createFlashDrawer, createBuilderSprites,
-    countReached, drawRankGlow, drawRankPips,
-} from './board/boardShared.js'
+import { PLAYER_MARKS } from '../data/gems.js'
+import { BOARD_COLOR, createImageCache, createClothCache, createPathPreview, createFlashDrawer, createBuilderSprites, scrollSidePanel } from './board/boardShared.js'
+import { createMonsterTween } from './board/monsterTween.js'
+import { createJuice } from './board/juice.js'
+import { drawBoard, drawTowers, drawBreaches, drawWallBars } from './board/drawGrid.js'
+import { drawGridMonsters } from './board/drawMonsters.js'
+import { drawShots } from './board/drawFx.js'
+import { drawGridOverlays } from './board/drawOverlays.js'
 import GemTableDecor from './GemTableDecor.vue'
 import GemMiniMap from './GemMiniMap.vue'
 import { MAX_ZOOM, createCameraController, normalizePointer, normalizeWheel, screenToCell, cellSizeOf, visibleRect, offscreenMarker } from '../composables/useGemCamera.js'
-import { spawnHit, spawnDeath, clearFx, drawFx, hasFx } from '../composables/usePixelFx.js'
+import { clearFx, drawFx, hasFx } from '../composables/usePixelFx.js'
 import { createPrediction, predictMove, predictJob, stopPrediction } from '../composables/useGemBuilderPrediction.js'
 import { createBuilderRenderer } from './board/drawBuilders.js'
 
@@ -230,128 +233,42 @@ function predictBuildMine(cell, type = 'build') {
     if (from) predictJob(pred, from, cell, props.catalog?.coop?.buildRange ?? 3, type, performance.now(), serverOfMine())
 }
 
-// 滑鼠在浮動的左欄或右欄範圍內（含卡片間的空隙）時，滾輪只捲那一欄；在地圖上時：
+// 滑鼠在浮動的左欄或右欄上時滾輪只捲那一欄；在地圖上時：
 // 合作迷宮的大地圖用滾輪縮放，其他模式滾輪不縮放（縮放用按鈕或雙指）
 function onWheel(e) {
-    const game = canvasRef.value?.closest('.gt-game')
-    for (const [panel, scroller] of [['.gt-side', '.gt-side'], ['.gt-rail', '.gt-rail-top']]) {
-        const el = game?.querySelector(panel)
-        if (!el || getComputedStyle(el).position !== 'absolute') continue
-        const r = el.getBoundingClientRect()
-        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-            ;(el.matches(scroller) ? el : el.querySelector(scroller))?.scrollBy({ top: e.deltaY })
-            return
-        }
-    }
+    if (scrollSidePanel(e, canvasRef.value)) return
     if (isCoop.value) controller.handle(normalizeWheel(e, canvasRef.value.getBoundingClientRect()))
 }
 
-// ── 蟲子補間（伺服器 5 幀 / 秒）──────────────────────────────────
-let prevMap = new Map()
-let curMap = new Map()
-let curAt = 0
-let frameGap = 200
-const shots = []
-const facing = new Map() // 怪物 id → 是否面向右（用於水平翻轉）
-// 走路動畫參數：period 越小越快；hop 彈跳高度（× 半徑）；sway 搖擺弧度；float 為飛行（漂浮不壓扁）；
-// flip 為 false 表示圖片是正面、不需要依方向翻轉
-const WALK = {
-    normal: { period: 85, hop: 0.14, sway: 0.1, flip: true },
-    armored: { period: 130, hop: 0.07, sway: 0.05, flip: true },
-    fast: { period: 55, hop: 0.1, sway: 0.12, flip: true },
-    swarm: { period: 75, hop: 0.1, sway: 0.08, flip: true },
-    air: { period: 160, hop: 0.2, sway: 0.07, flip: true, float: true },
-    boss: { period: 120, hop: 0.07, sway: 0.04, flip: true },
-    titan: { period: 170, hop: 0.05, sway: 0.03, flip: false },
-}
-
-// ── 打擊感（Juice）：受擊閃白、暴擊數字、螢幕震動 ───────────────
-const FLASH_MS = 90
-const POP_MS = 700
-const MAX_POPS = 24
-const MAX_GHOSTS = 30 // 同時播放的輕量退場上限
-const MAX_BURSTS = 4 // 同一幀最多幾個 pixelfx 爆點
-const GHOST_MS = 280
-const ghosts = [] // 輕量退場 { type, x, y, born }
-const flashes = new Map() // monsterId → 閃白結束時間
-const pops = [] // 傷害數字 { x, y, text, born, big }
-let shakeAmp = 0 // 格；每幀衰減
+// ── 伺服器幀（5 幀 / 秒）──────────────────────────────────────────
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
-function shake(amount) {
-    if (!reducedMotion) shakeAmp = Math.min(0.5, Math.max(shakeAmp, amount))
-}
-
-// ── 主動技能特效：全圖染色＋擴散光環＋粒子（frame.sk 的冷卻突然增加＝有人施放）──
-const SKILL_FX_MS = 1100
-const SKILL_FX = {
-    freeze: { tint: '#9BD8FF', ring: '#E6F6FF', spark: '#FFFFFF' },
-    stun: { tint: '#FFD25A', ring: '#FFF1B8', spark: '#FFB300' },
-}
-const skillFx = [] // { id, born }
-let prevSk = null
-
-function playSkillFx(id) {
-    skillFx.push({ id, born: performance.now() })
-    if (id === 'stun') shake(0.28)
-}
-
-function resetJuice() {
-    skillFx.length = 0
-    prevSk = null
-    flashes.clear()
-    pops.length = 0
-    ghosts.length = 0
-    shakeAmp = 0
-}
+const tween = createMonsterTween()
+const juice = createJuice(reducedMotion) // 打擊感：閃白、暴擊數字、震動、退場、技能特效
+const shots = []
 
 watch(() => props.frame, (frame) => {
     if (!frame) {
-        prevMap = new Map()
-        curMap = new Map()
+        tween.reset()
         shots.length = 0
-        facing.clear()
-        resetJuice()
+        juice.resetJuice()
         clearFx()
         return
     }
-    const sk = frame.sk
-    if (sk && prevSk) sk.forEach((v, i) => { if (v > prevSk[i]) playSkillFx(i === 0 ? 'freeze' : 'stun') })
-    prevSk = sk ? [...sk] : null
+    juice.watchSkills(frame.sk)
     const now = performance.now()
-    frameGap = Math.min(600, Math.max(80, now - curAt))
-    curAt = now
-    prevMap = curMap
-    curMap = new Map(frame.m.map(([id, type, x, y, hp, flags]) => [id, { type, x: x / 10, y: y / 10, hp, flags }]))
+    tween.push(new Map(frame.m.map(([id, type, x, y, hp, flags]) => [id, { type, x: x / 10, y: y / 10, hp, flags }])), now)
 
     // 消失的蟲子：離出口夠遠就是被打死的，放爆點（走到出口的不算）
     const view = toRaw(props.view)
     const end = view.board?.end
     let bursts = 0
-    for (const [id, m] of prevMap) {
-        if (curMap.has(id)) continue
-        flashes.delete(id)
-        facing.delete(id)
+    for (const [id, m] of tween.prev) {
+        if (tween.cur.has(id)) continue
+        juice.flashes.delete(id)
+        tween.facing.delete(id)
         const reachedEnd = end && Math.hypot(m.x - end.x, m.y - end.y) <= 1.5
-        if (!reachedEnd) {
-            const type = catalogRaw()?.monsters?.[m.type]?.id ?? 'normal'
-            const big = type === 'boss' || type === 'titan'
-            // 退場分級：大怪與甲蟲才用 pixelfx 爆點（同一幀最多 MAX_BURSTS 個），
-            // 其餘走便宜的 canvas 小動畫；偏好減少動態時一律不播
-            if (!reducedMotion) {
-                if (big || (type === 'armored' && bursts < MAX_BURSTS)) {
-                    spawnDeath(m.x, m.y)
-                    bursts++
-                } else {
-                    if (ghosts.length >= MAX_GHOSTS) ghosts.shift()
-                    ghosts.push({ type, x: m.x, y: m.y, born: now })
-                }
-            }
-            // 大型怪倒下要有份量
-            if (big) shake(0.3)
-        } else {
-            shake(0.22) // 蟲子搬走蛋糕
-        }
+        if (!reachedEnd) bursts = juice.monsterDied(toRaw(props.catalog)?.monsters?.[m.type]?.id ?? 'normal', m, now, bursts)
+        else juice.shake(0.22) // 蟲子搬走蛋糕
     }
 
     const towers = new Map(view.towers.map(t => [t.id, t]))
@@ -359,593 +276,11 @@ watch(() => props.frame, (frame) => {
         const tower = towers.get(towerId)
         if (!tower) continue
         shots.push({ tower, monsterId, born: now })
-        // 這一幀就被打死的蟲子已不在 curMap，退回用上一幀的位置
-        const target = curMap.get(monsterId) ?? prevMap.get(monsterId)
-        if (!target) continue
-        flashes.set(monsterId, now + FLASH_MS)
-        spawnHit(target.x, target.y, Math.atan2(target.y - tower.y, target.x - tower.x), GEM_LOOK[tower.kind]?.color ?? '#ffffff')
-        if (crit) {
-            if (pops.length >= MAX_POPS) pops.shift()
-            pops.push({ x: target.x, y: target.y, text: `${compactDamage(dealt)}!`, born: now })
-            shake(0.1)
-        }
+        // 這一幀就被打死的蟲子已不在 cur，退回用上一幀的位置
+        const target = tween.cur.get(monsterId) ?? tween.prev.get(monsterId)
+        if (target) juice.hit(monsterId, target, tower, crit, dealt, now)
     }
 }, { flush: 'sync' })
-
-const catalogRaw = () => toRaw(props.catalog)
-
-function compactDamage(n) {
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
-    if (n >= 1e4) return `${Math.round(n / 1e3)}K`
-    return String(n)
-}
-
-function monsterPos(id, m, t) {
-    const prev = prevMap.get(id)
-    if (!prev) return m
-    return { x: prev.x + (m.x - prev.x) * t, y: prev.y + (m.y - prev.y) * t }
-}
-
-// ── 圖片 ─────────────────────────────────────────────────────────
-
-function drawGem(kind, level, cx, cy, cell, alpha = 1) {
-    const special = isSpecial(kind)
-    const scale = special ? 1.2 : Math.min(1.15, gemScale(level) * 1.35)
-    const drawn = cell * scale
-    const img = imageOf(towerImage(kind))
-    ctx.globalAlpha = alpha
-    if (img) {
-        ctx.drawImage(img, cx - drawn / 2, cy - drawn / 2, drawn, drawn)
-    } else {
-        ctx.fillStyle = GEM_LOOK[kind].color
-        ctx.beginPath()
-        ctx.arc(cx, cy, drawn / 2.4, 0, Math.PI * 2)
-        ctx.fill()
-    }
-    ctx.globalAlpha = 1
-}
-
-function statsOf(kind, level) {
-    const c = toRaw(props.catalog)
-    if (!c) return null
-    return isSpecial(kind) ? c.specials[kind]?.stats : c.gems[kind]?.levels[level - 1]
-}
-
-function drawRange(kind, level, cx, cy, cell, color) {
-    const stats = statsOf(kind, level)
-    if (!stats) return
-    ctx.beginPath()
-    ctx.arc(cx, cy, stats.range * cell, 0, Math.PI * 2)
-    ctx.fillStyle = `${color}14`
-    ctx.fill()
-    ctx.strokeStyle = `${color}99`
-    ctx.lineWidth = Math.max(1, cell * 0.05)
-    ctx.stroke()
-}
-
-// ── 繪製 ─────────────────────────────────────────────────────────
-// 路線依「起點→1→2→…→終點」分段上色，每段中間標箭頭與「起→1」「1→2」「3→終」，一眼看出這條線是哪兩點之間
-const SEGMENT_COLORS = ['#E8541E', '#2E9E5B', '#2F7DD1', '#9B59D0', '#D6305A', '#C99A00']
-function drawSegmentedRoute(path, board, cell) {
-    const stops = [...board.checkpoints, board.end]
-    const names = ['起', ...board.checkpoints.map((_, i) => String(i + 1)), '終']
-    // 依序找出每個停靠點在路徑上的位置，當作分段邊界
-    const cuts = [0]
-    let s = 0
-    for (let i = 1; i < path.length && s < stops.length; i++) {
-        if (path[i].x === stops[s].x && path[i].y === stops[s].y) { cuts.push(i); s++ }
-    }
-    if (cuts[cuts.length - 1] !== path.length - 1) cuts.push(path.length - 1)
-    // 各段共用同一條走廊時，每段往旁邊錯開一點點（0.1 格），線才不會完全蓋在一起
-    const shift = (k) => ((k % 3) - 1) * cell * 0.1
-    const at = (p, k = 1) => [(p.x + 0.5) * cell + shift(k), (p.y + 0.5) * cell + shift(k)]
-    ctx.lineJoin = 'round'
-    ctx.lineCap = 'round'
-    const segs = []
-    for (let k = 0; k + 1 < cuts.length; k++) {
-        const color = SEGMENT_COLORS[k % SEGMENT_COLORS.length]
-        const seg = path.slice(cuts[k], cuts[k + 1] + 1)
-        segs.push({ k, color, seg })
-        ctx.beginPath()
-        seg.forEach((p, i) => { const [x, y] = at(p, k); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) })
-        ctx.strokeStyle = `${color}99`
-        ctx.lineWidth = cell * 0.2
-        ctx.stroke()
-        // 方向箭頭：沿線每隔幾格一個
-        ctx.fillStyle = color
-        for (let i = 3; i < seg.length - 1; i += 6) {
-            const [x0, y0] = at(seg[i - 1], k)
-            const [x1, y1] = at(seg[i], k)
-            const a = Math.atan2(y1 - y0, x1 - x0)
-            const r = cell * 0.22
-            ctx.beginPath()
-            ctx.moveTo(x1 + Math.cos(a) * r, y1 + Math.sin(a) * r)
-            ctx.lineTo(x1 + Math.cos(a + 2.5) * r, y1 + Math.sin(a + 2.5) * r)
-            ctx.lineTo(x1 + Math.cos(a - 2.5) * r, y1 + Math.sin(a - 2.5) * r)
-            ctx.closePath()
-            ctx.fill()
-        }
-    }
-    ctx.lineCap = 'butt'
-
-    // 段落標籤：等所有線畫完再放，避開已放的標籤與起點、終點、路徑點；
-    // 中間位置被佔了就換 1/4、3/4 等位置找空位，實在找不到才用中間
-    ctx.font = `700 ${cell * 0.4}px 'Noto Sans TC', sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    const h = cell * 0.56
-    const taken = [board.start, ...board.checkpoints, board.end].map(p => ({
-        x0: p.x * cell - cell * 0.1, y0: p.y * cell - cell * 0.1, x1: (p.x + 1) * cell + cell * 0.1, y1: (p.y + 1) * cell + cell * 0.1,
-    }))
-    const hit = (r) => taken.some(t => r.x0 < t.x1 && r.x1 > t.x0 && r.y0 < t.y1 && r.y1 > t.y0)
-    for (const { k, color, seg } of segs) {
-        if (seg.length < 2) continue
-        const label = `${names[k] ?? '?'}→${names[k + 1] ?? '終'}`
-        const w = ctx.measureText(label).width + cell * 0.3
-        const order = [0.5, 0.35, 0.65, 0.2, 0.8, 0.12, 0.88]
-        let best = null
-        for (const f of order) {
-            const [mx, my] = at(seg[Math.min(seg.length - 1, Math.floor(seg.length * f))], k)
-            const r = { x0: mx - w / 2, y0: my - h / 2, x1: mx + w / 2, y1: my + h / 2, mx, my }
-            if (!best) best = r
-            if (!hit(r)) { best = r; break }
-        }
-        taken.push(best)
-        ctx.fillStyle = color
-        ctx.beginPath()
-        ctx.roundRect(best.x0, best.y0, w, h, h / 2)
-        ctx.fill()
-        ctx.fillStyle = '#FFFFFF'
-        ctx.fillText(label, best.mx, best.my + cell * 0.02)
-    }
-}
-
-function drawBoard(view, cell) {
-    const { board, path } = view
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(clothOf(board), 0, 0, board.width * cell, board.height * cell)
-    ctx.imageSmoothingEnabled = true
-
-    if (path.length > 1) drawSegmentedRoute(path, board, cell)
-
-    const stops = [
-        ...board.checkpoints.map((p, i) => ({ p, label: String(i + 1), color: COLOR.path })),
-    ]
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    for (const [pt, url, fallback] of [[board.start, NEST_IMAGE, '#2E9E5B'], [board.end, CAKE_IMAGE, '#E8541E']]) {
-        const img = imageOf(url)
-        const cx = (pt.x + 0.5) * cell
-        const cy = (pt.y + 0.5) * cell
-        if (img) {
-            const d = cell * 1.25
-            ctx.drawImage(img, cx - d / 2, cy - d / 2, d, d)
-        } else {
-            ctx.beginPath()
-            ctx.arc(cx, cy, cell * 0.5, 0, Math.PI * 2)
-            ctx.fillStyle = fallback
-            ctx.fill()
-        }
-    }
-    for (const { p, label, color } of stops) {
-        const cx = (p.x + 0.5) * cell
-        const cy = (p.y + 0.5) * cell
-        const candy = imageOf(CHECKPOINT_IMAGE)
-        if (candy) {
-            ctx.drawImage(candy, cx - cell * 0.55, cy - cell * 0.55, cell * 1.1, cell * 1.1)
-        } else {
-            ctx.beginPath()
-            ctx.arc(cx, cy, cell * 0.5, 0, Math.PI * 2)
-            ctx.fillStyle = color
-            ctx.fill()
-        }
-        ctx.fillStyle = '#FFFFFF'
-        ctx.strokeStyle = '#7A1530'
-        ctx.lineWidth = Math.max(2, cell * 0.12)
-        ctx.lineJoin = 'round'
-        ctx.font = `700 ${cell * 0.62}px 'Noto Sans TC', sans-serif`
-        ctx.strokeText(label, cx, cy + cell * 0.04)
-        ctx.fillText(label, cx, cy + cell * 0.04)
-    }
-}
-
-// 餅乾牆：取代原版的石頭，程式畫的，不必另外載圖
-function drawCookie(x, y, cell) {
-    const inset = cell * 0.05
-    const size = cell - inset * 2
-    ctx.fillStyle = COLOR.cookieEdge
-    ctx.fillRect(x + inset, y + inset, size, size)
-    ctx.fillStyle = COLOR.cookie
-    ctx.fillRect(x + inset * 2, y + inset * 2, size - inset * 2, size - inset * 2)
-    ctx.fillStyle = COLOR.chip
-    for (const [dx, dy] of [[0.3, 0.32], [0.68, 0.42], [0.42, 0.7]]) {
-        ctx.fillRect(x + cell * dx - cell * 0.05, y + cell * dy - cell * 0.05, cell * 0.1, cell * 0.1)
-    }
-}
-
-function drawTowers(view, catalog, cell, now) {
-    const steps = catalog?.mastery?.kills
-    const showLevel = zoom.value * cell >= 22
-    const showRank = steps && zoom.value * cell >= 16
-    const colors = ownerColors.value
-    for (const t of view.towers) {
-        const x = t.x * cell
-        const y = t.y * cell
-        const cx = x + cell / 2
-        const cy = y + cell / 2
-        const ownerColor = colors?.[t.owner]
-        if (t.kind === 'stone') {
-            drawCookie(x, y, cell)
-            if (ownerColor) {
-                ctx.fillStyle = ownerColor
-                ctx.beginPath()
-                ctx.arc(x + cell * 0.8, y + cell * 0.2, Math.max(1.5, cell * 0.13), 0, Math.PI * 2)
-                ctx.fill()
-            }
-            continue
-        }
-        if (ownerColor) {
-            ctx.fillStyle = `${ownerColor}38`
-            ctx.fillRect(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88)
-            ctx.strokeStyle = ownerColor
-            ctx.lineWidth = Math.max(1.5, cell * 0.08)
-            ctx.strokeRect(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88)
-        }
-        if (t.fresh && t.owner === props.myId) {
-            ctx.strokeStyle = COLOR.path
-            ctx.globalAlpha = 0.45 + 0.35 * Math.sin(now / 260)
-            ctx.lineWidth = Math.max(1, cell * 0.07)
-            ctx.strokeRect(x + cell * 0.05, y + cell * 0.05, cell * 0.9, cell * 0.9)
-            ctx.globalAlpha = 1
-        }
-        const rank = showRank ? countReached(steps, t.kills) : 0
-        if (rank) drawRankGlow(ctx, cx, cy, cell, rank, steps.length)
-        drawGem(t.kind, t.level, cx, cy, cell * (1 + 0.025 * rank))
-        if (showLevel && !isSpecial(t.kind)) {
-            const badge = cell * 0.2
-            const bx = x + badge
-            const by = y + cell - badge
-            ctx.fillStyle = COLOR.ink
-            ctx.beginPath()
-            ctx.arc(bx, by, badge, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.fillStyle = '#FFFFFF'
-            ctx.font = `700 ${cell * 0.3}px 'Noto Sans TC', sans-serif`
-            ctx.fillText(String(t.level), bx, by + cell * 0.01)
-        }
-        if (rank) drawRankPips(ctx, x, y, cell, rank, steps.length)
-    }
-}
-
-function drawMonsters(catalog, cell, now) {
-    if (!curMap.size) return
-    const t = Math.min(1, (now - curAt) / frameGap)
-    const types = catalog?.monsters ?? []
-    for (const [id, m] of curMap) {
-        const pos = monsterPos(id, m, t)
-        const cx = (pos.x + 0.5) * cell
-        const cy = (pos.y + 0.5) * cell
-        const type = types[m.type]?.id ?? 'normal'
-        const look = MONSTER_LOOK[type]
-        const r = cell * look.size
-
-        ctx.fillStyle = 'rgba(74,44,42,0.22)'
-        ctx.beginPath()
-        ctx.ellipse(cx, cy + r * 0.8, r, r * 0.3, 0, 0, Math.PI * 2)
-        ctx.fill()
-
-        const img = imageOf(monsterImage(type))
-        if (img) {
-            // 走路感：圖片頭朝左，往右走時水平翻轉，並依種類加上彈跳／漂浮與左右搖擺
-            const gait = reducedMotion ? null : WALK[type]
-            if (gait) {
-                const prev = prevMap.get(id)
-                if (prev && Math.abs(m.x - prev.x) > 0.01) facing.set(id, m.x > prev.x)
-                const phase = now / gait.period + (Number(id) || 0) * 1.7
-                const hop = gait.float ? (Math.sin(phase) + 1) / 2 : Math.abs(Math.sin(phase))
-                const squash = gait.float ? 0 : (1 - hop) * 0.05
-                ctx.save()
-                ctx.translate(cx, cy + r * 0.8)
-                ctx.rotate(Math.sin(phase) * gait.sway)
-                ctx.scale((gait.flip && facing.get(id) ? -1 : 1) * (1 + squash), 1 - squash)
-                ctx.translate(0, -r * 0.8 - hop * r * gait.hop)
-                ctx.drawImage(img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5)
-                const left = (flashes.get(id) ?? 0) - now
-                if (left > 0) drawFlash(ctx, img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
-                ctx.restore()
-            } else {
-                ctx.drawImage(img, cx - r * 1.25, cy - r * 1.25, r * 2.5, r * 2.5)
-                const left = (flashes.get(id) ?? 0) - now
-                if (left > 0) drawFlash(ctx, img, cx - r * 1.25, cy - r * 1.25, r * 2.5, r * 2.5, 0.75 * (left / FLASH_MS))
-            }
-        } else {
-            ctx.fillStyle = look.color
-            ctx.beginPath()
-            ctx.arc(cx, cy, r, 0, Math.PI * 2)
-            ctx.fill()
-        }
-        if (m.flags & 1) {
-            ctx.strokeStyle = '#2F7FD1'
-            ctx.lineWidth = Math.max(1, cell * 0.08)
-            ctx.beginPath()
-            ctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2)
-            ctx.stroke()
-        }
-        if (m.flags & 4) {
-            // 暈眩：三顆星星繞著頭頂轉
-            ctx.fillStyle = '#FFC21A'
-            for (let k = 0; k < 3; k++) {
-                const a = now / 220 + (k * Math.PI * 2) / 3
-                const sx2 = cx + Math.cos(a) * r * 0.9
-                const sy2 = cy - r * 1.35 + Math.sin(a) * r * 0.28
-                ctx.beginPath()
-                ctx.arc(sx2, sy2, Math.max(1.5, r * 0.22), 0, Math.PI * 2)
-                ctx.fill()
-            }
-        }
-        if (m.flags & 2) {
-            ctx.fillStyle = '#2E9E5B'
-            ctx.beginPath()
-            ctx.arc(cx + r * 0.9, cy - r * 0.9, r * 0.28, 0, Math.PI * 2)
-            ctx.fill()
-        }
-
-        const traitId = m.flags >= 8 ? catalog?.traitIds.find((_, i) => m.flags & (8 << i)) : null
-        if (traitId) {
-            ctx.strokeStyle = catalog.traits[traitId].color
-            ctx.lineWidth = Math.max(1, cell * 0.06)
-            ctx.setLineDash([cell * 0.14, cell * 0.1])
-            ctx.beginPath()
-            ctx.arc(cx, cy, r * 1.32, 0, Math.PI * 2)
-            ctx.stroke()
-            ctx.setLineDash([])
-        }
-
-        const w = Math.max(cell * 0.8, r * 2)
-        const h = Math.max(1.5, cell * 0.11)
-        const by = cy - r - h * 2.2
-        ctx.fillStyle = COLOR.ink
-        ctx.fillRect(cx - w / 2, by, w, h)
-        ctx.fillStyle = m.hp > 50 ? '#3CCB72' : m.hp > 25 ? '#F2B233' : '#F0506E'
-        ctx.fillRect(cx - w / 2, by, (w * m.hp) / 100, h)
-    }
-}
-
-// 輕量退場：依怪物種類換不同收尾，只用 canvas 變形，不產生新節點
-//   工蟻縮小淡出、疾行甲蟲旋轉縮小、碎屑蟲膨脹破掉、胡蜂墜落
-function drawGhosts(cell, now) {
-    for (let i = ghosts.length - 1; i >= 0; i--) {
-        const g = ghosts[i]
-        const k = (now - g.born) / GHOST_MS
-        if (k >= 1) {
-            ghosts.splice(i, 1)
-            continue
-        }
-        const look = MONSTER_LOOK[g.type] ?? MONSTER_LOOK.normal
-        const r = cell * look.size
-        let scale = 1 - k * 0.8
-        let rot = 0
-        let dy = 0
-        if (g.type === 'fast') {
-            rot = k * Math.PI * 3
-        } else if (g.type === 'swarm') {
-            scale = 1 + k * 0.6
-        } else if (g.type === 'air') {
-            dy = k * k * cell * 0.9
-            rot = k * 0.8
-        }
-        ctx.save()
-        ctx.globalAlpha = 1 - k
-        ctx.translate((g.x + 0.5) * cell, (g.y + 0.5) * cell + dy)
-        ctx.rotate(rot)
-        ctx.scale(scale, scale)
-        const img = imageOf(monsterImage(g.type))
-        if (img) {
-            ctx.drawImage(img, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5)
-        } else {
-            ctx.fillStyle = look.color
-            ctx.beginPath()
-            ctx.arc(0, 0, r, 0, Math.PI * 2)
-            ctx.fill()
-        }
-        ctx.restore()
-    }
-}
-
-function drawShots(cell, now) {
-    const LIFE = 170
-    const t = Math.min(1, (now - curAt) / frameGap)
-    for (let i = shots.length - 1; i >= 0; i--) {
-        const shot = shots[i]
-        const age = now - shot.born
-        const target = curMap.get(shot.monsterId)
-        if (age > LIFE || !target) {
-            shots.splice(i, 1)
-            continue
-        }
-        const pos = monsterPos(shot.monsterId, target, t)
-        ctx.globalAlpha = 1 - age / LIFE
-        ctx.strokeStyle = GEM_LOOK[shot.tower.kind]?.color ?? COLOR.ink
-        ctx.lineWidth = Math.max(1, cell * 0.09)
-        ctx.beginPath()
-        ctx.moveTo((shot.tower.x + 0.5) * cell, (shot.tower.y + 0.5) * cell)
-        ctx.lineTo((pos.x + 0.5) * cell, (pos.y + 0.5) * cell)
-        ctx.stroke()
-        ctx.globalAlpha = 1
-    }
-}
-
-function drawPops(cell, now) {
-    if (!pops.length) return
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineJoin = 'round'
-    for (let i = pops.length - 1; i >= 0; i--) {
-        const p = pops[i]
-        const k = (now - p.born) / POP_MS
-        if (k >= 1) {
-            pops.splice(i, 1)
-            continue
-        }
-        // 先彈大再回到正常大小，往上飄並淡出
-        const pop = k < 0.15 ? 1 + (1 - k / 0.15) * 0.5 : 1
-        const size = cell * 0.62 * pop
-        const x = (p.x + 0.5) * cell
-        const y = (p.y + 0.5) * cell - cell * (0.5 + k * 0.9)
-        ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
-        ctx.font = `800 ${size}px 'Noto Sans TC', sans-serif`
-        ctx.lineWidth = Math.max(2, size * 0.2)
-        ctx.strokeStyle = COLOR.ink
-        ctx.strokeText(p.text, x, y)
-        ctx.fillStyle = '#FFD23F'
-        ctx.fillText(p.text, x, y)
-    }
-    ctx.globalAlpha = 1
-}
-
-function drawSkillFx(now) {
-    for (let i = skillFx.length - 1; i >= 0; i--) {
-        const fx = skillFx[i]
-        const t = (now - fx.born) / SKILL_FX_MS
-        if (t >= 1) { skillFx.splice(i, 1); continue }
-        const look = SKILL_FX[fx.id]
-        const fade = 1 - t
-        const c = size / 2
-        ctx.save()
-        // 全圖染色：很快亮起、慢慢退
-        ctx.globalAlpha = (t < 0.12 ? t / 0.12 : fade) * (fx.id === 'stun' ? 0.28 : 0.24)
-        ctx.fillStyle = look.tint
-        ctx.fillRect(0, 0, size, size)
-        if (!reducedMotion) {
-            // 擴散光環：暈眩兩圈，冰凍一圈
-            const rings = fx.id === 'stun' ? [0, 0.18] : [0]
-            for (const delay of rings) {
-                const rt = Math.min(1, Math.max(0, (t - delay) / 0.7))
-                if (rt <= 0) continue
-                ctx.globalAlpha = (1 - rt) * 0.9
-                ctx.strokeStyle = look.ring
-                ctx.lineWidth = Math.max(2, size * 0.02 * (1 - rt) + 1)
-                ctx.beginPath()
-                ctx.arc(c, c, rt * size * 0.75, 0, Math.PI * 2)
-                ctx.stroke()
-            }
-            // 粒子：冰凍是往下飄的雪花，暈眩是往外迸的火花
-            ctx.fillStyle = look.spark
-            for (let k = 0; k < 28; k++) {
-                const rx = (Math.sin(k * 12.9898) * 43758.5453) % 1
-                const ry = (Math.sin(k * 78.233) * 12345.6789) % 1
-                const ax = Math.abs(rx)
-                const ay = Math.abs(ry)
-                let px, py
-                if (fx.id === 'freeze') {
-                    px = ax * size + Math.sin(t * 6 + k) * size * 0.012
-                    py = ((ay + t * 0.35) % 1) * size
-                } else {
-                    const ang = (k / 28) * Math.PI * 2
-                    const dist = t * size * (0.2 + ax * 0.45)
-                    px = c + Math.cos(ang) * dist
-                    py = c + Math.sin(ang) * dist
-                }
-                const r = size * (0.004 + ay * 0.006)
-                ctx.globalAlpha = fade * 0.9
-                ctx.beginPath()
-                ctx.arc(px, py, r, 0, Math.PI * 2)
-                ctx.fill()
-            }
-        }
-        ctx.restore()
-    }
-}
-
-function drawOverlays(view, cell) {
-    // 合成選位置：材料塔打上金框，點哪一座，合成後的塔就出現在那裡
-    for (const id of props.highlightIds) {
-        const t = view.towers.find(o => o.id === id)
-        if (!t) continue
-        ctx.fillStyle = 'rgba(255,210,63,0.35)'
-        ctx.fillRect(t.x * cell, t.y * cell, cell, cell)
-        ctx.strokeStyle = '#E8A800'
-        ctx.lineWidth = Math.max(2.5, cell * 0.14)
-        ctx.strokeRect(t.x * cell + 1, t.y * cell + 1, cell - 2, cell - 2)
-    }
-    const selected = view.towers.find(t => t.id === props.selectedId)
-    if (selected) {
-        const cx = (selected.x + 0.5) * cell
-        const cy = (selected.y + 0.5) * cell
-        if (selected.kind !== 'stone') drawRange(selected.kind, selected.level, cx, cy, cell, '#4A2C2A')
-        ctx.strokeStyle = COLOR.path
-        ctx.lineWidth = Math.max(1.5, cell * 0.1)
-        ctx.strokeRect(selected.x * cell, selected.y * cell, cell, cell)
-    }
-
-    const ghost = armed.value ?? hover.value
-    const gem = props.pendingGem
-    if (gem && ghost && !view.towers.some(t => t.x === ghost.x && t.y === ghost.y)) {
-        const cx = (ghost.x + 0.5) * cell
-        const cy = (ghost.y + 0.5) * cell
-        // 路線預覽：放這格路線變長幾格；會封路就標紅
-        const { board } = view
-        const onStop = [board.start, board.end, ...board.checkpoints].some(p => p.x === ghost.x && p.y === ghost.y)
-        const inside = ghost.x >= 0 && ghost.y >= 0 && ghost.x < board.width && ghost.y < board.height
-        let label = ''
-        let blocked = false
-        // 合作迷宮 breach：允許堵死（view.breaches 不是 null），不做封路預覽；路線與突破點由伺服器算
-        if (inside && !onStop && view.breaches == null) ({ label, blocked } = pathPreview(view, ghost))
-        if (blocked) {
-            ctx.fillStyle = 'rgba(214,48,90,0.35)'
-            ctx.fillRect(ghost.x * cell, ghost.y * cell, cell, cell)
-        } else {
-            drawRange(gem.kind, gem.level, cx, cy, cell, GEM_LOOK[gem.kind].color)
-            drawGem(gem.kind, gem.level, cx, cy, cell, 0.75)
-        }
-        if (label) {
-            ctx.font = `700 ${Math.max(11, cell * 0.5)}px sans-serif`
-            ctx.textAlign = 'left'
-            ctx.textBaseline = 'bottom'
-            const tx = Math.min((ghost.x + 1.1) * cell, size / zoom.value - cell * 6)
-            ctx.lineWidth = Math.max(3, cell * 0.16)
-            ctx.strokeStyle = '#4A2C2A'
-            ctx.strokeText(label, tx, ghost.y * cell)
-            ctx.fillStyle = blocked ? '#FF9AA8' : '#FFFFFF'
-            ctx.fillText(label, tx, ghost.y * cell)
-        }
-    }
-}
-
-// ── 堵死拆牆（合作迷宮 breach）：路線上必須打破的牆用紅框閃爍標出；被攻擊的牆顯示剩餘血量 ──
-function drawBreaches(view, cell, now) {
-    const pulse = reducedMotion ? 0.6 : 0.45 + 0.3 * Math.sin(now / 260)
-    for (const c of view.breaches ?? []) {
-        const x = c.x * cell
-        const y = c.y * cell
-        ctx.fillStyle = `rgba(214,48,90,${pulse * 0.45})`
-        ctx.fillRect(x, y, cell, cell)
-        ctx.strokeStyle = `rgba(214,48,90,${0.5 + pulse * 0.5})`
-        ctx.lineWidth = Math.max(2, cell * 0.12)
-        ctx.strokeRect(x + 1, y + 1, cell - 2, cell - 2)
-        ctx.beginPath()
-        ctx.moveTo(x + cell * 0.25, y + cell * 0.25)
-        ctx.lineTo(x + cell * 0.75, y + cell * 0.75)
-        ctx.moveTo(x + cell * 0.75, y + cell * 0.25)
-        ctx.lineTo(x + cell * 0.25, y + cell * 0.75)
-        ctx.stroke()
-    }
-}
-
-// 被蟲攻擊中的牆血量條：畫在蟲的上面（蟲站在牆前，先畫會被蟲的圖擋住，M7 實測發現）；放大後才看得清楚，所以加白邊與最小厚度
-function drawWallBars(cell) {
-    const h = Math.max(cell * 0.2, 3 / zoom.value)
-    for (const [wx, wy, pct] of props.frame?.w ?? []) {
-        const x = wx * cell
-        const y = wy * cell - h * 0.35
-        ctx.fillStyle = '#FFFFFF'
-        ctx.fillRect(x - 1 / zoom.value, y - 1 / zoom.value, cell + 2 / zoom.value, h + 2 / zoom.value)
-        ctx.fillStyle = COLOR.ink
-        ctx.fillRect(x, y, cell, h)
-        ctx.fillStyle = pct > 50 ? '#3CCB72' : pct > 25 ? '#F2B233' : '#F0506E'
-        ctx.fillRect(x, y, (cell * pct) / 100, h)
-    }
-}
 
 // ── 建造者與施工中的工作：繪製與動畫狀態在 board/drawBuilders.js ─────────────
 const builderRenderer = createBuilderRenderer({ builderSprite, reducedMotion })
@@ -968,7 +303,7 @@ function draw(now) {
     const view = toRaw(props.view)
     const catalog = toRaw(props.catalog)
     if (!ctx || !size || !view?.board) return
-    const animating = view.phase === 'wave' || shots.length > 0 || hasFx() || pops.length > 0 || skillFx.length > 0 || ghosts.length > 0 || shakeAmp > 0.002
+    const animating = view.phase === 'wave' || shots.length > 0 || hasFx() || juice.active()
         || view.towers.some(t => t.fresh && t.owner === props.myId) // 剛放下的塔外框會閃
         || !!view.builders?.length // 建造者會浮動、走動
         || !!view.breaches?.length // 突破點的紅框會閃
@@ -990,41 +325,32 @@ function draw(now) {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, size, size)
-    // 震動：整張地圖隨機偏移，幅度每幀衰減
-    let sx = 0
-    let sy = 0
-    if (shakeAmp > 0.002) {
-        sx = (Math.random() * 2 - 1) * shakeAmp * cell
-        sy = (Math.random() * 2 - 1) * shakeAmp * cell
-        shakeAmp *= Math.pow(0.001, dt) // 約 0.33 秒衰減到千分之一以下
-    } else {
-        shakeAmp = 0
-    }
-    ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * (cam.panX + sx), dpr * (cam.panY + sy))
+    juice.stepShake(cell, dt) // 震動
+    ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * (cam.panX + juice.offset.x), dpr * (cam.panY + juice.offset.y))
 
-    drawBoard(view, cell)
+    drawBoard(ctx, view, cell, imageOf, clothOf)
     lap()
-    drawTowers(view, catalog, cell, now)
+    drawTowers(ctx, view, catalog, cell, now, zoom.value, ownerColors.value, props.myId, imageOf)
     lap()
-    drawBreaches(view, cell, now)
+    drawBreaches(ctx, view, cell, now, reducedMotion)
     drawBuilders(view, cell, now, dt)
     updateMarker(view)
     lap()
-    drawShots(cell, now)
+    drawShots(ctx, shots, tween, now, cell, 0.5, Math.max(1, cell * 0.09))
     lap()
-    drawMonsters(catalog, cell, now)
-    drawWallBars(cell)
+    drawGridMonsters(ctx, tween, catalog, cell, now, imageOf, drawFlash, juice.flashes, reducedMotion)
+    drawWallBars(ctx, props.frame?.w, cell, zoom.value)
     lap()
-    drawGhosts(cell, now)
+    juice.drawGhosts(ctx, imageOf, cell, now)
     lap()
     drawFx(ctx, cell, dt)
     lap()
-    drawPops(cell, now)
-    drawSkillFx(now)
+    juice.drawPops(ctx, cell, now)
+    juice.drawSkillFx(ctx, size, now)
     lap()
-    drawOverlays(view, cell)
+    drawGridOverlays(ctx, view, catalog, cell, imageOf, pathPreview, props.highlightIds, props.selectedId, props.pendingGem, armed.value ?? hover.value, size / zoom.value - cell * 6)
     lap()
-    if (perf) perf.push([performance.now() - perfStart, curMap.size, view.towers.length, now, laps])
+    if (perf) perf.push([performance.now() - perfStart, tween.cur.size, view.towers.length, now, laps])
 }
 
 watch(() => props.pendingGem, () => { armed.value = null })
