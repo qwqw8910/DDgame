@@ -1,7 +1,7 @@
 // ================================================================
-//  月夜村莊 — 階段提示：環境音、音效、日夜眼皮轉場、輪到我時的畫面閃爍與瀏覽器通知
+//  月夜村莊 — 階段提示：環境音、音效、日夜眼皮轉場、階段橫幅、輪到我時的畫面閃爍與瀏覽器通知
 //  夜晚每一步的音效與轉場對所有人一致（只依階段觸發），不會洩漏誰有能力。
-//  參數都是 computed / getter；回傳給模板用的 lidKey、lidText、edgeFlash。
+//  參數都是 computed / getter；回傳給模板用的 lidKey、lidText、banner、edgeFlash。
 // ================================================================
 import { ref, watch, onBeforeUnmount, onUnmounted } from 'vue'
 
@@ -10,6 +10,8 @@ export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining
   const lidKey = ref(0)
   const lidText = ref('')
   const edgeFlash = ref(false)
+  const banner = ref(null)
+  let _bannerKey = 0
   let _flashTimer = null
 
   // 階段 → 環境音與音效
@@ -28,6 +30,18 @@ export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining
     if (phase.value === 'lobby' || phase.value === 'dealing' || phase.value === 'finished') return
     lidText.value = n ? '天黑請閉眼' : '天亮了'
     lidKey.value += 1
+  })
+
+  // 階段橫幅：天黑 / 天亮 / 投票（剛進房或重連不播）。有眼皮轉場時等眼睛睜開再浮現
+  watch(phase, (p, old) => {
+    if (p === 'lobby' || p === 'finished') { banner.value = null; return }
+    if (!old || old === 'lobby') return
+    const round = view.value?.round
+    const next = p === 'night' ? { icon: '🌙', text: `第 ${round} 夜`, delay: old === 'dealing' ? 0 : 1400 }
+      : p === 'dawn' ? { icon: '☀️', text: `第 ${round} 天`, delay: 1400 }
+        : p === 'vote' ? { icon: '🗳️', text: '開始投票', delay: 0 }
+          : null
+    banner.value = next && { ...next, key: ++_bannerKey }
   })
 
   // 倒數最後 5 秒：滴答聲（所有人同步，不分角色）
@@ -66,5 +80,5 @@ export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining
   onBeforeUnmount(stopAll)
   onUnmounted(() => clearTimeout(_flashTimer))
 
-  return { lidKey, lidText, edgeFlash }
+  return { lidKey, lidText, banner, edgeFlash }
 }
