@@ -26,21 +26,7 @@
         <WolfPhaseBanner :banner="banner" />
 
         <!-- 規則說明 -->
-        <GameGuideModal v-model="showGuide" title="月夜村莊・規則" confirm-text="關閉">
-            <div class="flex flex-col gap-3 leading-relaxed text-body">
-                <p class="m-0">好人（平民 + 神職）要把所有狼人放逐；狼人要讓好人死到滿足勝利條件。每一輪由「夜晚 → 天亮 → 發言 → 投票」組成，<strong class="text-heading">由系統擔任法官</strong>。</p>
-                <p class="m-0 font-semibold text-heading">夜晚順序：守衛 → 狼人 → 女巫 → 預言家</p>
-                <ul class="m-0 flex list-disc flex-col gap-1 pl-5">
-                    <li v-for="k in ROLE_ORDER" :key="k"><strong class="text-heading">{{ ROLES[k].name }}</strong>：{{ ROLES[k].hint }}</li>
-                </ul>
-                <p class="m-0">同守同救（守衛與女巫解藥同時保護同一人）會讓他死亡；女巫只有第一晚可以自救。</p>
-                <p class="m-0">白天：依序發言（語音在 Discord），然後公開投票。最高票者出局並留遺言；平票的人 PK 後再投一次，仍平票就沒有人出局。</p>
-                <p class="m-0">勝負：狼人全滅 → 好人勝。屠邊：神職或平民任一方全滅 → 狼人勝；屠城：好人全滅 → 狼人勝。</p>
-                <p class="m-0">入夜前有 3 秒倒數，請在這段時間把語音麥克風關掉。夜晚等待時可以「猜猜今晚誰會出局」，結算會公布最神算子。</p>
-                <p class="m-0">點任何座位可以貼只有你看得到的標記（預言家、疑狼…），投票時一目了然。有人說完按「我說完了」會有交棒音效，輪到你時畫面邊緣會閃一下；也可以在 🔊 面板開啟「輪到我時通知」。</p>
-                <p class="m-0">夜晚請關閉麥克風；出局的人請保持安靜。</p>
-            </div>
-        </GameGuideModal>
+        <WolfGuideModal v-model="showGuide" />
 
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -81,153 +67,34 @@
             <!-- ═════════════ 牌局進行中 / 結算 ═════════════ -->
             <template v-else>
                 <!-- 狀態列 -->
-                <div class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-tile bg-raised px-3 py-2 shadow-(--shadow-tile)" aria-live="polite">
-                    <div class="flex min-w-0 items-center gap-2">
-                        <WwIcon :id="isNight ? 'night' : 'day'" :size="28" />
-                        <div class="flex min-w-0 flex-col">
-                            <span class="truncate text-lg font-bold leading-tight">{{ statusLabel }}</span>
-                            <span class="truncate text-base leading-tight text-ink-muted">{{ statusHint }}</span>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span class="text-base text-ink-muted">存活 {{ aliveCount }} / {{ view.seats.length }}</span>
-                        <span v-if="view.endsAt && remaining >= 0" role="timer"
-                            :class="['font-mono text-2xl font-bold tabular-nums', remaining <= 5 ? 'text-ruby animate-timer-pulse' : 'text-ink']">
-                            {{ formatSeconds(remaining) }}
-                        </span>
-                    </div>
-                </div>
+                <WolfStatusBar :view="view" :is-night="isNight" :status-label="statusLabel" :status-hint="statusHint" :remaining="remaining" />
 
                 <!-- 盤面（左／上）+ 我的操作區（右／下）：整塊固定在視窗內，不捲動 -->
                 <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,46%)] gap-2 side:grid-cols-[minmax(0,1fr)_clamp(300px,32vw,400px)] side:grid-rows-1">
 
                     <!-- 座位盤面 -->
-                    <section aria-label="座位盤面" class="relative min-h-0 min-w-0">
-                        <div class="grid h-full w-full gap-[clamp(4px,1vw,10px)] transition-opacity duration-700"
-                            :class="isNight && !pick ? 'opacity-60' : ''" :style="boardStyle">
-                            <WolfSeat v-for="(s, i) in view.seats" :key="s.id" :seat="s" :is-me="s.id === myId"
-                                :mate="mateIds.includes(s.id)" :avatar-index="s.seatNo - 1"
-                                :speaking="isSpeaker(s.id)" :acting="isActing(s.id)"
-                                :reveal-delay="phase === 'finished' ? i * 0.25 : null" :voted="votedIds.includes(s.id)"
-                                :selectable="!!pick && pick.ok(s.id)" :selected="chosenId === s.id"
-                                :count="seatCount(s.id)" :check="checkOf(s.id)" :tags="tags[s.id] ?? []" @click="onSeatClick(s)" />
-                        </div>
-
-                        <!-- 入夜前緩衝倒數：請大家把語音麥克風關掉（全員同步） -->
-                        <Transition name="phase-fade">
-                            <div v-if="inPrelude" class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-3" role="status">
-                                <div class="flex max-w-[90%] flex-col items-center gap-1 rounded-tile bg-black/80 px-6 py-4 text-center text-white shadow-lg backdrop-blur-sm">
-                                    <WwIcon id="mute" :size="40" />
-                                    <p class="m-0 text-2xl font-bold">請準備關閉麥克風</p>
-                                    <p class="m-0 font-mono text-5xl font-bold tabular-nums">{{ Math.max(1, remaining) }}</p>
-                                </div>
-                            </div>
-                        </Transition>
-
-                        <!-- 公告：天亮 / 放逐結果 -->
-                        <Transition name="phase-fade">
-                            <div v-if="announce" class="pointer-events-none absolute inset-0 grid place-items-center p-3">
-                                <div class="max-w-[90%] rounded-tile bg-black/80 px-5 py-4 text-center text-white shadow-lg backdrop-blur-sm">
-                                    <p class="m-0 text-2xl font-bold">{{ announce.title }}</p>
-                                    <p v-if="announce.body" class="m-0 mt-1 text-lg">{{ announce.body }}</p>
-                                </div>
-                            </div>
-                        </Transition>
-                    </section>
+                    <WolfBoard :view="view" :phase="phase" :me="me" :my-id="myId" :is-night="isNight" :mate-ids="mateIds" :voted-ids="votedIds"
+                        :seat-by-id="seatById" :is-speaker="isSpeaker" :pick="pick" :chosen-id="chosenId" :tags="tags" :in-prelude="inPrelude"
+                        :remaining="remaining" :announce="announce" @seat-click="onSeatClick" />
 
                     <!-- 我的操作區：內容多時僅此區內部捲動 -->
                     <aside aria-label="我的操作區" class="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
                         <!-- 結算橫幅 -->
-                        <div v-if="phase === 'finished' && view.result" role="status"
-                            class="animate-pop-in shrink-0 overflow-hidden rounded-tile bg-raised p-4 text-center shadow-(--shadow-tile)"
-                            :class="view.result.winner === 'good' ? 'border-t-4 border-success' : 'border-t-4 border-ruby'">
-                            <img v-if="winBanner" :src="winBanner" alt="" draggable="false"
-                                class="-mx-4 -mt-4 mb-3 block aspect-[3/1] w-[calc(100%+2rem)] max-w-none object-cover" />
-                            <div v-else class="mb-1 text-5xl leading-none" aria-hidden="true">{{ view.result.winner === 'good' ? '🌅' : '🌕' }}</div>
-                            <h2 class="m-0 font-display text-2xl font-normal">{{ TEAM_NAMES[view.result.winner] }}獲勝</h2>
-                            <p class="m-0 mt-1 text-base text-ink-muted">{{ REASON_LABELS[view.result.reason] }}</p>
-                            <p v-if="me" class="m-0 mt-2 text-lg font-semibold" :class="iWon ? 'text-success-text' : 'text-ruby'">
-                                {{ iWon ? '你贏了 +1 勝場' : '這局你輸了' }}
-                            </p>
-                            <div class="mt-3 flex flex-wrap justify-center gap-2">
-                                <button type="button" :class="primaryBtnClass" @click="showReplay = true">真相回放</button>
-                                <button v-if="roomState.isHost" type="button" :class="ghostBtnClass" @click="playAgain">再來一局</button>
-                            </div>
-                            <p v-if="!roomState.isHost" class="m-0 mt-2 text-base text-ink-faint">等房主按「再來一局」…</p>
-                        </div>
+                        <WolfResultBanner v-if="phase === 'finished' && view.result" :result="view.result" :is-player="!!me" :i-won="iWon"
+                            :is-host="roomState.isHost" @replay="showReplay = true" @again="playAgain" />
 
                         <!-- 我的身份 -->
-                        <div v-if="me" class="flex shrink-0 items-center gap-3 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
-                            <div class="w-24 shrink-0"><RoleCard :role="me.role" peekable /></div>
-                            <div class="min-w-0 text-base">
-                                <p class="m-0 font-semibold">{{ me.seatNo }} 號・{{ me.alive ? '存活' : '已出局' }}</p>
-                                <p class="m-0 text-ink-muted">按住左邊的牌翻開身份，放開就蓋回去。</p>
-                                <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="showMission = true">我要怎麼玩？</button>
-                                <p v-if="me.wolfMates.length" class="m-0 mt-1 text-ink-muted">
-                                    同伴：<span class="text-ink">{{ me.wolfMates.map(seatLabel).join('、') }}</span>
-                                </p>
-                            </div>
-                        </div>
-                        <div v-else class="shrink-0 rounded-tile bg-raised p-3 text-base text-ink-muted shadow-(--shadow-tile)">
-                            你正在觀戰，看不到任何人的身份。
-                        </div>
-
-                        <!-- 預言家紀錄 -->
-                        <div v-if="me?.seerLog?.length" class="shrink-0 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
-                            <p class="m-0 mb-1 text-base font-semibold">查驗紀錄</p>
-                            <ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-base">
-                                <li v-for="r in me.seerLog" :key="r.round">
-                                    第 {{ r.round }} 夜：{{ seatLabel(r.targetId) }}
-                                    <b :class="r.isWolf ? 'text-ruby' : 'text-success-text'">{{ r.isWolf ? '是狼人' : '是好人' }}</b>
-                                </li>
-                            </ul>
-                        </div>
+                        <WolfMyIdentity :me="me" :seat-label="seatLabel" @mission="showMission = true" />
 
                         <!-- 快速陣營標記：點座位後出現，只有自己看得到，不送伺服器 -->
-                        <div v-if="focusSeat" class="shrink-0 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
-                            <div class="mb-2 flex items-center justify-between gap-2">
-                                <p class="m-0 min-w-0 truncate text-base font-semibold">🏷️ 標記 {{ seatLabel(focusSeat.id) }}</p>
-                                <button type="button" :class="ghostBtnClass" @click="focusId = null">收起</button>
-                            </div>
-                            <div class="flex flex-wrap gap-2" role="group" aria-label="快速陣營標記">
-                                <button v-for="t in TAGS" :key="t.id" type="button" :aria-pressed="(tags[focusSeat.id] ?? []).includes(t.id)"
-                                    :title="t.label"
-                                    class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-full border-0 px-3 text-base transition-[background-color,scale] duration-150 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
-                                    :class="(tags[focusSeat.id] ?? []).includes(t.id) ? 'bg-brand text-on-brand' : 'bg-fill text-ink hover:bg-hairline'"
-                                    @click="toggleTag(focusSeat.id, t.id)">
-                                    <span aria-hidden="true">{{ t.emoji }}</span>{{ t.label }}
-                                </button>
-                            </div>
-                            <p class="m-0 mt-2 text-base text-ink-faint">只有你看得到，每個座位最多 2 張；再點一次取消。</p>
-                        </div>
+                        <WolfTagPanel v-if="focusSeat" :seat="focusSeat" :tags="tags" :seat-label="seatLabel"
+                            @close="focusId = null" @toggle="toggleTag" />
 
                         <!-- 各階段操作 -->
                         <div ref="actionCardEl" class="flex shrink-0 flex-col gap-3 rounded-tile bg-raised p-3 shadow-(--shadow-tile)">
                             <!-- 發牌 -->
-                            <template v-if="phase === 'dealing'">
-                                <p class="m-0 text-lg font-semibold">{{ me ? '看一下你的身份' : '發牌中' }}</p>
-                                <template v-if="me">
-                                    <p class="m-0 text-base text-ink-muted">第一次玩？打開任務卡，看你是誰、要做什麼。不要讓別人看到。</p>
-                                    <button type="button" :class="primaryBtnClass" @click="showMission = true">打開我的任務卡</button>
-                                </template>
-                                <p v-else class="m-0 text-base text-ink-muted">玩家正在看自己的身份，請稍等。</p>
-                                <!-- 搗亂者：指定對象 + 台詞（整局有效） -->
-                                <template v-if="me?.role === 'prankster' && !me.confirmed">
-                                    <p class="m-0 text-base font-semibold"><WwIcon kind="role" id="prankster" :size="22" /> 指定一個人，他發言時必須說這句話</p>
-                                    <p class="m-0 text-base text-ink-muted">先在左邊點一個座位，再寫下台詞。整局有效，你死了才會消失。對方不會知道是誰指定的。</p>
-                                    <input v-model="prankText" type="text" :maxlength="PRANK_TEXT_MAX" placeholder="例如：我昨晚睡得很好" aria-label="要對方說的話"
-                                        :class="inputClass" />
-                                    <button type="button" :class="primaryBtnClass" :disabled="!picked || !prankText.trim()"
-                                        @click="setPrank(picked, prankText.trim())">
-                                        {{ picked ? `指定 ${seatLabel(picked)}，我知道了` : '先選一個座位' }}
-                                    </button>
-                                    <p class="m-0 text-base text-ink-faint">時間到沒寫的話，系統會隨機幫你選人和台詞。</p>
-                                </template>
-                                <button v-else-if="me" type="button" :class="[ghostBtnClass, 'w-full']" :disabled="me.confirmed" @click="confirmRole">
-                                    {{ me.confirmed ? '已確認，等其他人…' : '我知道了' }}
-                                </button>
-                                <p v-if="me?.prank" class="m-0 text-base text-success-text">已指定 {{ seatLabel(me.prank.targetId) }}：「{{ me.prank.text }}」</p>
-                            </template>
+                            <WolfDealingPanel v-if="phase === 'dealing'" v-model:prank-text="prankText" :me="me" :picked="picked" :seat-label="seatLabel"
+                                @mission="showMission = true" @set-prank="setPrank" @confirm-role="confirmRole" />
 
                             <!-- 夜晚 -->
                             <WolfNightPanel v-else-if="phase === 'night'" :view="view" :me="me" :my-id="myId" :picked="picked"
@@ -235,79 +102,14 @@
                                 :witch-poison-mode="witchPoisonMode" :seat-label="seatLabel"
                                 @night-act="nightAct" @toggle-poison="togglePoison" @guess="guessSeat" @wolf-chat="wolfChat" />
 
-                            <!-- 天亮 -->
-                            <template v-else-if="phase === 'dawn'">
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="day" :size="22" /> 天亮了</p>
-                                <p class="m-0 text-base text-ink-muted">{{ dawnText }}</p>
-                                <p v-if="guessResult" class="m-0 text-base" :class="guessResult.hit ? 'text-success-text' : 'text-ink-muted'">
-                                    🔮 {{ guessResult.hit ? '你猜中了！' : '這次沒猜中。' }}（你猜 {{ seatLabel(guessResult.targetId) }}）
-                                </p>
-                            </template>
+                            <!-- 天亮 / 遺言 / 獵人 / 發言 -->
+                            <WolfDayPanel v-else-if="DAY_PANEL_PHASES.includes(phase)" :view="view" :phase="phase" :me="me" :my-id="myId" :picked="picked"
+                                :dawn-text="dawnText" :seat-label="seatLabel"
+                                @end-last-words="endLastWords" @hunter-shoot="hunterShoot" @end-speech="endSpeech" />
 
-                            <!-- 遺言 -->
-                            <template v-else-if="phase === 'lastwords'">
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="lastwords" :size="22" /> {{ seatLabel(view.actorId) }} 的遺言</p>
-                                <template v-if="view.actorId === myId">
-                                    <p class="m-0 text-base text-ink-muted">請在 Discord 留下遺言，說完按下面的按鈕。</p>
-                                    <button type="button" :class="primaryBtnClass" @click="endLastWords">遺言說完了</button>
-                                </template>
-                                <p v-else class="m-0 text-base text-ink-muted">請安靜聆聽。</p>
-                            </template>
-
-                            <!-- 獵人 -->
-                            <template v-else-if="phase === 'hunter'">
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="hunterShot" :size="22" /> {{ seatLabel(view.actorId) }} 要開槍</p>
-                                <template v-if="view.actorId === myId">
-                                    <p class="m-0 text-base text-ink-muted">在左邊選一個座位帶走，或放棄開槍。</p>
-                                    <button type="button" :class="primaryBtnClass" :disabled="!picked" @click="hunterShoot(picked)">
-                                        {{ picked ? `帶走 ${seatLabel(picked)}` : '先選一個座位' }}
-                                    </button>
-                                    <button type="button" :class="ghostBtnClass" @click="hunterShoot(null)">放棄開槍</button>
-                                </template>
-                                <p v-else class="m-0 text-base text-ink-muted">等待獵人決定…</p>
-                            </template>
-
-                            <!-- 發言 / PK -->
-                            <template v-else-if="phase === 'speak' || phase === 'pk'">
-                                <p v-if="me?.mission" :key="view.speak.currentId" class="animate-pop-in m-0 rounded-inset border border-brand px-3 py-2 text-base"
-                                    :class="view.speak.currentId === myId ? 'bg-brand/15 font-semibold' : 'text-ink-muted'">
-                                    {{ view.speak.currentId === myId ? '輪到你了，請自然地說出：' : '你的發言任務：' }}「{{ me.mission.text }}」
-                                </p>
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="speaking" :size="22" /> {{ phase === 'pk' ? 'PK 發言' : '輪流發言' }}</p>
-                                <p class="m-0 text-base">
-                                    輪到 <b>{{ seatLabel(view.speak.currentId) }}</b>
-                                    <span class="text-ink-muted">（第 {{ view.speak.idx + 1 }} / {{ view.speak.order.length }} 位）</span>
-                                </p>
-                                <button v-if="view.speak.currentId === myId" type="button" :class="primaryBtnClass" @click="endSpeech">我說完了</button>
-                                <p v-else class="m-0 text-base text-ink-muted">用 Discord 語音聽他說，之後輪到你。</p>
-                            </template>
-
-                            <!-- 投票 -->
-                            <template v-else-if="phase === 'vote'">
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="vote" :size="22" /> {{ view.vote.round === 2 ? 'PK 投票' : '投票放逐' }}</p>
-                                <template v-if="canVote">
-                                    <p class="m-0 text-base text-ink-muted">在左邊點座位，再按確認（可以改票，全員投完才開票）。</p>
-                                    <p v-if="me.myVote" class="m-0 text-base">你目前投：<b>{{ me.myVote === 'abstain' ? '棄票' : seatLabel(me.myVote) }}</b></p>
-                                    <button type="button" :class="primaryBtnClass" :disabled="!picked" @click="vote(picked)">
-                                        {{ picked ? `投給 ${seatLabel(picked)}` : '先選一個座位' }}
-                                    </button>
-                                    <button type="button" :class="ghostBtnClass" @click="vote('abstain')">棄票</button>
-                                </template>
-                                <p v-else class="m-0 text-base text-ink-muted">
-                                    {{ me?.alive ? 'PK 的人不能投票，等其他人投完。' : '你已出局，只能旁觀。' }}
-                                </p>
-                                <p class="m-0 text-base text-ink-muted">已投 {{ votedIds.length }} / {{ view.vote.voterIds.length }}</p>
-                            </template>
-
-                            <!-- 放逐結果 -->
-                            <template v-else-if="phase === 'exile' && view.lastVote">
-                                <p class="m-0 text-lg font-semibold"><WwIcon id="ballot" :size="22" /> 票型</p>
-                                <ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-base">
-                                    <li v-for="(t, voter) in view.lastVote.votes" :key="voter">
-                                        {{ seatLabel(voter) }} → <b>{{ t === 'abstain' ? '棄票' : seatLabel(t) }}</b>
-                                    </li>
-                                </ul>
-                            </template>
+                            <!-- 投票 / 放逐結果 -->
+                            <WolfVotePanel v-else-if="phase === 'vote' || (phase === 'exile' && view.lastVote)" :view="view" :phase="phase" :me="me"
+                                :can-vote="canVote" :picked="picked" :voted-ids="votedIds" :seat-label="seatLabel" @vote="vote" />
 
                             <!-- 結算 -->
                             <template v-else-if="phase === 'finished'">
@@ -316,19 +118,8 @@
                         </div>
 
                         <!-- 搗亂者：對方發言時表態，全場會看到公告 -->
-                        <div v-if="me?.prank && phase !== 'dealing' && phase !== 'finished'"
-                            class="flex shrink-0 flex-col gap-2 rounded-tile bg-raised p-3 shadow-(--shadow-tile)"
-                            :class="prankTargetSpeaking ? 'ring-2 ring-brand' : ''">
-                            <p class="m-0 text-base font-semibold"><WwIcon kind="role" id="prankster" :size="22" /> {{ seatLabel(me.prank.targetId) }} 要說：「{{ me.prank.text }}」</p>
-                            <p class="m-0 text-base text-ink-muted">
-                                {{ prankHint }}
-                                已表態：滿意 {{ me.prank.happy }} 次、不滿意 {{ me.prank.unhappy }} 次。
-                            </p>
-                            <div class="flex gap-2">
-                                <button type="button" :class="[primaryBtnClass, 'flex-1']" :disabled="!canVerdict" @click="prankVerdict('happy')">😊 滿意</button>
-                                <button type="button" :class="[ghostBtnClass, 'flex-1']" :disabled="!canVerdict" @click="prankVerdict('unhappy')">😈 不滿意</button>
-                            </div>
-                        </div>
+                        <WolfPrankPanel v-if="me?.prank && phase !== 'dealing' && phase !== 'finished'" :prank="me.prank"
+                            :target-speaking="prankTargetSpeaking" :can-verdict="canVerdict" :hint="prankHint" :seat-label="seatLabel" @verdict="prankVerdict" />
 
                         <p v-if="!focusSeat && phase !== 'finished'" class="m-0 shrink-0 px-1 text-base text-ink-faint">🏷️ 點任何座位，可以貼只有你看得到的標記（預言家、疑狼…）。</p>
 
@@ -357,14 +148,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useWerewolf } from '../composables/useWerewolf.js'
-import { useWerewolfDarkTheme } from '../composables/useWerewolfDarkTheme.js'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
-import GameGuideModal from '@/shared/components/GameGuideModal.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
@@ -372,26 +160,39 @@ import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import WwIcon from '../components/WwIcon.vue'
-import RoleCard from '../components/RoleCard.vue'
 import MissionCard from '../components/MissionCard.vue'
-import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
 import WolfSoundPanel from '../components/WolfSoundPanel.vue'
 import WolfEyelids from '../components/WolfEyelids.vue'
 import WolfPhaseBanner from '../components/WolfPhaseBanner.vue'
-import WolfNightPanel from '../components/WolfNightPanel.vue'
+import WolfGuideModal from '../components/WolfGuideModal.vue'
 import WolfLobbySettings from '../components/WolfLobbySettings.vue'
+import WolfStatusBar from '../components/WolfStatusBar.vue'
+import WolfBoard from '../components/WolfBoard.vue'
+import WolfResultBanner from '../components/WolfResultBanner.vue'
+import WolfMyIdentity from '../components/WolfMyIdentity.vue'
+import WolfTagPanel from '../components/WolfTagPanel.vue'
+import WolfDealingPanel from '../components/WolfDealingPanel.vue'
+import WolfNightPanel from '../components/WolfNightPanel.vue'
+import WolfDayPanel from '../components/WolfDayPanel.vue'
+import WolfVotePanel from '../components/WolfVotePanel.vue'
+import WolfPrankPanel from '../components/WolfPrankPanel.vue'
+import { useWerewolf } from '../composables/useWerewolf.js'
+import { useWerewolfDarkTheme } from '../composables/useWerewolfDarkTheme.js'
 import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
+import { useWwView } from '../composables/useWwView.js'
+import { useWwToast } from '../composables/useWwToast.js'
+import { useWwClock } from '../composables/useWwClock.js'
+import { useWwStatusText } from '../composables/useWwStatusText.js'
+import { useWwSeatPick } from '../composables/useWwSeatPick.js'
+import { useWwMission } from '../composables/useWwMission.js'
+import { useWwAnnounce } from '../composables/useWwAnnounce.js'
 import { useWwPhaseCues } from '../composables/useWwPhaseCues.js'
-import { inputClass, ghostBtnClass, primaryBtnClass } from '../data/ui.js'
-import { useWwTags, TAGS } from '../composables/useWwTags.js'
-import {
-    ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, TEAM_NAMES, REASON_LABELS, PHASE_LABELS,
-    NIGHT_STEPS, PRANK_TEXT_MAX, formatSeconds,
-} from '../data/constants.js'
-
+import { ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, PHASE_LABELS } from '../data/constants.js'
 import { BG } from '../data/assets.js'
+
+const DAY_PANEL_PHASES = ['dawn', 'lastwords', 'hunter', 'speak', 'pk']
 
 useWerewolfDarkTheme()
 
@@ -405,21 +206,13 @@ const {
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useWerewolf()
 
-// ── 音效（階段音效、轉場、通知在 useWwPhaseCues，見下方）─────────────
 const sound = useWwSound()
 const { play } = sound
 const { notify } = useWwNotify()
 
-// 樣式 class 字串在 data/ui.js（selectClass、inputClass、ghostBtnClass、primaryBtnClass）
-
-// ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+// 以下 composable 有先後依賴：watch 的來源在建立時就會執行，只能引用上面已宣告的值
+const { view, phase, me, myId, isNight, iWon, mateIds, votedIds, seatById, seatLabel, isSpeaker } = useWwView({ state, roomState })
+const { toast, showToast } = useWwToast({ state, roomState, me, clearNotice, clearError })
 
 // ── 暱稱遮罩 ──────────────────────────────────────────────────────
 const showNicknameOverlay = ref(false)
@@ -431,47 +224,15 @@ function joinWithNickname(nickname) {
     connect((route.query.id || '').toUpperCase(), nickname, false)
 }
 
-// ── 視圖衍生資料 ──────────────────────────────────────────────────
+// ── 畫面開關與背景 ────────────────────────────────────────────────
 const showGuide = ref(false)
 const showReplay = ref(false)
-const view = computed(() => state.view)
-const phase = computed(() => view.value?.phase ?? 'lobby')
-const me = computed(() => view.value?.me ?? null)
-const myId = computed(() => roomState.myPlayerId)
-const isNight = computed(() => phase.value === 'night' || phase.value === 'dealing')
 const bgSrc = computed(() => {
     if (phase.value === 'lobby') return null
     const b = isNight.value ? BG.night : BG.day
     return b.img ? b.src : null
 })
-const winBanner = computed(() => {
-    const w = view.value?.result?.winner
-    const b = w === 'good' ? BG.winGood : w === 'wolf' ? BG.winWolf : null
-    return b?.img ? b.src : null
-})
-const aliveCount = computed(() => (view.value?.seats ?? []).filter(s => s.alive).length)
-const iWon = computed(() => !!view.value?.result?.winnerIds.includes(myId.value))
-const mateIds = computed(() => me.value?.wolfMates ?? [])
-const votedIds = computed(() => view.value?.vote?.votedIds ?? [])
 watch(phase, (p, old) => { if (p !== 'finished') showReplay.value = false; if (old === 'lobby' && p === 'dealing') showToast('遊戲開始！先看一下你的身份', 'info') })
-
-
-const seatById = computed(() => Object.fromEntries((view.value?.seats ?? []).map(s => [s.id, s])))
-const seatLabel = id => {
-    const s = seatById.value[id]
-    return s ? `${s.seatNo} 號 ${s.nickname}` : '?'
-}
-const isSpeaker = id => (phase.value === 'speak' || phase.value === 'pk') && view.value?.speak?.currentId === id
-// 座位發光只依公開資訊（發言 / 遺言 / 開槍）；夜晚行動者不發光，避免洩漏身份
-const isActing = id => isSpeaker(id) || ((phase.value === 'lastwords' || phase.value === 'hunter') && view.value?.actorId === id)
-
-// 盤面欄數：6 人 3×2、9 人 3×3、12 人 4×3
-const boardStyle = computed(() => {
-    const n = view.value?.seats.length || 6
-    const cols = n <= 9 ? 3 : 4
-    const rows = Math.ceil(n / cols)
-    return { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }
-})
 
 // ── 大廳 ──────────────────────────────────────────────────────────
 const totalPlayers = computed(() => roomState.players.length + (view.value?.bots.length ?? 0))
@@ -489,231 +250,25 @@ const headerProgress = computed(() => {
     return `第 ${view.value.round} ${isNight.value ? '夜' : '天'}・${PHASE_LABELS[phase.value]}`
 })
 
-// ── 倒數（以伺服器時間校正）────────────────────────────────────────
-const now = ref(Date.now())
-let skew = 0
-let _tick = null
-watch(() => view.value?.serverNow, (sn) => { if (sn) skew = sn - Date.now() }, { immediate: true })
-// 入夜前的緩衝倒數（night.startsAt 之前）：所有人看到同樣的「請準備關麥」，期間不能行動
-const inPrelude = computed(() => phase.value === 'night' && !!view.value?.night?.startsAt && view.value.night.startsAt > now.value + skew)
-// 取整到秒：Vue 的 computed 值沒變就不通知，所以整頁只會每秒重繪一次（不是每 250ms）
-const remaining = computed(() => {
-    const target = inPrelude.value ? view.value.night.startsAt : view.value?.endsAt
-    return target ? Math.ceil((target - (now.value + skew)) / 1000) : 0
-})
+// ── 倒數、狀態文字、座位互動、任務卡、公告 ─────────────────────────
+const { inPrelude, remaining } = useWwClock({ view, phase })
+const { statusLabel, statusHint, nightStepText, dawnText } = useWwStatusText({ view, phase, me, isNight, inPrelude, votedIds, seatLabel })
+const {
+    picked, prankText, witchPoisonMode, chosenId, canVote, pick, onSeatClick, togglePoison, focusId, focusSeat, tags, toggleTag,
+} = useWwSeatPick({ roomState, view, phase, me, myId, seatById, inPrelude, nightAct, play })
+const {
+    showMission, mateNames, missionConfirmLabel, confirmFromMission, actingNow, actionCardEl, prankTargetSpeaking, canVerdict, prankHint,
+} = useWwMission({ view, phase, me, myId, mateIds, seatLabel, isSpeaker, inPrelude, confirmRole })
+const { announce } = useWwAnnounce({ view, phase, seatLabel, play })
 
-// ── 狀態列文字 ────────────────────────────────────────────────────
-const statusLabel = computed(() => {
-    if (phase.value === 'finished') return '遊戲結束'
-    if (phase.value === 'dealing') return '發牌'
-    if (phase.value === 'night' && nightStep.value) return `第 ${view.value.round} 夜・${nightStep.value.name}回合`
-    return `第 ${view.value.round} ${isNight.value ? '夜' : '天'}・${PHASE_LABELS[phase.value]}`
-})
-// 目前的夜晚回合（入夜緩衝期間還沒開始）
-const nightStep = computed(() => (phase.value === 'night' && !inPrelude.value ? NIGHT_STEPS[view.value.night?.step] ?? null : null))
-const nightStepText = computed(() => {
-    const s = nightStep.value
-    if (!s) return '即將入夜，回合會照上面的順序進行。'
-    const prompt = me.value?.alive ? me.value.prompt : null
-    const tail = prompt ? (prompt.done ? '你已完成行動，請等待。' : '輪到你了！') : me.value?.alive ? '你現在不用操作，請等待。' : ''
-    return `現在是${s.name}回合：${s.doing}。${tail}`
-})
-const statusHint = computed(() => {
-    const v = view.value
-    switch (phase.value) {
-        case 'dealing': return '看完身份後按「我知道了」'
-        case 'night': return inPrelude.value ? '請準備關閉麥克風' : `${nightStep.value?.doing ?? ''}・請關麥`
-        case 'dawn': return '公布昨夜出局的人'
-        case 'lastwords': return `${seatLabel(v.actorId)} 留遺言`
-        case 'hunter': return `${seatLabel(v.actorId)} 決定要不要開槍`
-        case 'speak': case 'pk': return `${seatLabel(v.speak.currentId)} 發言中`
-        case 'vote': return `已投 ${votedIds.value.length} / ${v.vote.voterIds.length}`
-        case 'exile': return v.lastVote?.exiledId ? `${seatLabel(v.lastVote.exiledId)} 被放逐` : '沒有人被放逐'
-        case 'finished': return REASON_LABELS[v.result?.reason] ?? ''
-        default: return ''
-    }
-})
-
-// ── 公告（盤面中央）───────────────────────────────────────────────
-const dawnText = computed(() => {
-    const d = view.value?.dawn?.deaths ?? []
-    return d.length ? `昨夜出局：${d.map(x => seatLabel(x.id)).join('、')}` : '昨夜是平安夜，沒有人出局。'
-})
-const announce = computed(() => {
-    const v = view.value
-    if (!v) return null
-    if (prankNoticeShown.value && v.prankNotice) {
-        return v.prankNotice.verdict === 'happy'
-            ? { title: '😊 搗亂者很滿意', body: `${seatLabel(v.prankNotice.targetId)} 的發言` }
-            : { title: '😈 搗亂者希望你死去', body: `${seatLabel(v.prankNotice.targetId)} 的發言` }
-    }
-    if (phase.value === 'dawn') {
-        const d = v.dawn?.deaths ?? []
-        return { title: d.length ? '昨夜出局' : '平安夜', body: d.map(x => seatLabel(x.id)).join('、') }
-    }
-    if (phase.value === 'exile' && v.lastVote) {
-        if (v.lastVote.exiledId) return { title: '放逐', body: seatLabel(v.lastVote.exiledId) }
-        return { title: '沒有人被放逐', body: v.lastVote.tie ? '平票，沒有決出結果' : '' }
-    }
-    if (phase.value === 'pk' && v.lastVote?.pkIds?.length) return { title: '平票 PK', body: v.lastVote.pkIds.map(seatLabel).join(' vs ') }
-    return null
-})
-
-// ── 座位互動 ──────────────────────────────────────────────────────
-const picked = ref(null)
-const prankText = ref('')
-const witchPoisonMode = ref(false)
-const chosenId = computed(() => {
-    // 狼人：以自己的提名為準；投票：已送出的票優先
-    if (me.value?.prompt?.step === 'wolves') return me.value.wolfMarks?.[myId.value] ?? null
-    return picked.value
-})
-
-const canVote = computed(() => phase.value === 'vote' && !!me.value?.alive && view.value.vote.voterIds.includes(myId.value))
-
-// 目前能在盤面上點選的目標：{ ok(id) } 或 null
-const pick = computed(() => {
-    const m = me.value
-    if (!m || !m.alive || inPrelude.value) return null
-    const alive = id => !!seatById.value[id]?.alive
-    if (phase.value === 'night' && m.prompt && !m.prompt.done) {
-        const step = m.prompt.step
-        if (step === 'guard') return { ok: id => alive(id) && id !== m.prompt.forbiddenId }
-        if (step === 'wolves') return { ok: alive }
-        if (step === 'seer') return { ok: id => alive(id) && id !== myId.value }
-        if (step === 'witch' && witchPoisonMode.value) return { ok: id => alive(id) && id !== myId.value }
-    }
-    if (phase.value === 'dealing' && m.role === 'prankster' && !m.confirmed) {
-        return { ok: id => id !== myId.value && !seatById.value[id]?.left }
-    }
-    if (canVote.value) {
-        const c = view.value.vote.candidates
-        return { ok: id => alive(id) && id !== myId.value && (!c || c.includes(id)) }
-    }
-    if (phase.value === 'hunter' && view.value.actorId === myId.value) {
-        return { ok: id => alive(id) && id !== myId.value }
-    }
-    return null
-})
-
-function onSeatClick(s) {
-    if (s.id !== myId.value) focusId.value = s.id // 同時打開這個座位的標記列
-    if (!pick.value?.ok(s.id)) return
-    if (me.value.prompt?.step === 'wolves') {
-        // 狼人：點即提名，再點同一個取消
-        nightAct({ target: me.value.wolfMarks?.[myId.value] === s.id ? null : s.id })
-        return
-    }
-    picked.value = picked.value === s.id ? null : s.id
-    play('select')
-}
-
-// ── 快速陣營標記（只存本機）──────────────────────────────────────
-const focusId = ref(null)
-const focusSeat = computed(() => (focusId.value ? seatById.value[focusId.value] ?? null : null))
-const { tags, toggle: toggleTag } = useWwTags(() => roomState.roomId, () => view.value?.gameNo ?? 0)
-watch(() => view.value?.gameNo, () => { focusId.value = null })
-watch(phase, (p) => { if (p === 'lobby') focusId.value = null })
-
-// ── 夜間預測 / 搗亂者判定 ─────────────────────────────────────────
 function guessSeat(id) {
     guess(me.value?.guess === id ? null : id)
     play('select')
-}
-const guessResult = computed(() => {
-    const g = me.value?.guessLast
-    return g && g.round === view.value?.round && phase.value === 'dawn' ? g : null
-})
-watch(() => me.value?.guessLast, (g, old) => {
-    if (g && (!old || old.round !== g.round)) showToast(g.hit ? '🔮 你猜中了！' : '🔮 這次沒猜中', g.hit ? 'success' : 'info')
-})
-const prankTargetSpeaking = computed(() => !!me.value?.prank && isSpeaker(me.value.prank.targetId))
-const canVerdict = computed(() => prankTargetSpeaking.value && !!me.value?.alive && !me.value.prank.verdictDone)
-const prankHint = computed(() => {
-    const p = me.value?.prank
-    if (!p) return ''
-    if (!me.value.alive) return '你已出局，任務失效，不能再表態。'
-    if (!prankTargetSpeaking.value) return '等他發言時，聽他有沒有自然說出來，再表態；全場會看到公告。'
-    return p.verdictDone ? '這一輪已經表態了。' : '他正在發言：滿意或不滿意？按下去全場會看到公告。'
-})
-
-// ── 我的任務卡 ────────────────────────────────────────────────────
-const showMission = ref(false)
-const mateNames = computed(() => mateIds.value.map(seatLabel).join('、'))
-// 發牌階段且尚未確認才有確認鈕；搗亂者還要回操作區寫台詞，所以只有「蓋起來」
-const missionConfirmLabel = computed(() => (
-    phase.value === 'dealing' && me.value && !me.value.confirmed && me.value.role !== 'prankster' ? '我看懂了' : ''
-))
-function confirmFromMission() {
-    confirmRole()
-    showMission.value = false
-}
-// 換階段、輪到我行動或發言時自動收起，避免任務卡擋住操作
-watch(() => [
-    view.value?.gameNo, phase.value, view.value?.round, me.value?.prompt?.step, view.value?.vote?.round,
-    isSpeaker(myId.value), view.value?.actorId === myId.value,
-].join('|'), () => { showMission.value = false })
-// 夜晚真的輪到我可以行動（入夜緩衝結束後）
-const actingNow = computed(() => phase.value === 'night' && !inPrelude.value && !!me.value?.alive && !!me.value.prompt && !me.value.prompt.done)
-const actionCardEl = ref(null)
-watch(actingNow, (v) => {
-    if (!v) return
-    showMission.value = false
-    // 手機版操作區很矮：把行動面板捲到看得到的位置
-    nextTick(() => actionCardEl.value?.scrollIntoView({ block: 'start' }))
-})
-// 搗亂者：指定對象開始發言、可以表態時收起
-watch(() => canVerdict.value, (v) => { if (v) showMission.value = false })
-
-// 搗亂者的全場公告：顯示 4.5 秒（伺服器只在那位被指定者發言的那一輪保留公告）
-const prankNoticeShown = ref(false)
-let _prankNoticeTimer = null
-watch(() => view.value?.prankNotice?.at, (at) => {
-    if (!at) { prankNoticeShown.value = false; return }
-    prankNoticeShown.value = true
-    play(view.value.prankNotice.verdict === 'happy' ? 'prank' : 'exile')
-    clearTimeout(_prankNoticeTimer)
-    _prankNoticeTimer = setTimeout(() => { prankNoticeShown.value = false }, 4500)
-})
-
-function togglePoison() {
-    witchPoisonMode.value = !witchPoisonMode.value
-    picked.value = null
-}
-
-// 換階段 / 換夜晚步驟 → 清掉選取
-watch(() => [phase.value, view.value?.round, me.value?.prompt?.step, view.value?.vote?.round, view.value?.speak?.kind].join('|'), () => {
-    picked.value = null
-    witchPoisonMode.value = false
-})
-
-// 座位上的數字徽章：狼人提名數（夜晚）、得票數（放逐結果）
-function seatCount(id) {
-    if (phase.value === 'night' && me.value?.prompt?.step === 'wolves') {
-        return Object.values(me.value.wolfMarks ?? {}).filter(t => t === id).length
-    }
-    if (phase.value === 'exile') return view.value.lastVote?.counts?.[id] ?? 0
-    return 0
-}
-
-// 預言家查驗結果掛在座位上
-function checkOf(id) {
-    const log = me.value?.seerLog
-    if (!log || !seatById.value[id]?.alive || seatById.value[id].role) return null
-    return [...log].reverse().find(r => r.targetId === id) ?? null
 }
 
 // ── 階段提示：環境音、音效、眼皮轉場、輪到我時閃爍與通知 ───────────────
 const { lidKey, lidText, banner, edgeFlash } = useWwPhaseCues({
     phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify,
-})
-
-// ── 通知 / 錯誤 ───────────────────────────────────────────────────
-watch(() => state.notice, (msg) => {
-    if (msg) { showToast(msg, 'info', 4500); clearNotice() }
-})
-watch(() => state.error, (msg) => {
-    if (msg && roomState.room) { showToast(msg, 'error'); clearError() }
 })
 
 function handleCopyLink() {
@@ -736,8 +291,6 @@ async function goHome() {
 
 // ── 初始化 ────────────────────────────────────────────────────────
 onMounted(() => {
-    _tick = setInterval(() => { now.value = Date.now() }, 250)
-
     const roomId = (route.query.id || '').toUpperCase()
     const nickname = route.query.nickname?.trim() || getSavedNickname()
     const isCreating = route.query.create === '1'
@@ -758,9 +311,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-    clearInterval(_tick)
-    clearTimeout(_toastTimer)
-    clearTimeout(_prankNoticeTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>
