@@ -31,10 +31,14 @@ const diff = (n, tag = '') => Object.fromEntries(ids(n).map((id, i) => [id, `獨
 const pair = (g, a, b) => L.pairStats(g, { includeLeft: true }).find(p => p.key === [a, b].sort().join('|'));
 
 // ── 詞 ───────────────────────────────────────────────────────
-test('正規化：中文與英文通過，數字／假名／注音／標點拒絕', () => {
+test('正規化：中文、英文與數字通過，假名／注音／標點／空白拒絕', () => {
   assert.equal(L.normalizeWord('蘋果'), '蘋果');
   assert.equal(L.normalizeWord('iPhone手機'), 'iPhone手機');
-  for (const bad of ['123', 'かな', 'ㄅㄆ', 'a b!', '', '   ', '一二三四五六七八九十一二三', null, 5]) {
+  assert.equal(L.normalizeWord('101'), '101');
+  assert.equal(L.normalizeWord('3C'), '3C');
+  assert.equal(L.normalizeWord('７１１'), '711', '全形數字轉半形');
+  assert.equal(L.normalizeWord('ＡＰＰＬＥ'), 'APPLE', '全形英文轉半形');
+  for (const bad of ['７-11', '7-11', 'ice cream', 'かな', 'ㄅㄆ', 'a b!', '', '   ', '一二三四五六七八九十一二三', null, 5]) {
     assert.equal(L.normalizeWord(bad), null, String(bad));
   }
 });
@@ -190,7 +194,7 @@ test('阻擋：階段不對、非參與者、時間到、違規詞', () => {
   const g = newGame(3);
   assert.throws(() => L.nextRound(g, { now: T0 }), { code: 'BAD_PHASE' });
   assert.throws(() => L.submitWord(g, 'zz', '海', { now: T0 }), { code: 'FORBIDDEN' });
-  assert.throws(() => L.submitWord(g, 'p1', '123', { now: T0 }), { code: 'BAD_WORD' });
+  assert.throws(() => L.submitWord(g, 'p1', '7-11', { now: T0 }), { code: 'BAD_WORD' });
   assert.throws(() => L.submitWord(g, 'p1', '海', { now: g.roundEndsAt + 1 }), { code: 'TIME_UP' });
   assert.throws(() => L.settleRound(g, { now: T0 }), { code: 'TOO_EARLY' });
 });
@@ -549,4 +553,87 @@ test('接句：設定驗證', () => {
   assert.throws(() => L.resolveOptions({ mode: 'relay', turnSeconds: 2 }), { code: 'BAD_OPTIONS' });
   assert.throws(() => L.resolveOptions({ mode: 'relay', laps: 9 }), { code: 'BAD_OPTIONS' });
   assert.equal(L.resolveOptions({ mode: 'relay' }).turnSeconds, 8);
+});
+
+// ── 接句游標（BUG-1）──────────────────────────────────────────
+test('接句：輪到者前面的人離開，輪到的人與倒數不變', () => {
+  const g = relayGame(4, { laps: 2 });
+  const order = g.relay.order;
+  writeTurn(g, '我今天'); writeTurn(g, '去上班'); // 現在輪到 order[2]
+  assert.equal(L.relayWriter(g), order[2]);
+  const endsAt = g.relay.turnEndsAt;
+  const r = L.leavePlayer(g, order[0], { now: endsAt - 3000 });
+  assert.equal(r.writerChanged, false);
+  assert.equal(L.relayWriter(g), order[2]);
+  assert.equal(g.relay.turnEndsAt, endsAt);
+});
+
+test('接句：輪到者後面的人離開，輪到的人與倒數不變', () => {
+  const g = relayGame(4, { laps: 2 });
+  const order = g.relay.order;
+  writeTurn(g, '我今天'); writeTurn(g, '去上班');
+  const endsAt = g.relay.turnEndsAt;
+  const r = L.leavePlayer(g, order[3], { now: endsAt - 3000 });
+  assert.equal(r.writerChanged, false);
+  assert.equal(L.relayWriter(g), order[2]);
+  assert.equal(g.relay.turnEndsAt, endsAt);
+  writeTurn(g, '遇到鬼');
+  assert.equal(L.relayWriter(g), order[0], '跳過已離開的 order[3]，回到第一位');
+});
+
+test('接句：輪到的人離開，換順序上的下一位並重新計時', () => {
+  const g = relayGame(4, { laps: 2 });
+  const order = g.relay.order;
+  writeTurn(g, '我今天'); writeTurn(g, '去上班');
+  const r = L.leavePlayer(g, order[2], { now: T0 + 20000 });
+  assert.equal(r.writerChanged, true);
+  assert.equal(L.relayWriter(g), order[3]);
+  assert.equal(g.relay.turnEndsAt, T0 + 20000 + g.options.turnSeconds * 1000);
+});
+
+test('接句：turnsUntil 算出還要幾棒，輪不到回傳 null', () => {
+  const g = relayGame(3, { laps: 1 });
+  const [a, b, c] = g.relay.order;
+  assert.equal(L.turnsUntil(g, a), 0);
+  assert.equal(L.turnsUntil(g, b), 1);
+  assert.equal(L.turnsUntil(g, c), 2);
+  assert.equal(L.buildView(g, c).relay.turnsUntilMe, 2);
+  writeTurn(g, '我今天');
+  assert.equal(L.turnsUntil(g, a), null, 'laps=1，a 已寫完');
+  assert.equal(L.turnsUntil(g, b), 0);
+  assert.equal(L.turnsUntil(g, 'nobody'), null);
+});
+
+test('接句：段數上限 36（12 人 × 5 次）', () => {
+  const g = relayGame(12, { laps: 5 });
+  assert.equal(g.relay.total, 36);
+  assert.equal(relayGame(3, { laps: 2 }).relay.total, 6);
+});
+
+// ── 斷線縮短倒數（D-1、D-2）──────────────────────────────────
+test('shortenWriting：剩餘大於 ms 才縮短', () => {
+  const g = newGame(3);
+  const end = g.roundEndsAt;
+  assert.equal(L.shortenWriting(g, T0 + 1000, 5000), true);
+  assert.equal(g.roundEndsAt, T0 + 6000);
+  assert.equal(L.shortenWriting(g, T0 + 2000, 5000), false, '剩 4 秒，不動');
+  assert.equal(g.roundEndsAt, T0 + 6000);
+  assert.ok(end > g.roundEndsAt);
+});
+
+test('shortenTurn：剩餘大於 ms 才縮短', () => {
+  const g = relayGame(3, { laps: 1 });
+  assert.equal(L.shortenTurn(g, T0, L.OFFLINE_TURN_MS), true);
+  assert.equal(g.relay.turnEndsAt, T0 + 3000);
+  assert.equal(L.shortenTurn(g, T0 + 1000, L.OFFLINE_TURN_MS), false, '剩 2 秒，不動');
+  assert.equal(g.relay.turnEndsAt, T0 + 3000);
+});
+
+// ── 零題結算（EC-2）──────────────────────────────────────────
+test('第 1 題書寫中提前結算：matrix 為空陣列', () => {
+  const g = newGame(3);
+  L.finishNow(g);
+  assert.equal(g.result.promptsDone, 0);
+  assert.deepEqual(g.result.matrix, []);
+  assert.deepEqual(g.result.bestPairs, []);
 });

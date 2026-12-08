@@ -10,13 +10,13 @@
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
             <DropdownMenuContent :side-offset="6" :collision-padding="8" aria-orientation="horizontal"
-                class="z-[60] flex items-center gap-1 rounded-full border border-border-glow bg-card-solid p-1 shadow-(--shadow-tile-hover)"
+                class="z-[60] flex items-center gap-1 rounded-full bg-raised p-1 shadow-(--shadow-tile-hover)"
                 @keydown="onArrow">
                 <DropdownMenuRadioGroup class="contents" :model-value="mine ?? ''" @update:model-value="e => emit('react', e)">
                     <DropdownMenuRadioItem v-for="e in REACTIONS" :key="e" :value="e" :aria-label="`貼 ${e}`"
                         :class="[item, 'size-11 text-2xl data-[state=checked]:bg-brand-soft data-[state=checked]:ring-1 data-[state=checked]:ring-brand']">{{ e }}</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
-                <DropdownMenuItem :disabled="!mine" :class="[item, 'h-11 px-3 text-sm text-body data-[disabled]:cursor-default data-[disabled]:opacity-40']"
+                <DropdownMenuItem :disabled="!mine" :class="[item, 'h-11 px-3 text-base text-ink-muted data-[disabled]:cursor-default data-[disabled]:opacity-40']"
                     @select="emit('react', null)">收回</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenuPortal>
@@ -51,7 +51,7 @@ const emit = defineEmits(['react'])
 
 const box = 'relative w-full border-0 font-[inherit] text-inherit'
 const badges = 'pointer-events-none absolute flex gap-0.5'
-const pill = 'rounded-full border border-border bg-card-solid px-1 text-xs leading-5 text-heading'
+const pill = 'rounded-full bg-raised px-1 text-sm leading-5 text-ink shadow-(--shadow-tile)'
 const item = 'grid cursor-pointer place-items-center rounded-full outline-none select-none data-[highlighted]:bg-brand-soft'
 
 const received = computed(() => REACTIONS.map(emoji => ({ emoji, count: props.counts[emoji] ?? 0 })).filter(r => r.count))

@@ -1,5 +1,7 @@
 # 同詞相遇：UI、圖片素材、生圖提示詞、動畫與音效規劃
 
+> ⚠️ 本文件為 v3 敘述，現行規則見 [same-word-spec.md](same-word-spec.md)。
+
 > 狀態：草案 | 日期：2026-10-30
 > 對應規格：[same-word-spec.md](same-word-spec.md)
 >

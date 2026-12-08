@@ -17,6 +17,8 @@ const L = require('./gameLogic');
 const PROMPTS = require('./prompts');
 const RELAY_THEMES = require('./relayThemes');
 
+const ERROR_NOTICE = '遊戲發生錯誤，回到大廳。';
+
 function clearTimers(game) {
   if (game._timer) { clearTimeout(game._timer); game._timer = null; }
 }
@@ -64,7 +66,7 @@ function registerNamespace(io, db) {
       L.settleRound(game, { now: Math.max(Date.now(), notBefore) });
     } catch (err) {
       console.error('[SameWord settle]', err);
-      return;
+      return backToLobby(roomId, game, ERROR_NOTICE);
     }
     // 揭曉後倒數自動前進；房主也可按「下一輪」提前跳過
     scheduleAutoNext(roomId, game);
@@ -86,6 +88,9 @@ function registerNamespace(io, db) {
     clearTimers(game);
     if (game.phase === 'voting') return scheduleVoting(roomId, game);
     if (game.phase !== 'relay') return;
+    // 輪到的人斷線：這一棒只等一小段，不讓大家乾等（重連不會把時間加回來）
+    const writerId = L.relayWriter(game);
+    if (writerId && !kit.isConnected(roomId, writerId)) L.shortenTurn(game, Date.now(), L.OFFLINE_TURN_MS);
     game._timer = setTimeout(() => {
       game._timer = null;
       if (getGame(roomId) !== game || game.phase !== 'relay') return;
@@ -93,7 +98,7 @@ function registerNamespace(io, db) {
         L.timeoutTurn(game, { now: Math.max(Date.now(), game.relay.turnEndsAt + L.TURN_GRACE_MS) });
       } catch (err) {
         console.error('[SameWord relay]', err);
-        return;
+        return backToLobby(roomId, game, ERROR_NOTICE);
       }
       scheduleTurn(roomId, game);
       pushState(roomId);
@@ -107,10 +112,26 @@ function registerNamespace(io, db) {
     game._timer = setTimeout(() => {
       game._timer = null;
       if (getGame(roomId) !== game || game.phase !== 'voting') return;
-      L.endVoting(game);
+      try {
+        L.endVoting(game);
+      } catch (err) {
+        console.error('[SameWord voting]', err);
+        return backToLobby(roomId, game, ERROR_NOTICE);
+      }
       pushState(roomId);
     }, Math.max(0, game.relay.voteEndsAt - Date.now()));
     game._timer.unref?.();
+  }
+
+  // 書寫中有人斷線、而在線的人都送出了：倒數縮短到 OFFLINE_GRACE_MS，給斷線者短暫重連機會
+  function checkOffline(roomId, game) {
+    if (game.phase !== 'writing') return;
+    const ids = L.participantsOf(game);
+    const online = ids.filter(id => kit.isConnected(roomId, id));
+    if (online.length === ids.length || !online.every(id => id in game.pending)) return;
+    if (!L.shortenWriting(game, Date.now(), L.OFFLINE_GRACE_MS)) return;
+    scheduleWriting(roomId, game);
+    notice(roomId, '等斷線的玩家 5 秒');
   }
 
   function advance(roomId, game) {
@@ -138,6 +159,7 @@ function registerNamespace(io, db) {
     if (r.remaining < L.MIN_PLAYERS) return backToLobby(roomId, game, '玩家不足，本局中止，回到大廳。');
     if (r.writerChanged) scheduleTurn(roomId, game);
     if (r.allSubmitted) return settle(roomId, game);
+    checkOffline(roomId, game);
     pushState(roomId);
   }
 
@@ -171,7 +193,12 @@ function registerNamespace(io, db) {
       onPlayerLeft(roomId, playerId, reason) {
         if (!getGame(roomId)) return;
         // 斷線：座位保留，逾時視為空白；重連後由 onPlayerJoined 補發視圖
-        if (reason === 'disconnect') return pushState(roomId);
+        if (reason === 'disconnect') {
+          const game = getGame(roomId);
+          if (game.phase === 'relay' && L.relayWriter(game) === playerId) scheduleTurn(roomId, game); // 內含縮短這一棒
+          else checkOffline(roomId, game);
+          return pushState(roomId);
+        }
         handleLeft(roomId, playerId);
       },
     },
@@ -218,6 +245,7 @@ function registerNamespace(io, db) {
       submit({ roomId, game, playerId }, { word }) {
         const { allSubmitted } = L.submitWord(game, playerId, word, { now: Date.now() });
         if (allSubmitted) return settle(roomId, game);
+        checkOffline(roomId, game);
         pushState(roomId);
       },
 

@@ -1,12 +1,12 @@
 <template>
-    <ol class="m-0 flex list-none flex-wrap justify-center gap-1.5 p-0" aria-label="目前分數">
-        <li v-for="(id, i) in sorted" :key="id"
-            class="flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
-            :class="id === myId ? 'border-border-glow bg-card text-heading' : 'border-border text-body'">
-            <span v-if="i === 0 && scores[id] > 0">👑</span>
-            <span class="max-w-20 truncate">{{ names[id] ?? '?' }}</span>
-            <b class="tabular-nums text-heading">{{ scores[id] ?? 0 }}</b>
-            <b v-if="deltas?.[id] > 0" class="tabular-nums text-[#34D399]">+{{ deltas[id] }}</b>
+    <ol class="m-0 flex list-none flex-wrap justify-center gap-2 p-0" aria-label="目前分數">
+        <li v-for="id in sorted" :key="id"
+            class="flex items-center gap-1.5 rounded-full px-3 py-1 text-base"
+            :class="id === myId ? 'bg-brand-soft text-ink' : 'bg-fill text-ink-muted'">
+            <span v-if="topScore > 0 && (scores[id] ?? 0) === topScore" aria-label="領先">👑</span>
+            <span class="max-w-24 truncate">{{ names[id] ?? '?' }}</span>
+            <b class="tabular-nums text-ink">{{ scores[id] ?? 0 }}</b>
+            <b v-if="deltas?.[id] > 0" class="tabular-nums text-success-text">+{{ deltas[id] }}</b>
         </li>
     </ol>
 </template>
@@ -23,4 +23,6 @@ const props = defineProps({
 })
 
 const sorted = computed(() => [...props.ids].sort((a, b) => (props.scores[b] ?? 0) - (props.scores[a] ?? 0)))
+// 並列最高分（且大於 0）的人都戴冠
+const topScore = computed(() => Math.max(0, ...props.ids.map(id => props.scores[id] ?? 0)))
 </script>

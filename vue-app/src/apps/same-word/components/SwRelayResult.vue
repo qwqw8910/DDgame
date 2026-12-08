@@ -31,13 +31,14 @@
             <ol class="m-0 mt-4 flex list-none flex-col gap-2 p-0">
                 <li v-for="(s, i) in result.segments" :key="i"
                     class="flex min-h-14 items-center gap-3 rounded-inset px-4 py-2"
-                    :class="result.bestSegments.includes(i) ? 'bg-brand-soft' : 'bg-fill'">
+                    :class="result.bestSegments.includes(i) ? 'bg-brand-soft' : poopSet.has(i) ? 'bg-fill shadow-[inset_0_0_0_1px_var(--color-ink-faint)]' : 'bg-fill'">
                     <span class="w-6 shrink-0 text-base tabular-nums text-ink-faint">{{ i + 1 }}</span>
                     <span class="min-w-0 flex-1">
                         <span class="block font-display text-xl leading-snug" :class="s.timeout ? 'text-ink-faint' : 'text-ink'">{{ s.timeout ? '（卡住了）' : s.text }}</span>
                         <span class="block truncate text-base text-ink-faint">
                             {{ names[s.by] ?? '?' }}<template v-if="!s.timeout"> · {{ (s.ms / 1000).toFixed(1) }} 秒</template>
                             <template v-if="result.bestSegments.includes(i)"> · 最佳一接</template>
+                            <template v-else-if="poopSet.has(i)"> · 最臭一接</template>
                         </span>
                     </span>
                     <span v-if="!s.timeout" class="flex shrink-0 items-center gap-3 text-base tabular-nums text-ink-muted">
@@ -54,6 +55,7 @@
 import { ref, computed } from 'vue'
 import SwVoteIcon from './SwVoteIcon.vue'
 import { secondaryBtn, tile } from '../data/ui.js'
+import { copyText } from '../data/copyText.js'
 
 const props = defineProps({
     result: { type: Object, required: true },
@@ -72,15 +74,13 @@ const awards = computed(() => {
     return out
 })
 
+const poopSet = computed(() => new Set(props.result.poopSegments))
+
 const copied = ref(false)
 async function copy() {
-    const text = `【${props.result.theme}】${props.result.story}`
-    try {
-        await navigator.clipboard.writeText(text)
+    if (await copyText(`【${props.result.theme}】${props.result.story}`)) {
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
-    } catch {
-        window.prompt('複製這段話：', text)
     }
 }
 </script>

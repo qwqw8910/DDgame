@@ -8,7 +8,7 @@ const MIN_PLAYERS = SHARED.minPlayers;
 const MAX_PLAYERS = SHARED.maxPlayers;
 
 const WORD_MAX_LEN = SHARED.wordMaxLen;
-// 中日韓統一表意文字（U+4E00–U+9FFF）+ 英文字母；不偵測簡體，「蘋果」「苹果」是不同的詞
+// 中日韓統一表意文字（U+4E00–U+9FFF）+ 英文字母 + 數字；不偵測簡體，「蘋果」「苹果」是不同的詞
 const WORD_PATTERN = new RegExp(SHARED.wordPattern);
 
 const TIMER_MIN_SECONDS = 15;
@@ -38,6 +38,9 @@ const LAPS_MAX = 5;
 const TURN_GRACE_MS = 600;               // 網路延遲寬限：倒數歸零後這段時間內送達仍算數
 const VOTE_SECONDS = 60;                 // 投票時間（另加每段 0.6 秒給揭曉動畫）
 const VOTES = ['up', 'poop'];
+const RELAY_MAX_SEGMENTS = SHARED.relayMaxSegments; // 接句總段數上限
+const OFFLINE_GRACE_MS = 5000;           // 書寫中有人斷線，在線者全送出後只再等這麼久
+const OFFLINE_TURN_MS = 3000;            // 接句輪到的人斷線時，這一棒只等這麼久
 
 const DEFAULT_OPTIONS = SHARED.defaultOptions;
 
@@ -70,10 +73,10 @@ function tierForValue(value) {
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 // ── 詞的正規化 ──────────────────────────────────────────────────
-// 回傳可顯示的詞（去頭尾空白、全形英文轉半形，保留大小寫）；不合規回傳 null
+// 回傳可顯示的詞（去頭尾空白、全形英文與數字轉半形，保留大小寫）；不合規回傳 null
 function normalizeWord(raw) {
   if (typeof raw !== 'string') return null;
-  const s = raw.trim().replace(/[Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const s = raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   if (s.length < 1 || s.length > WORD_MAX_LEN || !WORD_PATTERN.test(s)) return null;
   return s;
 }
@@ -163,6 +166,7 @@ module.exports = {
   GameError,
   MIN_PLAYERS, MAX_PLAYERS, WORD_MAX_LEN, TOP_PAIRS, ALL_SAME_BONUS, CONVERGE_POINTS, CONVERGE_MAX,
   REACTIONS, MODES, CHAIN_ROUNDS, SEGMENT_LEN, SEGMENT_PUNCT, TURN_GRACE_MS, VOTE_SECONDS, VOTES,
+  RELAY_MAX_SEGMENTS, OFFLINE_GRACE_MS, OFFLINE_TURN_MS,
   DEFAULT_OPTIONS, CHEMISTRY_TIERS,
   stableHash, requireNow, tierForValue, pairKey, topCount, normalizeWord, wordKey,
   resolveOptions, createGame, resetGame,

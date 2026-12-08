@@ -58,7 +58,7 @@ waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房�
 
 **接句（`relay`）**
 
-- 開始時從題庫（`server/same-word/relayThemes.js`）抽一個主題，接句順序隨機打亂。總段數 = 開局人數 × `laps`。
+- 開始時從題庫（`server/same-word/relayThemes.js`）抽一個主題，接句順序隨機打亂。總段數 = min(開局人數 × `laps`, 36)（上限 `relayMaxSegments`，例如 12 人 × 5 次只接 36 段）。目前輪到誰由 `relay.cursor`（`order` 中的第幾位）決定，每接完一段往後找下一位在場者。
 - 依順序輪流，每棒限時 `turnSeconds`。一段要剛好 3 個字（中文、英文或數字），標點 `，。！？、…～` 可夾在中間、不算字數，連標點最多 6 個字元。伺服器會去掉空白、把全形英數轉半形、半形 `, ? ! ~` 轉全形。
 - **盲接**：只有輪到的人看得到上一段（往回找最近一段沒卡住的）。其他人只看得到進度、每段是誰寫的、有沒有卡住，以及自己寫過的段落。
 - 時間到沒送出記成「卡住」，換下一位。倒數歸零後有 600 ms 網路寬限。
@@ -66,7 +66,9 @@ waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房�
 **投票（`voting`）**
 
 - 揭曉整段話（卡住的段落跳過）。參與者可對別人的每一段按「讚」或「大便」，可改、可收回；不能投自己的或卡住的段落。
-- 投票中不下發票數，只下發投過票的人數。
+- 投票中不下發票數，只下發投過票的在場人數（`voters`）與在場總人數（`voterTotal`）。
+- 中途離開者已投的票仍計入結算票數（投票是當下的真實反應）；獎項只頒給在場者。
+- 不會因為全員投完而自動公布（「投完」不好定義），只在畫面提示房主。
 - 投票時間 = 60 秒 + 每段 0.6 秒（總和無條件進位到整秒），房主可提早公布。
 
 **結算獎項**（只計在場玩家，皆可並列；2 人以上時若全員並列就不頒）
@@ -82,12 +84,13 @@ waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房�
 
 **中途狀況**
 
-- 輪到的人離開：同一棒由下一位接手並重新計時。總段數不變。
+- 輪到的人離開：游標往後找下一位在場者接手並重新計時；其他人離開不影響目前這一棒。總段數不變。
+- 輪到的人斷線（座位保留）：這一棒只再等 3 秒（`OFFLINE_TURN_MS`），時間到記成卡住；重連不會把時間加回來。
 - 房主在 `relay` 或 `voting` 提前結束：直接進結算，`relay` 中結束就沒有投票。
 
 ### 2.2 詞的限制與「相同」判定
 
-不變：中文字與英文字母，1–12 字；英文不分大小寫，全形英文轉半形；不支援也不偵測簡體（「蘋果」≠「苹果」）；逾時未送出為空白，空白不等於任何詞。前後端都檢查，伺服器為準。
+中文字、英文字母與數字（`wordPattern`），1–12 字；英文不分大小寫，全形英文與數字轉半形（前後端用同一套 `normalizeWord`）；不接受空白與符號（「7-11」「ice cream」寫不出來）；不支援也不偵測簡體（「蘋果」≠「苹果」）；逾時未送出為空白，空白不等於任何詞。前後端都檢查，伺服器為準。
 
 **v4 題目模式移除**「前幾輪用過的詞不能再寫」：有題目後不再需要，終局更需要重複大家寫過的詞。接龍模式保留此限制。
 
@@ -146,7 +149,7 @@ waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房�
 | `rounds` | 3–10 題（僅題目模式） | 5 |
 | `timerSeconds` | 15–180（題目、接龍模式） | 30 |
 | `converge` | true / false（僅題目模式） | true |
-| `revealSeconds` | 5–60（題目、接龍模式） | 10（大廳 UI 未開放，可由伺服器調整） |
+| `revealSeconds` | 5–60（題目、接龍模式；大廳可選 5／10／15 秒） | 10 |
 | `turnSeconds` | 5–30 秒（僅接句模式，每一棒） | 8 |
 | `laps` | 1–5（僅接句模式，每人接幾次） | 2 |
 
@@ -155,7 +158,10 @@ waiting ─開始→ relay（輪流接）─接滿全部段數→ voting ─房�
 ### 2.7 邊界
 
 - 中途離開：之後的輪次排除，已得分數與已成立的同詞保留（不進結算榜）；剩不到 2 人回到大廳；終局需要 ≥ 2 位在場玩家，否則跳過。
-- 斷線：座位保留，逾時視為空白，重連後還原階段、倒數與自己已送出的詞。
+- 斷線：座位保留，逾時視為空白，重連後還原階段、倒數與自己已送出的詞。書寫中若所有在線者都已送出、但還有人斷線，倒數縮短到 5 秒（`OFFLINE_GRACE_MS`，斷線者這輪視為空白，重連不會把時間加回來）。畫面上送出狀態會標出「斷線」。
+- 終局只剩 2 位在場玩家也照常進行，規則與多人局相同（兩人寫同詞就成功）。
+- 第 1 題書寫中房主提前結算（`promptsDone = 0`）：結算只有分數榜，`matrix` 為空，前端不顯示拍檔、死對頭、默契指數與熱力圖。
+- 接龍／終局的線索詞取最近一輪「至少有一個詞」的輪次；都沒有時接龍退回起始題目、終局退回最後一個題目。
 - 遊戲中新加入者為觀戰者，結束後可升格。
 
 ---
@@ -188,14 +194,16 @@ vue-app/src/apps/same-word/
   components/
     SwLobbySettings.vue      大廳設定、玩法說明、預估分鐘數
     SwPromptPhase.vue        題目／接龍的書寫＋揭曉
-      SwPrompt.vue、SwWriteBox.vue、SwRevealBoard.vue、SwScoreboard.vue
+      SwPrompt.vue、SwClueChips.vue、SwWriteBox.vue、SwRevealBoard.vue、SwReactTarget.vue、SwScoreboard.vue
+    SwTimer.vue              倒數（ring／bar 兩種外觀，共用急迫色與滴答）
+    SwRoundHistory.vue       每題回顧（結算頁、觀戰者）
     SwRelayPhase.vue         接句的輪寫＋投票
       SwRelayTurn.vue、SwRelayStory.vue
-    SwResultBoard.vue        題目／接龍結算（含 SwPairMatrix.vue）
+    SwResultBoard.vue        題目／接龍結算（個人卡、複製結果；含 SwPairMatrix.vue，8 人以上為清單模式）
     SwRelayResult.vue        接句結算
     SwVoteIcon.vue、SwArt.vue（裝飾圖）
   composables/        useSameWord.js、useNow.js（倒數用時間）
-  data/               constants.js、ui.js（共用樣式 class）
+  data/               constants.js、ui.js（共用樣式 class）、copyText.js（複製到剪貼簿）
 ```
 
 依賴方向：`core ← result / chain ← prompts / relay ← view ← gameLogic`，不可反向引用。
@@ -227,9 +235,10 @@ vue-app/src/apps/same-word/
 
 - 逐組翻牌節奏、揭曉停留秒數、各題的同詞機率可依試玩回饋調整。
 - 題庫需依試玩結果汰換太開放或太冷門的題目；是否開放玩家自訂題目未定。
-- `docs/same-word-ui-assets-animation.md`、`docs/same-word-image-prompts.md` 仍是 v3 敘述（稱號與「與眾不同」）；現行素材用法見下方「圖片素材」。
+- `docs/same-word-ui-assets-animation.md`、`docs/same-word-image-prompts.md` 仍是 v3 敘述，檔頭已標註過時；現行素材用法見上方「圖片素材」。
+- 同詞群組色（`GROUP_COLORS`）是遊戲內容色，不進設計 token；亮、暗主題下的文字對比需實機確認。
 - 若要重做平衡：用 `game-designer` skill 寫模擬，調整終局分數與全員同詞加成。
 
 ---
 
-*最後更新：2026-12-08*
+*最後更新：2026-12-08（優化計畫 A–D 階段完成）*

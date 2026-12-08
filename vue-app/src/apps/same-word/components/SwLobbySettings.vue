@@ -32,10 +32,16 @@
             <label :class="fieldLabel">每人接幾次
                 <select :class="selectClass" :disabled="!isHost" :value="opts.laps"
                     @change="e => emit('set-options', { laps: +e.target.value })">
-                    <option v-for="n in lapChoices" :key="n" :value="n">{{ n }} 次（共 {{ n * playerCount }} 段）</option>
+                    <option v-for="n in lapChoices" :key="n" :value="n">{{ n }} 次（共 {{ segCount(n) }} 段{{ n * playerCount > RELAY_MAX_SEGMENTS ? `，上限 ${RELAY_MAX_SEGMENTS} 段` : '' }}）</option>
                 </select>
             </label>
         </template>
+        <label v-if="opts.mode !== 'relay'" :class="fieldLabel">揭曉停留
+            <select :class="selectClass" :disabled="!isHost" :value="opts.revealSeconds"
+                @change="e => emit('set-options', { revealSeconds: +e.target.value })">
+                <option v-for="s in revealChoices" :key="s" :value="s">{{ s }} 秒</option>
+            </select>
+        </label>
         <label v-if="opts.mode === 'prompts'"
             class="flex min-h-11 items-center justify-between gap-3 rounded-inset bg-fill px-4 py-3 sm:col-span-2"
             :class="isHost ? 'cursor-pointer' : 'cursor-default'">
@@ -49,7 +55,7 @@
     </div>
 
     <p class="m-0 mt-4 text-base leading-relaxed text-ink-muted">
-        <template v-if="opts.mode === 'relay'">玩法：抽一張主題卡，依隨機順序輪流接「三個字」，每棒只看得到上一個人寫的三個字。全部接完揭曉整段話，給別人的每一段按讚或大便，最後頒發神接手、大便製造機、閃電手、卡關王。約 {{ estimateMinutes }} 分鐘。</template>
+        <template v-if="opts.mode === 'relay'">玩法：抽一張主題卡，依隨機順序輪流接「三個字」，每棒只看得到上一個人寫的三個字。全部接完揭曉整段話，給別人的每一段按讚或大便，最後頒發神接手、大便製造機、閃電手、卡關王。約 {{ estimateMinutes }} 分鐘{{ estimateMinutes > 10 ? '，偏長，可以減少每人接的次數' : '' }}。</template>
         <template v-else-if="opts.mode === 'chain'">玩法：第 1 輪給題目，之後每輪看上一輪大家的詞，寫一個新詞（用過的不能再寫）。同詞 k 人各得 k−1 分；全員同詞 +3 並提早通關。共 {{ CHAIN_ROUNDS }} 輪，約 {{ estimateMinutes }} 分鐘。</template>
         <template v-else>玩法：每題同時寫下第一個想到的詞。同詞 k 人，每人得 k−1 分；全員同詞再各 +3。約 {{ estimateMinutes }} 分鐘一局。</template>
     </p>
@@ -57,7 +63,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { MIN_PLAYERS, ROUND_PRESETS, TIMER_PRESETS, CHAIN_ROUNDS, MODE_CHOICES, TURN_PRESETS, LAP_PRESETS } from '../data/constants.js'
+import { MIN_PLAYERS, ROUND_PRESETS, TIMER_PRESETS, REVEAL_PRESETS, RELAY_MAX_SEGMENTS, CHAIN_ROUNDS, MODE_CHOICES, TURN_PRESETS, LAP_PRESETS } from '../data/constants.js'
 import { selectClass, modeCard, modeCardOn, modeCardOff, fieldLabel } from '../data/ui.js'
 
 const props = defineProps({
@@ -71,12 +77,14 @@ const emit = defineEmits(['set-options'])
 const choices = (presets, current) => [...new Set([...presets, current])].sort((a, b) => a - b)
 const timerChoices = computed(() => choices(TIMER_PRESETS, props.opts.timerSeconds))
 const roundChoices = computed(() => choices(ROUND_PRESETS, props.opts.rounds))
+const revealChoices = computed(() => choices(REVEAL_PRESETS, props.opts.revealSeconds))
+const segCount = n => Math.min(n * Math.max(MIN_PLAYERS, props.playerCount), RELAY_MAX_SEGMENTS)
 const turnChoices = computed(() => choices(TURN_PRESETS, props.opts.turnSeconds))
 const lapChoices = computed(() => choices(LAP_PRESETS, props.opts.laps))
 const estimateMinutes = computed(() => {
     const o = props.opts
     if (o.mode === 'relay') {
-        const segs = o.laps * Math.max(MIN_PLAYERS, props.playerCount)
+        const segs = segCount(o.laps)
         return Math.max(2, Math.round((segs * (o.turnSeconds * 0.7 + 1) + 75) / 60))
     }
     const perRound = o.timerSeconds * 0.7 + o.revealSeconds + 5
