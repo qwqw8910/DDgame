@@ -23,6 +23,7 @@
 
         <!-- 日夜交替的眼皮轉場 -->
         <WolfEyelids :play-key="lidKey" :text="lidText" />
+        <WolfPhaseBanner :banner="banner" />
 
         <!-- 規則說明 -->
         <GameGuideModal v-model="showGuide" title="月夜村莊・規則" confirm-text="關閉">
@@ -104,9 +105,10 @@
                     <section aria-label="座位盤面" class="relative min-h-0 min-w-0">
                         <div class="grid h-full w-full gap-[clamp(4px,1vw,10px)] transition-opacity duration-700"
                             :class="isNight && !pick ? 'opacity-60' : ''" :style="boardStyle">
-                            <WolfSeat v-for="s in view.seats" :key="s.id" :seat="s" :is-me="s.id === myId"
+                            <WolfSeat v-for="(s, i) in view.seats" :key="s.id" :seat="s" :is-me="s.id === myId"
                                 :mate="mateIds.includes(s.id)" :avatar-index="s.seatNo - 1"
-                                :speaking="isSpeaker(s.id)" :voted="votedIds.includes(s.id)"
+                                :speaking="isSpeaker(s.id)" :acting="isActing(s.id)"
+                                :reveal-delay="phase === 'finished' ? i * 0.25 : null" :voted="votedIds.includes(s.id)"
                                 :selectable="!!pick && pick.ok(s.id)" :selected="chosenId === s.id"
                                 :count="seatCount(s.id)" :check="checkOf(s.id)" :tags="tags[s.id] ?? []" @click="onSeatClick(s)" />
                         </div>
@@ -376,6 +378,7 @@ import WolfSeat from '../components/WolfSeat.vue'
 import WolfReplay from '../components/WolfReplay.vue'
 import WolfSoundPanel from '../components/WolfSoundPanel.vue'
 import WolfEyelids from '../components/WolfEyelids.vue'
+import WolfPhaseBanner from '../components/WolfPhaseBanner.vue'
 import WolfNightPanel from '../components/WolfNightPanel.vue'
 import WolfLobbySettings from '../components/WolfLobbySettings.vue'
 import { useWwSound } from '../composables/useWwSound.js'
@@ -459,6 +462,8 @@ const seatLabel = id => {
     return s ? `${s.seatNo} 號 ${s.nickname}` : '?'
 }
 const isSpeaker = id => (phase.value === 'speak' || phase.value === 'pk') && view.value?.speak?.currentId === id
+// 座位發光只依公開資訊（發言 / 遺言 / 開槍）；夜晚行動者不發光，避免洩漏身份
+const isActing = id => isSpeaker(id) || ((phase.value === 'lastwords' || phase.value === 'hunter') && view.value?.actorId === id)
 
 // 盤面欄數：6 人 3×2、9 人 3×3、12 人 4×3
 const boardStyle = computed(() => {
@@ -699,7 +704,7 @@ function checkOf(id) {
 }
 
 // ── 階段提示：環境音、音效、眼皮轉場、輪到我時閃爍與通知 ───────────────
-const { lidKey, lidText, edgeFlash } = useWwPhaseCues({
+const { lidKey, lidText, banner, edgeFlash } = useWwPhaseCues({
     phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify,
 })
 

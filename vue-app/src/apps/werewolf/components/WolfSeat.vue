@@ -9,6 +9,7 @@
             seat.alive ? 'bg-raised' : 'bg-raised/40 opacity-60',
             'cursor-pointer hover:bg-fill active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             ring,
+            acting && !selected ? 'ww-actor-pulse' : '',
         ]"
         :aria-label="label" :aria-pressed="selectable ? selected : undefined">
         <!-- 左上：我 / 狼同伴 -->
@@ -21,7 +22,9 @@
             <span v-if="voted" class="text-base text-success-text" aria-label="已投票">✓</span>
         </span>
 
-        <WwIcon v-if="!seat.alive" kind="icon" id="dead" :size="32" />
+        <!-- 結算：身份依座位順序翻開（出局的人也亮身份） -->
+        <span v-if="revealing" class="ww-reveal flex" :style="revealStyle"><WwIcon kind="role" :id="seat.role" :size="32" /></span>
+        <WwIcon v-else-if="!seat.alive" kind="icon" id="dead" :size="32" />
         <WwIcon v-else-if="seat.role" kind="role" :id="seat.role" :size="32" />
         <WwIcon v-else-if="check" kind="role" :id="check.isWolf ? 'wolf' : 'villager'" :size="32" />
         <img v-else-if="avatarSrc" :src="avatarSrc" alt="" width="36" height="36" draggable="false"
@@ -32,7 +35,7 @@
         <span class="w-full truncate text-center text-base leading-tight text-ink-muted">{{ seat.nickname }}</span>
 
         <!-- 狀態列（單行，超出就截斷；細節在 aria-label 與操作區） -->
-        <span v-if="statusText" class="w-full truncate text-center text-base leading-tight" :class="statusClass">{{ statusText }}</span>
+        <span v-if="statusText" class="w-full truncate text-center text-base leading-tight" :class="[statusClass, revealing ? 'ww-reveal' : '']" :style="revealing ? revealStyle : undefined">{{ statusText }}</span>
 
         <!-- 票數 / 狼人提名數徽章 -->
         <span v-if="count" class="absolute bottom-1 right-1 grid min-w-6 place-items-center rounded-full bg-brand px-1.5 text-base font-bold leading-6 text-on-brand">{{ count }}</span>
@@ -47,7 +50,7 @@
 <script setup>
 import { computed } from 'vue'
 import WwIcon from './WwIcon.vue'
-import { CAUSE_LABELS } from '../data/constants.js'
+import { CAUSE_LABELS, ROLES } from '../data/constants.js'
 import { avatarImg } from '../data/assets.js'
 import { emojiOfTag } from '../composables/useWwTags.js'
 
@@ -56,6 +59,8 @@ const props = defineProps({
     isMe: { type: Boolean, default: false },
     mate: { type: Boolean, default: false },     // 我是狼人時，這位是我的同伴
     speaking: { type: Boolean, default: false },
+    acting: { type: Boolean, default: false },    // 輪到這位行動（發言 / 遺言 / 開槍）
+    revealDelay: { type: Number, default: null }, // 結算翻牌延遲秒數；null = 非結算
     voted: { type: Boolean, default: false },
     selectable: { type: Boolean, default: false },
     selected: { type: Boolean, default: false },
@@ -71,15 +76,22 @@ const avatar = computed(() => AVATARS[props.avatarIndex % AVATARS.length])
 const avatarSrc = computed(() => avatarImg(props.avatarIndex))
 const tagEmojis = computed(() => props.tags.map(emojiOfTag).filter(Boolean))
 
+const revealing = computed(() => props.revealDelay !== null && !!props.seat.role)
+const revealStyle = computed(() => ({ animationDelay: `${props.revealDelay}s` }))
+
 const ring = computed(() => {
     if (props.selected) return 'shadow-[0_0_0_3px_var(--color-brand)]'
-    if (props.speaking) return 'shadow-[0_0_0_3px_var(--color-lemon)]'
+    if (props.speaking || props.acting) return 'shadow-[0_0_0_3px_var(--color-lemon)]'
     if (props.isMe) return 'shadow-[0_0_0_2px_var(--color-ink-faint)]'
     return 'shadow-(--shadow-tile)'
 })
 
 const statusText = computed(() => {
     const s = props.seat
+    if (revealing.value) {
+        const name = ROLES[s.role]?.name ?? ''
+        return s.alive ? name : `${name}・${s.left ? '離開' : (CAUSE_LABELS[s.cause] ?? '出局')}`
+    }
     if (!s.alive) return s.left ? '已離開' : (CAUSE_LABELS[s.cause] ?? '出局')
     if (props.speaking) return '發言中'
     if (props.check) return props.check.isWolf ? '查驗：狼人' : '查驗：好人'
@@ -96,3 +108,15 @@ const label = computed(() => {
     return `${s.seatNo} 號 ${s.nickname}${props.isMe ? '（我）' : ''}${statusText.value ? `，${statusText.value}` : ''}${props.selected ? '，已選取' : ''}${tagEmojis.value.length ? `，我的標記 ${tagEmojis.value.join('')}` : ''}`
 })
 </script>
+
+<style scoped>
+.ww-actor-pulse { animation: ww-actor-pulse 1.4s ease-in-out infinite; }
+.ww-reveal { animation: card-flip 0.5s ease both; }
+@keyframes ww-actor-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px var(--color-lemon); }
+    50% { box-shadow: 0 0 0 3px var(--color-lemon), 0 0 18px 4px var(--color-lemon); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ww-actor-pulse, .ww-reveal { animation: none; }
+}
+</style>
