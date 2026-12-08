@@ -15,8 +15,19 @@
                 {{ view.submitted?.[id] ? '✅' : '✍️' }} {{ names[id] ?? '?' }}
             </li>
         </ul>
+        <div class="flex flex-col gap-1">
+            <div class="h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-label="送出進度"
+                aria-valuemin="0" :aria-valuemax="participants.length" :aria-valuenow="sentCount">
+                <div class="h-full rounded-full bg-success transition-[width] duration-300 motion-reduce:transition-none"
+                    :style="{ width: `${participants.length ? (sentCount / participants.length) * 100 : 0}%` }"></div>
+            </div>
+            <p class="m-0 text-center text-sm text-body" aria-live="polite">
+                已送出 <span class="tabular-nums">{{ sentCount }} / {{ participants.length }}</span>
+                <b v-if="onlyMeLeft" class="ml-2 text-lemon">只剩你了！</b>
+            </p>
+        </div>
         <div v-if="isHost" class="text-center">
-            <button class="btn-ghost-sm" @click="emit('finish')">提前結算</button>
+            <button class="btn-ghost-sm min-h-11" @click="emit('finish')">提前結算</button>
         </div>
     </template>
 
@@ -26,16 +37,18 @@
             <p class="m-0 mb-1 text-center text-xs text-label">{{ roundLabel(view) }}</p>
             <h2 class="m-0 mb-3 text-center text-lg text-heading">{{ lastRound.prompt ?? (lastRound.kind === 'chain' ? '接龍' : '終局挑戰') }}</h2>
             <SwRevealBoard :round="lastRound" :round-key="view.round" :ids="participants" :names="names" :my-id="myId"
-                :my-reactions="view.myReactions" :can-react="isParticipant" @react="(targetId, emoji) => emit('react', targetId, emoji)" />
+                :my-reactions="view.myReactions" :can-react="isParticipant" @react="(targetId, emoji) => emit('react', targetId, emoji)"
+                @done="flippedRound = view.round" />
         </div>
         <SwScoreboard :ids="participants" :scores="view.scores" :deltas="lastRound.points" :names="names" :my-id="myId" />
         <div class="flex flex-wrap items-center justify-center gap-2">
             <template v-if="isHost">
                 <button class="btn-primary !w-auto !px-5" @click="emit('next-round')">
-                    {{ view.nextStep ? '下一輪' : '看結算' }}<span v-if="autoSeconds > 0" class="tabular-nums">（{{ autoSeconds }}）</span>
+                    {{ view.nextStep ? '下一輪' : '看結算' }}<span v-if="flipped && autoSeconds > 0" class="tabular-nums">（{{ autoSeconds }}）</span>
                 </button>
-                <button v-if="view.nextStep" class="btn-ghost-sm" @click="emit('finish')">提前結算</button>
+                <button v-if="view.nextStep" class="btn-ghost-sm min-h-11" @click="emit('finish')">提前結算</button>
             </template>
+            <p v-else-if="!flipped" class="m-0 text-sm text-body">翻牌中…</p>
             <p v-else class="m-0 text-sm text-body">
                 <span class="tabular-nums">{{ autoSeconds }}</span> 秒後{{ view.nextStep ? '進入下一輪' : '公布結算' }}
             </p>
@@ -44,7 +57,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useNow } from '../composables/useNow.js'
 import { roundLabel } from '../data/constants.js'
 import SwPrompt from './SwPrompt.vue'
@@ -63,6 +76,12 @@ const props = defineProps({
 const emit = defineEmits(['submit', 'react', 'next-round', 'finish'])
 
 const lastRound = computed(() => props.view.rounds[props.view.rounds.length - 1])
+const sentCount = computed(() => props.participants.filter(id => props.view.submitted?.[id]).length)
+const onlyMeLeft = computed(() => props.isParticipant && !props.view.submitted?.[props.myId]
+    && sentCount.value === props.participants.length - 1)
+// 揭曉倒數等翻牌播完才顯示
+const flippedRound = ref(0)
+const flipped = computed(() => flippedRound.value === props.view.round)
 // 接龍：前面各輪出現過的詞（不能再寫），不分大小寫去重
 const usedWords = computed(() => {
     if (props.view.options.mode !== 'chain') return []

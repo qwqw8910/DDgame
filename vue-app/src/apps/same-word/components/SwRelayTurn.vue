@@ -21,10 +21,10 @@
         <div class="flex items-center gap-3" role="timer" :aria-label="`剩餘 ${secondsLeft} 秒`">
             <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-fill">
                 <div class="h-full rounded-full transition-[width] duration-250 ease-linear motion-reduce:transition-none"
-                    :class="secondsLeft <= 3 ? 'bg-brand' : 'bg-ink-muted'" :style="{ width: `${ratio * 100}%` }"></div>
+                    :class="BAR[urgency]" :style="{ width: `${ratio * 100}%` }"></div>
             </div>
-            <span class="w-10 text-right font-display text-2xl tabular-nums text-ink"
-                :class="{ 'text-brand-ink': secondsLeft <= 3 }">{{ secondsLeft }}</span>
+            <span class="w-10 text-right font-display text-2xl tabular-nums"
+                :class="DIGITS[urgency]">{{ secondsLeft }}</span>
         </div>
 
         <!-- 輪到我 -->
@@ -76,7 +76,8 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
-import { SEGMENT_LEN, readSegment, checkSegment } from '../data/constants.js'
+import { SEGMENT_LEN, readSegment, checkSegment, timerUrgency } from '../data/constants.js'
+import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { primaryBtn, tile } from '../data/ui.js'
 
 const props = defineProps({
@@ -94,6 +95,18 @@ const isMine = computed(() => props.canWrite && props.relay.writerId === props.m
 const remainingMs = computed(() => Math.max(0, (props.relay.turnEndsAt ?? 0) - props.now))
 const secondsLeft = computed(() => Math.ceil(remainingMs.value / 1000))
 const ratio = computed(() => Math.min(1, remainingMs.value / (props.turnSeconds * 1000)))
+
+const BAR = { normal: 'bg-ink-muted', warn: 'bg-warning-ink', danger: 'bg-danger-ink' }
+const DIGITS = { normal: 'text-ink', warn: 'text-warning-ink', danger: 'text-danger-ink animate-timer-pulse' }
+const urgency = computed(() => timerUrgency(remainingMs.value / 1000, props.turnSeconds))
+
+const { playSfx, haptic } = useSameWordSfx()
+// 滴答只給正在寫的人，其他人等待時不吵
+watch(secondsLeft, (s) => { if (isMine.value && s >= 1 && s <= 3) playSfx('tick') })
+function announceTurn() {
+    playSfx('turn')
+    haptic(40)
+}
 
 // 還要幾棒輪到我（剩餘段數內沒有我就是 0）
 const turnsUntilMe = computed(() => {
@@ -123,17 +136,21 @@ const inputRef = ref(null)
 const count = computed(() => readSegment(draft.value).count)
 watch(draft, () => { hint.value = ''; sent = false }) // 改了字就允許再送
 
-// 輪到我：清空、聚焦、手機震一下
+// 輪到我：清空、聚焦、提示音與震動
 watch(isMine, async (mine) => {
     sent = false
     if (!mine) return
     draft.value = ''
     hint.value = ''
-    navigator.vibrate?.(40)
+    announceTurn()
     await nextTick()
     inputRef.value?.focus()
-}, { immediate: false })
-onMounted(() => { if (isMine.value) inputRef.value?.focus() })
+})
+onMounted(() => {
+    if (!isMine.value) return
+    announceTurn() // 第一棒：元件掛上時就輪到我
+    inputRef.value?.focus()
+})
 
 function send() {
     const raw = inputRef.value?.value ?? draft.value // 以輸入框實際內容為準

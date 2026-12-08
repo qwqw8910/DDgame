@@ -5,11 +5,11 @@
             <svg viewBox="0 0 100 100" class="absolute inset-0 -rotate-90">
                 <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="8" class="text-border" />
                 <circle cx="50" cy="50" r="44" fill="none" stroke-width="8" stroke-linecap="round"
-                    :stroke="secondsLeft <= 10 ? '#FB7185' : '#FBBF24'" :stroke-dasharray="C"
-                    :stroke-dashoffset="C * (1 - ratio)" class="transition-[stroke-dashoffset] duration-500 ease-linear" />
+                    :stroke="RING[urgency]" :stroke-dasharray="C"
+                    :stroke-dashoffset="C * (1 - ratio)" class="transition-[stroke-dashoffset] duration-500 ease-linear motion-reduce:transition-none" />
             </svg>
             <span class="text-3xl font-bold tabular-nums"
-                :class="secondsLeft <= 10 ? 'text-ruby animate-timer-pulse' : 'text-heading'">{{ secondsLeft }}</span>
+                :class="DIGITS[urgency]">{{ secondsLeft }}</span>
         </div>
 
         <form v-if="canWrite" class="flex w-full max-w-sm flex-col gap-2" @submit.prevent="send">
@@ -30,7 +30,8 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { checkWord } from '../data/constants.js'
+import { checkWord, timerUrgency } from '../data/constants.js'
+import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 
 const props = defineProps({
     seconds: { type: Number, required: true },   // 剩餘秒數（含小數）
@@ -44,6 +45,13 @@ const emit = defineEmits(['submit'])
 const C = 2 * Math.PI * 44
 const secondsLeft = computed(() => Math.max(0, Math.ceil(props.seconds)))
 const ratio = computed(() => Math.min(1, Math.max(0, props.seconds / props.total)))
+
+const RING = { normal: 'var(--color-neon-purple)', warn: 'var(--color-lemon)', danger: 'var(--color-ruby)' }
+const DIGITS = { normal: 'text-heading', warn: 'text-lemon', danger: 'text-ruby animate-timer-pulse' }
+const urgency = computed(() => timerUrgency(props.seconds, props.total))
+
+const { playSfx } = useSameWordSfx()
+watch(secondsLeft, (s) => { if (props.canWrite && s >= 1 && s <= 3) playSfx('tick') })
 
 const draft = ref(props.myWord ?? '')
 const hint = ref('')

@@ -8,37 +8,40 @@
             </p>
         </Transition>
 
-        <!-- 詞卡：落單的先翻，最大的同詞組最後翻 -->
-        <TransitionGroup tag="div" class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4"
+        <!-- 詞卡：同一組永遠相鄰；落單的先翻，最大的同詞組最後翻 -->
+        <TransitionGroup tag="div" class="flex flex-wrap justify-center gap-2"
             enter-active-class="transition duration-500 ease-[cubic-bezier(.3,1.4,.5,1)] motion-reduce:transition-none"
             enter-from-class="opacity-0 scale-75 -rotate-6">
-            <div v-for="id in visible" :key="id"
-                class="relative flex min-h-28 flex-col items-center justify-center gap-1 rounded-xl border-2 bg-card p-2 text-center"
-                :style="{ borderColor: cardColor(id) }"
-                :aria-label="`${names[id]}：${round.words[id] || '未送出'}`">
-                <span class="max-w-full truncate text-xs text-label">{{ names[id] ?? '?' }}<template v-if="id === myId">（我）</template></span>
-                <span class="max-w-full break-all text-xl font-bold text-heading">{{ round.words[id] || '—' }}</span>
-                <span v-if="groupSize(id) >= 2" class="text-xs font-semibold text-body">{{ groupSize(id) }} 人同心</span>
-                <span v-else-if="round.lone.includes(id)" class="text-xs font-semibold text-body">🦄 獨一無二</span>
-                <b v-if="round.points[id] > 0" class="absolute right-1.5 top-1 text-sm tabular-nums text-[#34D399]">+{{ round.points[id] }}</b>
-
-                <!-- 反應：別人的詞可以貼，每人每張卡一個 -->
-                <div v-if="round.words[id]" class="mt-1 flex items-center justify-center gap-1">
-                    <template v-if="canReact && id !== myId">
-                        <button v-for="e in REACTIONS" :key="e" type="button"
-                            class="rounded-full border px-1.5 py-0.5 text-sm leading-none transition-transform active:scale-90"
-                            :class="myReactions[id] === e ? 'border-border-glow bg-card-hover' : 'border-border opacity-70 hover:opacity-100'"
-                            :aria-pressed="myReactions[id] === e" :aria-label="`對${names[id]}的詞貼 ${e}`"
-                            @click="emit('react', id, myReactions[id] === e ? null : e)">
-                            {{ e }}<span v-if="count(id, e)" class="ml-0.5 text-xs tabular-nums">{{ count(id, e) }}</span>
-                        </button>
-                    </template>
-                    <template v-else>
-                        <span v-for="e in REACTIONS.filter(x => count(id, x))" :key="e" class="text-sm">
-                            {{ e }}<span class="ml-0.5 text-xs tabular-nums">{{ count(id, e) }}</span>
-                        </span>
-                    </template>
+            <div v-for="card in visible" :key="card.key" class="flex"
+                :class="card.wide ? 'basis-full' : 'basis-[calc(50%-0.25rem)] sm:basis-[calc(33.333%-0.375rem)]'">
+                <!-- 群組卡：詞只寫一次，下面列組員 -->
+                <div v-if="card.ids.length >= 2" role="group" :aria-label="`${card.ids.length} 人同詞：${card.word}`"
+                    class="flex w-full flex-col items-center gap-1 rounded-xl border-2 p-2 text-center"
+                    :class="{ 'sw-pop': card.ids.length === topSize }"
+                    :style="{ borderColor: card.color, background: `color-mix(in srgb, ${card.color} 14%, transparent)` }">
+                    <span class="max-w-full break-all font-extrabold leading-tight text-heading"
+                        :class="round.allSame ? 'text-5xl py-2' : 'text-3xl'">{{ card.word }}</span>
+                    <span class="text-xs font-semibold text-body">{{ card.ids.length }} 人同心</span>
+                    <ul class="m-0 mt-1 grid w-full list-none gap-2 p-0" :class="card.wide ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1'">
+                        <li v-for="id in card.ids" :key="id" class="flex">
+                            <SwReactTarget v-bind="targetProps(id)" badge-class="-top-2.5 -right-1"
+                                class="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-card px-2 text-sm"
+                                @react="emoji => emit('react', id, emoji)">
+                                <span class="min-w-0 truncate text-heading">{{ nameOf(id) }}</span>
+                                <b v-if="round.points[id] > 0" class="shrink-0 tabular-nums text-success-text">+{{ round.points[id] }}</b>
+                            </SwReactTarget>
+                        </li>
+                    </ul>
                 </div>
+                <!-- 單張小卡：落單或沒送出 -->
+                <SwReactTarget v-else v-bind="targetProps(card.ids[0])" badge-class="bottom-1 right-1"
+                    class="flex min-h-28 flex-col items-center justify-center gap-1 rounded-xl bg-card px-2 pt-2 pb-7 text-center ring-1 ring-border"
+                    @react="emoji => emit('react', card.ids[0], emoji)">
+                    <span class="max-w-full truncate text-xs text-label">{{ nameOf(card.ids[0]) }}</span>
+                    <span class="max-w-full break-all text-xl font-bold text-heading">{{ card.word || '—' }}</span>
+                    <span v-if="round.lone.includes(card.ids[0])" class="text-xs font-semibold text-body">🦄 獨一無二</span>
+                    <b v-if="round.points[card.ids[0]] > 0" class="absolute right-1.5 top-1 text-sm tabular-nums text-success-text">+{{ round.points[card.ids[0]] }}</b>
+                </SwReactTarget>
             </div>
         </TransitionGroup>
     </div>
@@ -46,8 +49,10 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { GROUP_COLORS, REACTIONS, ALL_SAME_BONUS } from '../data/constants.js'
+import { GROUP_COLORS, ALL_SAME_BONUS } from '../data/constants.js'
+import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import SwArt from './SwArt.vue'
+import SwReactTarget from './SwReactTarget.vue'
 
 const props = defineProps({
     round: { type: Object, required: true },
@@ -58,33 +63,70 @@ const props = defineProps({
     myReactions: { type: Object, default: () => ({}) },
     canReact: { type: Boolean, default: false },
 })
-const emit = defineEmits(['react'])
+const emit = defineEmits(['react', 'done'])
 
-const groupIndex = id => props.round.groups.findIndex(g => g.includes(id))
-const groupSize = id => props.round.groups[groupIndex(id)]?.length ?? 0
-const cardColor = id => (groupSize(id) >= 2 ? GROUP_COLORS[groupIndex(id) % GROUP_COLORS.length] : 'var(--color-border, #475569)')
-const count = (id, e) => props.round.reactions?.[id]?.[e] ?? 0
+const nameOf = id => `${props.names[id] ?? '?'}${id === props.myId ? '（我）' : ''}`
 
-// 翻牌順序：沒送出的墊底，其餘依同詞組大小由小到大
-const ordered = computed(() => [...props.ids].sort((a, b) => {
-    const wa = props.round.words[a] ? 0 : 1
-    const wb = props.round.words[b] ? 0 : 1
-    return (wa - wb) || (groupSize(a) - groupSize(b))
-}))
+// 自己、沒送出的詞不能貼；自己這輪沒送出（伺服器也會拒絕）或觀戰中同樣不開選單
+const targetProps = id => ({
+    label: `${nameOf(id)}：${props.round.words[id] || '未送出'}`,
+    canReact: props.canReact && !!props.round.words[props.myId] && id !== props.myId && !!props.round.words[id],
+    counts: props.round.reactions?.[id] ?? {},
+    mine: props.myReactions[id] ?? null,
+})
 
+// 一張卡＝一個同詞組、一個落單的人，或一個沒送出的人。
+// 排序：落單 → 小組 → 大組（同大小依組別），沒送出的墊底
+const cards = computed(() => {
+    const grouped = props.round.groups
+        .map((members, index) => ({ index, ids: members.filter(id => props.ids.includes(id)) }))
+        .filter(g => g.ids.length)
+        .sort((a, b) => (a.ids.length - b.ids.length) || (a.index - b.index))
+        .map(g => ({
+            key: `g${g.index}`,
+            ids: g.ids,
+            word: props.round.words[g.ids[0]],
+            color: GROUP_COLORS[g.index % GROUP_COLORS.length],
+            wide: g.ids.length >= 4 || (props.round.allSame && g.ids.length >= 2),
+        }))
+    const empty = props.ids.filter(id => !props.round.words[id]).map(id => ({ key: `e${id}`, ids: [id], word: '', wide: false }))
+    return [...grouped, ...empty]
+})
+const topSize = computed(() => Math.max(2, ...cards.value.map(c => c.ids.length)))
+
+// ── 翻牌與音效 ───────────────────────────────────────────────────
+const { playSfx, playAt, haptic } = useSameWordSfx()
 const shown = ref(0)
-const visible = computed(() => ordered.value.slice(0, shown.value))
-const done = computed(() => shown.value >= ordered.value.length)
+const visible = computed(() => cards.value.slice(0, shown.value))
+const done = computed(() => shown.value >= cards.value.length)
+const hasGroup = computed(() => cards.value.some(c => c.ids.length >= 2))
+
+function finish(delay) {
+    if (props.round.allSame) { playAt('cheer', delay); haptic([60, 40, 60, 40, 120]) }
+    else if (!hasGroup.value) playAt('miss', delay)
+    emit('done')
+}
+
 let _timer = null
 function play() {
     clearInterval(_timer)
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduce) { shown.value = ordered.value.length; return }
+    if (reduce) {
+        shown.value = cards.value.length
+        if (hasGroup.value && !props.round.allSame) playSfx('group', { size: topSize.value })
+        finish(0)
+        return
+    }
     shown.value = 0
-    const step = Math.max(180, Math.min(450, 2400 / Math.max(1, ordered.value.length)))
+    const step = Math.max(180, Math.min(450, 2400 / Math.max(1, cards.value.length)))
     _timer = setInterval(() => {
+        const card = cards.value[shown.value]
         shown.value += 1
-        if (shown.value >= ordered.value.length) clearInterval(_timer)
+        if (card) {
+            playSfx('flip')
+            if (card.ids.length >= 2) playAt('group', 0.07, { size: card.ids.length })
+        }
+        if (done.value) { clearInterval(_timer); finish(0.35) }
     }, step)
 }
 watch(() => props.roundKey, play)
@@ -108,3 +150,14 @@ const banner = computed(() => {
     return ''
 })
 </script>
+
+<style scoped>
+/* 最大的同詞組翻出來時放大回彈 */
+@media (prefers-reduced-motion: no-preference) {
+    .sw-pop { animation: sw-pop 0.65s ease-out 0.12s both; }
+}
+@keyframes sw-pop {
+    40% { transform: scale(1.09); }
+    70% { transform: scale(0.97); }
+}
+</style>
