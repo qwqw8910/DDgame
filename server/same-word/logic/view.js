@@ -5,7 +5,7 @@
 const { CONVERGE_MAX, participantsOf, totalScoredRounds } = require('./core');
 const { pairStats, relayStory } = require('./result');
 const { nextStep } = require('./prompts');
-const { relayWriter } = require('./relay');
+const { relayWriter, turnsUntil } = require('./relay');
 
 function relayView(game, viewerId) {
   const r = game.relay;
@@ -25,13 +25,16 @@ function relayView(game, viewerId) {
     // 只有輪到的人看得到上一段；往回找最近一段沒卡住的
     const prev = [...r.segments].reverse().find(s => !s.timeout);
     v.prev = writerId === viewerId ? (prev?.text ?? null) : null;
+    v.turnsUntilMe = turnsUntil(game, viewerId);
     v.mySegments = r.segments.filter(s => s.by === viewerId && !s.timeout).map(s => s.text);
   } else {
     v.segments = r.segments.map(s => ({ by: s.by, text: s.text, timeout: s.timeout }));
     v.story = relayStory(r.segments);
     v.myVotes = r.votes[viewerId] ?? {};
-    // 投票中不公開票數（避免跟風），只公開投過票的人數
-    v.voters = Object.values(r.votes).filter(m => Object.keys(m).length).length;
+    // 投票中不公開票數（避免跟風），只公開投過票的人數（只計在場參與者）與總人數
+    const present = new Set(participantsOf(game));
+    v.voters = Object.entries(r.votes).filter(([id, m]) => present.has(id) && Object.keys(m).length).length;
+    v.voterTotal = present.size;
   }
   return v;
 }

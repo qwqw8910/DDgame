@@ -17,15 +17,9 @@
 
         <hr class="my-6 h-px border-0 bg-hairline" />
 
-        <!-- 倒數條 -->
-        <div class="flex items-center gap-3" role="timer" :aria-label="`剩餘 ${secondsLeft} 秒`">
-            <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-fill">
-                <div class="h-full rounded-full transition-[width] duration-250 ease-linear motion-reduce:transition-none"
-                    :class="BAR[urgency]" :style="{ width: `${ratio * 100}%` }"></div>
-            </div>
-            <span class="w-10 text-right font-display text-2xl tabular-nums"
-                :class="DIGITS[urgency]">{{ secondsLeft }}</span>
-        </div>
+        <!-- 倒數條：滴答只給正在寫的人，其他人等待時不吵 -->
+        <SwTimer :ends-at="relay.turnEndsAt" :total="turnSeconds" :now="now" variant="bar" :tick="isMine" />
+        <p v-if="stuckNotice" class="m-0 mt-3 text-base text-warning-ink" role="status">時間到，這段算卡住</p>
 
         <!-- 輪到我 -->
         <div v-if="isMine" class="mt-6">
@@ -48,8 +42,8 @@
                     @keydown.enter="e => { if (e.isComposing) e.preventDefault() }" />
                 <button type="submit" :class="[primaryBtn, '!h-14 !px-8']" :disabled="count !== SEGMENT_LEN">送出</button>
             </form>
-            <p class="m-0 mt-2 text-base" :class="hint ? 'text-danger-ink' : 'text-ink-faint'" aria-live="polite">
-                {{ hint || `${count} / ${SEGMENT_LEN} 字（可以加標點，不算字數）` }}
+            <p class="m-0 mt-2 text-base" :class="hint || serverError ? 'text-danger-ink' : 'text-ink-faint'" aria-live="polite">
+                {{ hint || serverError || `${count} / ${SEGMENT_LEN} 字（可以加標點，不算字數）` }}
             </p>
         </div>
 
@@ -57,11 +51,12 @@
         <div v-else class="mt-6">
             <p class="m-0 font-display text-2xl text-ink">
                 <span class="text-brand-ink">{{ names[relay.writerId] ?? '?' }}</span> 正在接…
+                <span v-if="online[relay.writerId] === false" class="text-base text-ink-faint">（斷線中，3 秒後跳過）</span>
             </p>
             <p class="m-0 mt-2 text-base leading-relaxed text-ink-muted">
                 <template v-if="!canWrite">你正在觀戰，最後會一起揭曉整段話。</template>
-                <template v-else-if="turnsUntilMe === 1">下一棒就是你，準備好！</template>
-                <template v-else-if="turnsUntilMe > 1">再 {{ turnsUntilMe }} 棒輪到你。</template>
+                <template v-else-if="relay.turnsUntilMe === 1">下一棒就是你，準備好！</template>
+                <template v-else-if="relay.turnsUntilMe > 1">再 {{ relay.turnsUntilMe }} 棒輪到你。</template>
                 <template v-else>你的部分寫完了，等揭曉。</template>
             </p>
             <div v-if="relay.mySegments?.length" class="mt-4">
@@ -75,10 +70,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue'
-import { SEGMENT_LEN, readSegment, checkSegment, timerUrgency } from '../data/constants.js'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { SEGMENT_LEN, readSegment, checkSegment } from '../data/constants.js'
 import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { primaryBtn, tile } from '../data/ui.js'
+import SwTimer from './SwTimer.vue'
 
 const props = defineProps({
     relay: { type: Object, required: true },
@@ -87,36 +83,31 @@ const props = defineProps({
     canWrite: { type: Boolean, default: false },
     participants: { type: Array, required: true },
     turnSeconds: { type: Number, required: true },
+    online: { type: Object, default: () => ({}) },   // playerId → 是否在線
+    serverError: { type: String, default: '' },      // 伺服器退回的錯誤（時間到、還沒輪到你…）
     now: { type: Number, required: true },
 })
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'clear-error'])
 
 const isMine = computed(() => props.canWrite && props.relay.writerId === props.myId)
-const remainingMs = computed(() => Math.max(0, (props.relay.turnEndsAt ?? 0) - props.now))
-const secondsLeft = computed(() => Math.ceil(remainingMs.value / 1000))
-const ratio = computed(() => Math.min(1, remainingMs.value / (props.turnSeconds * 1000)))
-
-const BAR = { normal: 'bg-ink-muted', warn: 'bg-warning-ink', danger: 'bg-danger-ink' }
-const DIGITS = { normal: 'text-ink', warn: 'text-warning-ink', danger: 'text-danger-ink animate-timer-pulse' }
-const urgency = computed(() => timerUrgency(remainingMs.value / 1000, props.turnSeconds))
-
 const { playSfx, haptic } = useSameWordSfx()
-// 滴答只給正在寫的人，其他人等待時不吵
-watch(secondsLeft, (s) => { if (isMine.value && s >= 1 && s <= 3) playSfx('tick') })
+
+// 自己上一棒卡住了：顯示 3 秒提示並播 miss
+const stuckNotice = ref(false)
+let stuckTimer = null
+watch(() => props.relay.done, (done, old) => {
+    const t = props.relay.turns[done - 1]
+    if (done <= old || !props.canWrite || !t?.timeout || t.by !== props.myId) return
+    stuckNotice.value = true
+    playSfx('miss')
+    clearTimeout(stuckTimer)
+    stuckTimer = setTimeout(() => { stuckNotice.value = false }, 3000)
+})
+onUnmounted(() => clearTimeout(stuckTimer))
 function announceTurn() {
     playSfx('turn')
     haptic(40)
 }
-
-// 還要幾棒輪到我（剩餘段數內沒有我就是 0）
-const turnsUntilMe = computed(() => {
-    const order = props.relay.order.filter(id => props.participants.includes(id))
-    const left = props.relay.total - props.relay.done
-    for (let k = 0; k < Math.min(left, order.length); k++) {
-        if (order[(props.relay.done + k) % order.length] === props.myId) return k
-    }
-    return 0
-})
 
 function dotClass(i) {
     const t = props.relay.turns[i]
@@ -134,10 +125,11 @@ const draft = ref('')
 const hint = ref('')
 const inputRef = ref(null)
 const count = computed(() => readSegment(draft.value).count)
-watch(draft, () => { hint.value = ''; sent = false }) // 改了字就允許再送
+watch(draft, () => { hint.value = ''; sent = false; emit('clear-error') }) // 改了字就允許再送
 
-// 輪到我：清空、聚焦、提示音與震動
-watch(isMine, async (mine) => {
+// 輪到我：清空、聚焦、提示音與震動。以 done 當重置依據，同一人連續接兩棒也會重置
+// 用多來源陣列逐項比對；寫成 () => [...] 會因每次推送都換新的 relay 物件而每次觸發
+watch([isMine, () => props.relay.done], async ([mine]) => {
     sent = false
     if (!mine) return
     draft.value = ''

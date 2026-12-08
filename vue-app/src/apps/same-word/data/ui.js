@@ -3,6 +3,7 @@ const base = 'inline-flex h-11 cursor-pointer items-center justify-center gap-2 
 
 export const primaryBtn = `${base} bg-brand text-on-brand`
 export const secondaryBtn = `${base} bg-raised text-ink shadow-(--shadow-tile) enabled:hover:bg-fill`
+export const ghostBtn = `${base} bg-transparent text-ink-muted enabled:hover:bg-fill`
 export const tile = 'rounded-tile bg-raised p-6 shadow-(--shadow-tile) max-sm:p-5'
 
 // 大廳設定
@@ -11,3 +12,7 @@ export const modeCard = 'flex min-h-11 flex-col gap-1 rounded-inset border-0 p-3
 export const modeCardOn = 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]'
 export const modeCardOff = 'bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline'
 export const fieldLabel = 'flex flex-col gap-2 text-base text-ink-muted'
+
+// 小標題與輔助版型（結算與回顧共用）
+export const sectionTitle = 'm-0 font-display text-xl font-normal text-ink'
+export const insetCard = 'rounded-inset bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)]'

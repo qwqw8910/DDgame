@@ -33,7 +33,7 @@ export function preloadBadges() {
   for (const n of names) { const img = new Image(); img.decoding = 'async'; img.src = badgeUrl(n) }
 }
 
-// 同詞群組配色（循環使用）
+// 同詞群組配色（循環使用）。遊戲內容色，非介面色：不跟著主題 token 走
 export const GROUP_COLORS = ['#FB7185', '#FBBF24', '#34D399', '#60A5FA', '#A78BFA', '#F472B6']
 
 // 同詞比例 → 熱力圖底色
@@ -43,17 +43,24 @@ export function heatColor(value) {
 }
 
 export const TIMER_PRESETS = [20, 30, 45, 60]
+export const REVEAL_PRESETS = [5, 10, 15]
 export const ROUND_PRESETS = [3, 5, 7, 10]
 export const REACTIONS = shared.reactions
+export const CONVERGE_POINTS = shared.convergePoints
 export const CONVERGE_MAX = shared.convergePoints.length
 export const CHAIN_ROUNDS = shared.chainRounds
 export const ALL_SAME_BONUS = shared.allSameBonus
 
+// 與伺服器 core.normalizeWord 相同的轉換：去頭尾空白、全形英文與數字轉半形（保留大小寫）
+export function normalizeWord(raw) {
+  return String(raw ?? '').trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+}
+
 export function checkWord(raw) {
-  const w = String(raw ?? '').trim()
+  const w = normalizeWord(raw)
   if (!w) return '請輸入一個詞'
   if (w.length > WORD_MAX_LEN) return `最多 ${WORD_MAX_LEN} 個字`
-  if (!WORD_PATTERN.test(w)) return '請輸入中文或英文'
+  if (!WORD_PATTERN.test(w)) return '請輸入中文、英文或數字'
   return ''
 }
 
@@ -66,6 +73,7 @@ export const MODE_CHOICES = [
 // ── 接句模式 ────────────────────────────────────────────────────
 export const SEGMENT_LEN = shared.segmentLen
 export const SEGMENT_PUNCT = shared.segmentPunct
+export const RELAY_MAX_SEGMENTS = shared.relayMaxSegments
 export const TURN_PRESETS = [5, 8, 10, 15]
 export const LAP_PRESETS = [1, 2, 3, 4]
 

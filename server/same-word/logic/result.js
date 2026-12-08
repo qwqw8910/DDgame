@@ -85,7 +85,7 @@ function buildResult(game, endReason) {
     bestPairs: bestPairs.map(pairOut),
     worstPairs: worstPairs.map(pairOut),
     chemistry,
-    matrix: stats.map(pairOut),
+    matrix: game.promptsDone ? stats.map(pairOut) : [], // 0 題時沒有默契資料
     promptsDone: game.promptsDone,
     mode: game.options.mode,
     allSameAt: game.allSameAt,

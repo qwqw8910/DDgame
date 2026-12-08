@@ -120,7 +120,7 @@ test('完整一局：設定 → 開局 → 書寫（別人的詞不外洩）→ 
   assert.equal(JSON.stringify(c.view).includes('祕密西瓜'), false);
   assert.equal(a.view.myWord, '祕密西瓜');
 
-  emit(roomId, b, 'sw:submit', { word: '123' });
+  emit(roomId, b, 'sw:submit', { word: '7-11' });
   await until(() => b.errors.some(e => e.code === 'BAD_WORD'), 'bad word rejected');
 
   emit(roomId, b, 'sw:submit', { word: 'ＸＹＺ' });
@@ -347,4 +347,33 @@ test('接句模式：輪流盲接 → 時間到卡住 → 投票 → 房主公�
   assert.equal(host.view.result.mode, 'relay');
   assert.deepEqual(host.view.result.best, { playerIds: [w3.id], count: 1 });
   assert.deepEqual(host.view.result.stuck, { playerIds: [w2.id], count: 1 });
+});
+
+test('斷線縮短：書寫中在線者全送出 → 倒數縮到 5 秒；接句輪到的人斷線 → 這一棒只等 3 秒', async () => {
+  const roomId = 'SW0090';
+  const [a, b, c] = await makeRoom(roomId, ['a', 'b', 'c']);
+  emit(roomId, a, 'sw:start');
+  await until(() => a.view.phase === 'writing', 'writing');
+  const endsAt = a.view.roundEndsAt;
+  c.socket.close(); // 斷線但保留座位
+  emit(roomId, a, 'sw:submit', { word: '山' });
+  emit(roomId, b, 'sw:submit', { word: '海' });
+  await until(() => a.view.roundEndsAt < endsAt - 10000, 'writing shortened');
+  assert.ok(a.view.roundEndsAt - Date.now() <= 5500);
+  assert.equal(a.view.phase, 'writing', '縮短而非立刻揭曉');
+
+  // 接句：輪到的人斷線
+  const roomId2 = 'SW0091';
+  const [h, x, y] = await makeRoom(roomId2, ['h', 'x', 'y']);
+  emit(roomId2, h, 'sw:set-options', { options: { mode: 'relay', laps: 1, turnSeconds: 30 } });
+  await until(() => h.view.options.mode === 'relay', 'relay options');
+  emit(roomId2, h, 'sw:start');
+  await until(() => h.view.phase === 'relay', 'relay phase');
+  const byId = { [h.id]: h, [x.id]: x, [y.id]: y };
+  const writer = byId[h.view.relay.writerId];
+  const watcher = [h, x, y].find(p => p !== writer);
+  writer.socket.close();
+  await until(() => watcher.view.relay.turnEndsAt - Date.now() <= 3500, 'turn shortened');
+  await until(() => watcher.view.relay.done === 1, 'stuck segment recorded', 6000);
+  assert.equal(watcher.view.relay.turns[0].timeout, true);
 });

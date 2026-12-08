@@ -4,7 +4,7 @@
 // 揭曉整段話，參與者對別人的每一段按讚或大便；房主公布（或時間到）後 finished。
 
 const {
-  GameError, SEGMENT_LEN, SEGMENT_PUNCT, TURN_GRACE_MS, VOTE_SECONDS, VOTES,
+  GameError, SEGMENT_LEN, SEGMENT_PUNCT, TURN_GRACE_MS, VOTE_SECONDS, VOTES, RELAY_MAX_SEGMENTS,
   requireNow, participantsOf, assertPhase, assertParticipant,
 } = require('./core');
 const { finishGame } = require('./result');
@@ -37,7 +37,8 @@ function startRelay(game, playerIds, { now, rng, themes }) {
   game.relay = {
     theme: themes[Math.floor(rng() * themes.length)],
     order,
-    total: playerIds.length * game.options.laps,
+    total: Math.min(playerIds.length * game.options.laps, RELAY_MAX_SEGMENTS),
+    cursor: 0,         // 目前輪到 order 中的第幾位
     segments: [],      // { by, text, ms, timeout }
     votes: {},         // voterId → { segmentIndex → 'up' | 'poop' }
     turnStartedAt: now,
@@ -48,12 +49,39 @@ function startRelay(game, playerIds, { now, rng, themes }) {
   return game;
 }
 
-// 目前輪到誰：依原本順序跳過已離開的人
+// 游標往後找下一位還在場的人（循環）；找不到就維持原值
+function advanceCursor(game) {
+  const r = game.relay;
+  for (let step = 1; step <= r.order.length; step++) {
+    const i = (r.cursor + step) % r.order.length;
+    if (!game.leftIds.includes(r.order[i])) { r.cursor = i; return; }
+  }
+}
+
+// 目前輪到誰：游標指到的人（離開時游標會往後找下一位在場者）
 function relayWriter(game) {
   const r = game.relay;
   if (!r || game.phase !== 'relay') return null;
-  const order = r.order.filter(id => !game.leftIds.includes(id));
-  return order.length ? order[r.segments.length % order.length] : null;
+  return r.order[r.cursor] ?? null;
+}
+
+// 還要再幾棒才輪到某人：0 = 現在就是；null = 剩下的段數內輪不到
+function turnsUntil(game, playerId) {
+  const r = game.relay;
+  if (!r || game.phase !== 'relay') return null;
+  const present = [...r.order.slice(r.cursor), ...r.order.slice(0, r.cursor)].filter(id => !game.leftIds.includes(id));
+  if (!present.length) return null;
+  const remain = r.total - r.segments.length;
+  for (let k = 0; k < remain; k++) if (present[k % present.length] === playerId) return k;
+  return null;
+}
+
+// 縮短目前這一棒（輪到的人斷線時只等一小段）；剩餘時間已經更短就不動
+function shortenTurn(game, now, ms) {
+  const r = game.relay;
+  if (!r || game.phase !== 'relay' || r.turnEndsAt - now <= ms) return false;
+  r.turnEndsAt = now + ms;
+  return true;
 }
 
 function pushSegment(game, seg, now) {
@@ -65,6 +93,7 @@ function pushSegment(game, seg, now) {
     r.voteEndsAt = now + (VOTE_SECONDS + Math.ceil(r.total * 0.6)) * 1000;
     return { done: true };
   }
+  advanceCursor(game);
   r.turnStartedAt = now;
   r.turnEndsAt = now + game.options.turnSeconds * 1000;
   return { done: false };
@@ -113,12 +142,13 @@ function endVoting(game) {
 function leaveRelay(game, playerId, now) {
   const wasWriter = relayWriter(game) === playerId;
   game.leftIds.push(playerId);
-  // 輪到的人離開：同一個位置換下一位接，重新計時
+  // 只有輪到的人離開才換人並重新計時；其他人離開不影響目前這一棒
   if (wasWriter) {
+    advanceCursor(game);
     game.relay.turnStartedAt = now;
     game.relay.turnEndsAt = now + game.options.turnSeconds * 1000;
   }
   return { changed: true, remaining: participantsOf(game).length, allSubmitted: false, writerChanged: wasWriter };
 }
 
-module.exports = { normalizeSegment, startRelay, relayWriter, submitSegment, timeoutTurn, voteSegment, endVoting, leaveRelay };
+module.exports = { normalizeSegment, startRelay, relayWriter, turnsUntil, shortenTurn, submitSegment, timeoutTurn, voteSegment, endVoting, leaveRelay };

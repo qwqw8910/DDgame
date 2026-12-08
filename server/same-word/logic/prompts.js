@@ -65,10 +65,17 @@ function submitWord(game, playerId, rawWord, { now } = {}) {
   assertParticipant(game, playerId);
   if (now > game.roundEndsAt) throw new GameError('TIME_UP', '時間到了');
   const word = normalizeWord(rawWord);
-  if (!word) throw new GameError('BAD_WORD', '請輸入中文或英文（1–12 字）');
+  if (!word) throw new GameError('BAD_WORD', '請輸入中文、英文或數字（1–12 字）');
   if (game.kind === 'chain' && usedKeys(game).has(wordKey(word))) throw new GameError('WORD_USED', '這個詞前面用過了，換一個吧');
   game.pending[playerId] = word;
   return { allSubmitted: allSubmitted(game) };
+}
+
+// 書寫中有人斷線、在線者都送出了：把截止時間縮到 now + ms（剩餘更短就不動）。回傳是否有縮短
+function shortenWriting(game, now, ms) {
+  if (game.phase !== 'writing' || game.roundEndsAt - now <= ms) return false;
+  game.roundEndsAt = now + ms;
+  return true;
 }
 
 // 揭曉本輪：全員已送出或時間已到才可呼叫。未送出者視為空白，空白不與任何詞相同
@@ -167,4 +174,4 @@ function nextRound(game, { now } = {}) {
   return { finished: false, kind: step };
 }
 
-module.exports = { drawPrompts, nextStep, startPrompts, submitWord, settleRound, react, nextRound };
+module.exports = { drawPrompts, nextStep, startPrompts, submitWord, shortenWriting, settleRound, react, nextRound };

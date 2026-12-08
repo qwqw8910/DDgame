@@ -17,7 +17,7 @@
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
             <span class="spinner mb-3.5"></span>
-            <p class="text-body text-base">{{ state.loadingText || '連線中…' }}</p>
+            <p class="text-ink-muted text-base">{{ state.loadingText || '連線中…' }}</p>
         </div>
 
         <!-- 被踢出 / 無法加入 -->
@@ -47,18 +47,21 @@
             <!-- ═════════ 接句 ═════════ -->
             <SwRelayPhase v-else-if="(phase === 'relay' || phase === 'voting') && view.relay" :phase="phase" :relay="view.relay"
                 :names="names" :my-id="myId" :participants="participants" :is-participant="isParticipant"
-                :is-host="roomState.isHost" :turn-seconds="opts.turnSeconds"
-                @submit="submitSegment" @vote="vote" @end="endVoting" @finish="confirmFinish" />
+                :is-host="roomState.isHost" :turn-seconds="opts.turnSeconds" :online="view.online" :server-error="inlineError"
+                @submit="submitSegment" @vote="vote" @end="endVoting" @finish="confirmFinish" @clear-error="inlineError = ''" />
 
             <!-- ═════════ 書寫＋揭曉 ═════════ -->
             <SwPromptPhase v-else-if="phase === 'writing' || phase === 'revealed'" :view="view" :names="names" :my-id="myId"
-                :participants="participants" :is-participant="isParticipant" :is-host="roomState.isHost"
-                @submit="submit" @react="react" @next-round="nextRound" @finish="confirmFinish" />
+                :participants="participants" :is-participant="isParticipant" :is-host="roomState.isHost" :server-error="inlineError"
+                @submit="submit" @react="react" @next-round="nextRound" @finish="confirmFinish" @clear-error="inlineError = ''" />
 
             <!-- ═════════ 結算 ═════════ -->
             <template v-else-if="phase === 'finished' && view.result">
                 <SwRelayResult v-if="view.result.mode === 'relay'" :result="view.result" :names="names" />
-                <SwResultBoard v-else :result="view.result" :names="names" />
+                <template v-else>
+                    <SwResultBoard :result="view.result" :names="names" :my-id="myId" />
+                    <SwRoundHistory :rounds="view.rounds" :names="names" :my-id="myId" />
+                </template>
                 <div class="flex flex-wrap items-center justify-center gap-2 pb-2">
                     <button v-if="roomState.isHost" type="button" :class="primaryBtn" @click="restart">回大廳再玩一局</button>
                     <p v-else class="m-0 text-base text-ink-muted">等房主回大廳…</p>
@@ -91,6 +94,7 @@ import SwPromptPhase from '../components/SwPromptPhase.vue'
 import SwRelayPhase from '../components/SwRelayPhase.vue'
 import SwResultBoard from '../components/SwResultBoard.vue'
 import SwRelayResult from '../components/SwRelayResult.vue'
+import SwRoundHistory from '../components/SwRoundHistory.vue'
 import SwSoundButton from '../components/SwSoundButton.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
@@ -117,7 +121,6 @@ function showToast(msg, type = '', duration = 3000) {
     clearTimeout(_toastTimer)
     _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
 }
-watch(() => state.error, (m) => { if (m && roomState.room) { showToast(m, 'error'); clearError() } })
 watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); clearNotice() } })
 
 // ── 暱稱遮罩 ──────────────────────────────────────────────────────
@@ -139,6 +142,20 @@ const names = computed(() => view.value?.names ?? {})
 const opts = computed(() => view.value?.options ?? DEFAULT_OPTIONS)
 const isParticipant = computed(() => !!view.value?.activeIds?.includes(myId.value) && !view.value.leftIds.includes(myId.value))
 const participants = computed(() => (view.value?.activeIds ?? []).filter(id => !view.value.leftIds.includes(id)))
+// 書寫／接句時的輸入錯誤顯示在輸入框下方，不跳 toast；輸入內容改變時由元件清掉
+const inlineError = ref('')
+const INLINE_CODES = ['WORD_USED', 'BAD_WORD', 'TIME_UP', 'BAD_SEGMENT', 'NOT_YOUR_TURN']
+watch(() => state.error, (m) => {
+    if (!m || !roomState.room) return
+    const typing = phase.value === 'writing' || (phase.value === 'relay' && view.value?.relay?.writerId === myId.value)
+    if (INLINE_CODES.includes(state.errorCode) && typing) inlineError.value = m
+    else showToast(m, 'error')
+    clearError()
+})
+// 換階段或換輪時錯誤就過期了
+// 多來源陣列逐項比對（view 每次推送都換新物件，不能用 () => [...]）
+watch([phase, () => view.value?.round, () => view.value?.relay?.done], () => { inlineError.value = '' })
+
 // 頂列只在遊戲進行中顯示進度
 const headerProgress = computed(() => {
     const r = view.value?.relay

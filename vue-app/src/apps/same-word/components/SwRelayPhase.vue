@@ -2,7 +2,7 @@
 <template>
     <template v-if="phase === 'relay'">
         <SwRelayTurn :relay="relay" :names="names" :my-id="myId" :can-write="isParticipant"
-            :participants="participants" :turn-seconds="turnSeconds" :now="now" @submit="text => emit('submit', text)" />
+            :participants="participants" :turn-seconds="turnSeconds" :online="online" :server-error="serverError" :now="now" @clear-error="emit('clear-error')" @submit="text => emit('submit', text)" />
         <div v-if="isHost" class="text-center">
             <button type="button" :class="secondaryBtn" @click="emit('finish')">提前結束</button>
         </div>
@@ -26,7 +26,9 @@ defineProps({
     isParticipant: { type: Boolean, default: false },
     isHost: { type: Boolean, default: false },
     turnSeconds: { type: Number, required: true },
+    online: { type: Object, default: () => ({}) },
+    serverError: { type: String, default: '' },
 })
-const emit = defineEmits(['submit', 'vote', 'end', 'finish'])
+const emit = defineEmits(['submit', 'vote', 'end', 'finish', 'clear-error'])
 const now = useNow()
 </script>

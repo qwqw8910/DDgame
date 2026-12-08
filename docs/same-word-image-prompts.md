@@ -1,5 +1,7 @@
 # 同詞相遇：GPT 生圖提示詞（3×3 拼圖版）
 
+> ⚠️ 本文件為 v3 敘述，現行規則見 [same-word-spec.md](same-word-spec.md)。
+
 > 日期：2026-10-30 | 取代 [same-word-ui-assets-animation.md](same-word-ui-assets-animation.md) 第 2.3 節「一張一張生」的做法
 > 做法：一次生成 9 格的拼圖，交給我用 Python 切開、去背、縮圖、轉 WebP。
 
