@@ -48,6 +48,7 @@ export function createScene(canvas, opts = {}) {
     const scene = new THREE.Scene()
     scene.fog = new THREE.FogExp2(0x0b1222, 0.03)
     const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 120)
+    scene.add(camera)                       // 第一人稱的雙手掛在相機底下，相機要在場景裡才會畫出來
     const kit = createCharacterKit()
     const shared = []                       // 要在 dispose 時釋放的共用資源
 
@@ -211,6 +212,7 @@ export function createScene(canvas, opts = {}) {
                 s.group.add(s.char.root); s.key = key
                 s.ghostOn = null
             }
+            if (s.isMe && d.look?.hex) hands.setColor(d.look.hex)
             s.pose = d.pose; s.dead = !!d.dead; s.pointId = d.point ?? null
             s.char.setPose(d.pose); s.char.setOpacity(d.opacity ?? 1)
             s.char.setCross(!!d.cross)
@@ -248,22 +250,72 @@ export function createScene(canvas, opts = {}) {
     function playEmote(fromId, name, targetId = null) {
         const s = seatMap.get(fromId); if (!s?.char) return
         s.char.playEmote(name, { yaw: targetId ? yawToward(s, targetId, 2.6) : null })
+        if (s.isMe && cam.mix < 0.5) hands.play(name)   // 第一人稱看不到自己的角色，改在畫面下方伸出雙手
         markActive(2200)
     }
 
+    // ── 第一人稱的雙手：自己做動作、丟東西、添柴時從畫面下方伸出來（別人看到的是你的角色）────
+    const handMat = track(new THREE.MeshLambertMaterial({ color: '#E8873A', emissive: '#3a1c08' }))
+    const hands = (() => {
+        const mk = (side) => {
+            const g = new THREE.Group(); g.position.set(side * 0.2, -0.33, -0.12); g.rotation.order = 'YXZ'
+            const arm = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.045, 0.3, 4, 10)), handMat)
+            arm.rotation.x = Math.PI / 2; arm.position.z = -0.2
+            const fist = new THREE.Mesh(track(new THREE.SphereGeometry(0.075, 14, 10)), handMat)
+            fist.position.z = -0.42
+            g.add(arm, fist); g.visible = false; camera.add(g)
+            return g
+        }
+        const L = mk(-1), R = mk(1)
+        const REST = -1.05                       // 往下指、在畫面外
+        let act = null
+        const swing = (u) => u < 0.35 ? REST + 1.95 * ease(u / 0.35) : u < 0.55 ? 0.9 - 1.1 * ease((u - 0.35) / 0.2) : u < 0.7 ? -0.2 : -0.2 + (REST + 0.2) * ease((u - 0.7) / 0.3)
+        return {
+            play(name) { act = { name, t: 0, d: name === 'point' ? 2 : (name === 'throw' || name === 'fuel') ? 0.85 : 1.6 }; markActive(2200) },
+            setColor(hex) { if (hex) { handMat.color.set(hex); handMat.emissive.set(hex).multiplyScalar(0.18) } },
+            // 回傳是否還在動；nudge 是點頭／搖頭時相機的小幅晃動
+            update(dt, nudge) {
+                nudge.p = 0; nudge.y = 0
+                if (!act) return false
+                act.t += dt
+                if (act.t >= act.d) { act = null; L.visible = R.visible = false; return false }
+                const e = act.t, u = e / act.d, env = Math.sin(u * Math.PI), up = Math.min(1, env * 3.2)
+                let tl = REST, tr = REST, yl = 0.12, yr = -0.12
+                switch (act.name) {
+                    case 'raise': tr = REST + 2.1 * up; yr = -0.12 + Math.sin(e * 9) * 0.16 * env; break
+                    case 'point': tr = REST + 1.15 * up; yr = 0.1 * up; break
+                    case 'slam': { const k = Math.abs(Math.sin(e * 7)); tl = tr = REST + (1.3 - 0.95 * k) * up; break }
+                    case 'shrug': tl = tr = REST + 1.0 * up; yl = 0.12 + 0.6 * up; yr = -0.12 - 0.6 * up; break
+                    case 'laugh': tl = tr = REST + 0.9 * up + Math.sin(e * 16) * 0.08 * up; break
+                    case 'cheer': tl = tr = REST + 2.4 * up; break
+                    case 'throw': tr = swing(u); break
+                    case 'fuel': tl = tr = swing(u); yl = 0.05; yr = -0.05; break
+                    case 'nod': nudge.p = Math.sin(e * 9) * 0.05 * env; break
+                    case 'shake': nudge.y = Math.sin(e * 11) * 0.08 * env; break
+                    default: break
+                }
+                L.rotation.set(tl, yl, 0); R.rotation.set(tr, yr, 0)
+                L.visible = tl > REST + 0.05; R.visible = tr > REST + 0.05
+                return true
+            },
+            dispose() { camera.remove(L, R) },
+        }
+    })()
+    const nudge = { p: 0, y: 0 }
+
     // 丟東西：從寄件者的頭飛向目標的頭，命中後觸發反應（番茄汁、拖鞋頭歪、花）。減少動態時不飛，直接命中
     const projectiles = []
-    const pGeo = { tomato: track(new THREE.SphereGeometry(0.13, 12, 10)), slipper: track(new THREE.SphereGeometry(1, 12, 8)), flower: track(new THREE.SphereGeometry(0.1, 10, 8)) }
-    const pMat = { tomato: track(new THREE.MeshLambertMaterial({ color: '#d62828', emissive: '#4a0606' })), slipper: track(new THREE.MeshLambertMaterial({ color: '#4aa3df', emissive: '#10304a' })), flower: track(new THREE.MeshLambertMaterial({ color: '#ff8fb1', emissive: '#4a1a2a' })) }
+    const pGeo = { tomato: track(new THREE.SphereGeometry(0.13, 12, 10)), slipper: track(new THREE.SphereGeometry(1, 12, 8)), flower: track(new THREE.SphereGeometry(0.1, 10, 8)), log: track(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 8)) }
+    const pMat = { tomato: track(new THREE.MeshLambertMaterial({ color: '#d62828', emissive: '#4a0606' })), slipper: track(new THREE.MeshLambertMaterial({ color: '#4aa3df', emissive: '#10304a' })), flower: track(new THREE.MeshLambertMaterial({ color: '#ff8fb1', emissive: '#4a1a2a' })), log: track(new THREE.MeshLambertMaterial({ color: '#7a4f2c', emissive: '#2a1608' })) }
     function headPos(id, out) {
         const s = seatMap.get(id)
         if (!s) return null
-        if (s.isMe && cam.mix < 0.5) return out.copy(camera.position).add(_fwd.set(0, -0.2, 0))
+        if (s.isMe && cam.mix < 0.5) return out.copy(camera.position).add(camera.getWorldDirection(_fwd).multiplyScalar(0.35)).add(_dn.set(0, -0.25, 0))
         const gx = s.ghostOn ? layout.seats[s.index].ghost.x : s.group.position.x
         const gz = s.ghostOn ? layout.seats[s.index].ghost.z : s.group.position.z
         return out.set(gx, s.ghostOn ? 1.9 : STUMP_HEIGHT + 1.0, gz)
     }
-    const _fwd = new THREE.Vector3()
+    const _fwd = new THREE.Vector3(), _dn = new THREE.Vector3()
     function hitSeat(id, item) {
         const s = seatMap.get(id); if (!s) return
         if (!(s.isMe && cam.mix < 0.5)) s.char?.hit(item)
@@ -272,6 +324,8 @@ export function createScene(canvas, opts = {}) {
     }
     function throwItem(fromId, toId, item) {
         if (!layout || !seatMap.get(toId)) return
+        const me = seatMap.get(fromId)
+        if (me?.isMe && cam.mix < 0.5) hands.play('throw'); else me?.char?.playEmote('toss')
         if (reduced || !pGeo[item]) { hitSeat(toId, item); return }
         const from = new THREE.Vector3(), to = new THREE.Vector3()
         if (!headPos(fromId, from)) from.set(0, 2, 0)
@@ -279,13 +333,38 @@ export function createScene(canvas, opts = {}) {
         const mesh = new THREE.Mesh(pGeo[item], pMat[item])
         if (item === 'slipper') mesh.scale.set(0.2, 0.06, 0.11)
         scene.add(mesh)
-        projectiles.push({ mesh, from, to, t: 0, dur: 0.7 + from.distanceTo(to) * 0.03, toId, item })
+        projectiles.push({ mesh, from, to, t: -0.3, dur: 0.7 + from.distanceTo(to) * 0.03, toId, item })   // t 從負數開始：等手臂甩出去再飛
         markActive(1500)
     }
 
-    // 添柴：營火變大一陣子（約 8 秒漸漸回復）
-    const fuelState = { v: 0 }
-    function fuel() { fuelState.v = 1; markActive(9000) }
+    // 添柴：先丟一根柴飛進營火，落下的瞬間火焰才竄高（約 8 秒漸漸回復），並炸出一陣火星
+    const fuelState = { v: 0, show: 0 }
+    const sparkN = 26, sparkPos = new Float32Array(sparkN * 3), sparkVel = new Float32Array(sparkN * 3)
+    const sparkGeo = track(new THREE.BufferGeometry()); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3))
+    const sparkMat = track(new THREE.PointsMaterial({ color: 0xffd27a, size: 4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }))
+    const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.visible = false; sparks.frustumCulled = false; scene.add(sparks)
+    let sparkT = 0
+    function igniteFuel() {
+        fuelState.v = 1; sparkT = 1.1
+        if (!reduced) {
+            for (let i = 0; i < sparkN; i++) {
+                const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 1.3
+                sparkPos.set([0, 0.5, 0], i * 3)
+                sparkVel.set([Math.cos(a) * r, 1.8 + Math.random() * 2.2, Math.sin(a) * r], i * 3)
+            }
+            sparks.visible = true
+        }
+        markActive(9000)
+    }
+    function fuel(fromId) {
+        const me = fromId ? seatMap.get(fromId) : null
+        if (me?.isMe && cam.mix < 0.5) hands.play('fuel'); else me?.char?.playEmote('toss')
+        if (reduced || !layout) { igniteFuel(); return }
+        const from = new THREE.Vector3(); if (!(fromId && headPos(fromId, from))) from.set(0, 2.2, 3)
+        const mesh = new THREE.Mesh(pGeo.log, pMat.log); scene.add(mesh)
+        projectiles.push({ mesh, from, to: new THREE.Vector3(0, 0.45, 0), t: -0.3, dur: 0.75 + from.distanceTo(_dn.set(0, 0.45, 0)) * 0.05, fire: true, lob: 1.1 })
+        markActive(2500)
+    }
 
     // 我現在看向哪個座位：畫面中心最近的座位 id；看向營火（或沒有人在中心附近）回傳 null。給轉頭同步用
     const _g = new THREE.Vector3(), _f2 = new THREE.Vector3()
@@ -349,7 +428,7 @@ export function createScene(canvas, opts = {}) {
         _p1.set(fp.x, fp.y, fp.z); _p2.set(ov.x, ov.y, ov.z)
         camera.position.lerpVectors(_p1, _p2, e)
         const sway = reduced ? 0 : Math.sin(performance.now() / 2600) * 0.006
-        _e.set(fp.basePitch + cam.pitch, fp.baseYaw + cam.yaw + sway, 0, 'YXZ'); _q1.setFromEuler(_e)
+        _e.set(fp.basePitch + cam.pitch + nudge.p * (1 - e), fp.baseYaw + cam.yaw + sway + nudge.y * (1 - e), 0, 'YXZ'); _q1.setFromEuler(_e)
         _m.lookAt(_p2, _tgt.set(0, ov.targetY, ov.targetZ), _up); _q2.setFromRotationMatrix(_m)
         camera.quaternion.copy(_q1).slerp(_q2, e)
         camera.updateMatrixWorld(true)
@@ -445,8 +524,20 @@ export function createScene(canvas, opts = {}) {
         if (nBefore !== nightMix) { applyLighting(); moving = true }
 
         // 營火閃爍（減少動態時固定）
-        const fb = fuelState.v
-        if (fb > 0) { fuelState.v = Math.max(0, fb - dt / 8); moving = true }
+        if (fuelState.v > 0) { fuelState.v = Math.max(0, fuelState.v - dt / 8); moving = true }
+        fuelState.show = damp(fuelState.show, fuelState.v, fuelState.v > fuelState.show ? 9 : 4, dt)   // 竄高很快、回落慢
+        if (Math.abs(fuelState.show - fuelState.v) < 0.003) fuelState.show = fuelState.v
+        const fb = fuelState.show
+        if (sparkT > 0) {
+            sparkT -= dt; moving = true
+            for (let i = 0; i < sparkN; i++) {
+                sparkVel[i * 3 + 1] -= 5 * dt
+                for (let k = 0; k < 3; k++) sparkPos[i * 3 + k] += sparkVel[i * 3 + k] * dt
+            }
+            sparkGeo.attributes.position.needsUpdate = true
+            sparkMat.opacity = Math.max(0, Math.min(1, sparkT / 0.6))
+            if (sparkT <= 0) sparks.visible = false
+        }
         const f = reduced ? 1 : 0.88 + 0.1 * Math.sin(time * 13) + 0.07 * Math.sin(time * 21.3 + 1.7) + 0.05 * Math.sin(time * 5.1)
         fireLight.intensity = (14 + 30 * nightMix) * f * (1 + 1.2 * fb)
         flames.forEach((fl, i) => {
@@ -486,13 +577,18 @@ export function createScene(canvas, opts = {}) {
         for (let i = projectiles.length - 1; i >= 0; i--) {
             const pr = projectiles[i]
             pr.t += dt
-            const k = Math.min(1, pr.t / pr.dur)
-            pr.mesh.position.lerpVectors(pr.from, pr.to, k)
-            pr.mesh.position.y += Math.sin(k * Math.PI) * (0.7 + pr.from.distanceTo(pr.to) * 0.08)
-            pr.mesh.rotation.x += dt * 14; pr.mesh.rotation.z += dt * 9
             moving = true
-            if (k >= 1) { scene.remove(pr.mesh); projectiles.splice(i, 1); hitSeat(pr.toId, pr.item) }
+            pr.mesh.visible = pr.t >= 0                   // t < 0：手臂還在揮，東西先藏著
+            const k = Math.min(1, Math.max(0, pr.t) / pr.dur)
+            pr.mesh.position.lerpVectors(pr.from, pr.to, k)
+            pr.mesh.position.y += Math.sin(k * Math.PI) * (pr.lob ?? (0.7 + pr.from.distanceTo(pr.to) * 0.08))
+            pr.mesh.rotation.x += dt * 14; pr.mesh.rotation.z += dt * 9
+            if (k >= 1) {
+                scene.remove(pr.mesh); projectiles.splice(i, 1)
+                if (pr.fire) igniteFuel(); else hitSeat(pr.toId, pr.item)
+            }
         }
+        if (hands.update(dt, nudge)) moving = true
         if (applyCamera(dt)) moving = true
         if (moving) markActive(300)
         renderer.render(scene, camera)
@@ -538,6 +634,7 @@ export function createScene(canvas, opts = {}) {
         canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp)
         canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored)
         projectiles.forEach(pr => scene.remove(pr.mesh)); projectiles.length = 0
+        hands.dispose()
         clearSeats()
         kit.dispose()
         shared.forEach(o => o.dispose?.())
