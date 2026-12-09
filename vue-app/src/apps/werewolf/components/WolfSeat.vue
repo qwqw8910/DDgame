@@ -37,6 +37,10 @@
         <!-- 狀態列（單行，超出就截斷；細節在 aria-label 與操作區） -->
         <span v-if="statusText" class="w-full truncate text-center text-base leading-tight" :class="[statusClass, revealing ? 'ww-reveal' : '']" :style="revealing ? revealStyle : undefined">{{ statusText }}</span>
 
+        <!-- 收到的互動（2D 也看得到）：動作圖示、被丟中的東西飄在座位上；番茄汁留 10 秒 -->
+        <span v-for="f in floats" :key="f.n" class="ww-float pointer-events-none absolute left-1/2 top-1/3 z-10 text-3xl leading-none" aria-hidden="true">{{ f.icon }}</span>
+        <span v-if="stained" class="absolute bottom-1 left-1/2 -translate-x-1/2 text-base leading-none" title="被番茄砸中" aria-hidden="true">🍅</span>
+
         <!-- 票數 / 狼人提名數徽章 -->
         <span v-if="count" class="absolute bottom-1 right-1 grid min-w-6 place-items-center rounded-full bg-brand px-1.5 text-base font-bold leading-6 text-on-brand">{{ count }}</span>
 
@@ -68,6 +72,8 @@ const props = defineProps({
     check: { type: Object, default: null },       // 預言家查驗結果 { isWolf }
     avatarIndex: { type: Number, default: 0 },
     tags: { type: Array, default: () => [] },     // 我貼在這個座位的標記 id（見 useWwTags）
+    floats: { type: Array, default: () => [] },   // 收到的互動小圖示 [{ n, icon }]
+    stained: { type: Boolean, default: false },   // 被番茄砸中（臉上有汁）
 })
 
 const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧓', '👨‍🍳', '👩‍🔧', '🧑‍🏫', '👨‍🎤', '👩‍⚕️', '🧑‍🚒', '👨‍🌾', '👩‍🍳', '🧑‍🎨']
@@ -112,11 +118,20 @@ const label = computed(() => {
 <style scoped>
 .ww-actor-pulse { animation: ww-actor-pulse 1.4s ease-in-out infinite; }
 .ww-reveal { animation: card-flip 0.5s ease both; }
+.ww-float { animation: ww-float-up 2.2s ease-out both; }
+@keyframes ww-float-up {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(0.6); }
+    15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+    70% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -22px) scale(1); }
+}
 @keyframes ww-actor-pulse {
     0%, 100% { box-shadow: 0 0 0 3px var(--color-lemon); }
     50% { box-shadow: 0 0 0 3px var(--color-lemon), 0 0 18px 4px var(--color-lemon); }
 }
 @media (prefers-reduced-motion: reduce) {
     .ww-actor-pulse, .ww-reveal { animation: none; }
+    .ww-float { animation: ww-float-fade 2.2s linear both; }
+    @keyframes ww-float-fade { 0%, 100% { opacity: 0; transform: translate(-50%, 0); } 15%, 80% { opacity: 1; transform: translate(-50%, 0); } }
 }
 </style>

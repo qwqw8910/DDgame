@@ -323,8 +323,15 @@ test('死者視圖預設看不到身份、deadSeeAll 可看；結算後公開全
   assert.ok(v.seats.every(s => s.role));
 });
 
-test('狼人頻道：只有夜晚的狼人能發言，視圖只給狼人', () => {
+test('狼人頻道預設關閉：不能發言、視圖也沒有頻道', () => {
   const g = mk(R6); toNight1(g);
+  assert.equal(g.settings.wolfChat, false);
+  assert.throws(() => L.wolfChat(g, 'p1', 'hi'), { code: 'FORBIDDEN' });
+  assert.equal(L.buildView(g, 'p1').me.wolfChat, null);
+});
+
+test('狼人頻道：只有夜晚的狼人能發言，視圖只給狼人', () => {
+  const g = mk(R6, { wolfChat: true }); toNight1(g);
   assert.ok(L.wolfChat(g, 'p1', ' 今晚刀 5 號 '));
   assert.throws(() => L.wolfChat(g, 'p5', 'hi'), { code: 'FORBIDDEN' });
   assert.equal(L.buildView(g, 'p2').me.wolfChat[0].text, '今晚刀 5 號');
@@ -553,4 +560,64 @@ test('搗亂者表態：搗亂者出局後不能再表態；結算回放含全�
   g.phase = 'finished';
   g.result = { winner: 'good', reason: 'wolves-out' };
   assert.equal(L.buildView(g, 'p1').result.prank.verdicts.length, 1);
+});
+
+// ── 角色外觀（look）────────────────────────────────────────────
+test('look：白名單驗證，只能在大廳', () => {
+  const game = L.createLobby();
+  L.setLook(game, 'p1', { animal: 'fox', color: 'amber' });
+  assert.deepEqual(game.looks.p1, { animal: 'fox', color: 'amber' });
+  for (const bad of [null, {}, { animal: 'dragon', color: 'amber' }, { animal: 'fox', color: 'neon' }, { animal: 'fox' }]) {
+    assert.throws(() => L.setLook(game, 'p1', bad), { code: 'BAD_LOOK' });
+  }
+  assert.deepEqual(game.looks.p1, { animal: 'fox', color: 'amber' }, '失敗不改動');
+  game.phase = 'dealing';
+  assert.throws(() => L.setLook(game, 'p1', { animal: 'cat', color: 'ash' }), { code: 'BAD_PHASE' });
+});
+
+test('look：撞到同一組合時後到的人自動換顏色，先到的不變', () => {
+  const game = L.createLobby();
+  L.setLook(game, 'p1', { animal: 'fox', color: 'amber' });
+  L.setLook(game, 'p2', { animal: 'fox', color: 'amber' });
+  assert.deepEqual(game.looks.p1, { animal: 'fox', color: 'amber' });
+  assert.equal(game.looks.p2.animal, 'fox');
+  assert.notEqual(game.looks.p2.color, 'amber');
+  // 自己重送同一組不算撞
+  L.setLook(game, 'p1', { animal: 'fox', color: 'amber' });
+  assert.deepEqual(game.looks.p1, { animal: 'fox', color: 'amber' });
+  // 同動物 8 色用完 → 換動物
+  for (let i = 3; i <= 9; i++) L.setLook(game, `p${i}`, { animal: 'fox', color: 'amber' });
+  L.setLook(game, 'p10', { animal: 'fox', color: 'amber' });
+  assert.notEqual(game.looks.p10.animal, 'fox');
+  const keys = Object.values(game.looks).map(l => `${l.animal}|${l.color}`);
+  assert.equal(new Set(keys).size, keys.length, '沒有重複組合');
+});
+
+test('look：開局帶入座位、沒選的人自動分配且不重複；回大廳後保留', () => {
+  const game = L.createLobby();
+  L.setLook(game, 'p1', { animal: 'panda', color: 'ash' });
+  L.startGame(game, humans(6));
+  const keys = game.seats.map(s => `${s.look.animal}|${s.look.color}`);
+  assert.equal(new Set(keys).size, 6);
+  assert.deepEqual(L.seatOf(game, 'p1').look, { animal: 'panda', color: 'ash' });
+  const v = L.buildView(game, 'p2');
+  assert.deepEqual(v.seats.find(s => s.id === 'p1').look, { animal: 'panda', color: 'ash' }, '所有人看得到');
+  assert.deepEqual(L.buildView(game, null).looks.p1, { animal: 'panda', color: 'ash' });
+  L.resetToLobby(game);
+  assert.deepEqual(game.looks.p1, { animal: 'panda', color: 'ash' });
+  assert.equal(Object.keys(game.looks).length, 6);
+});
+
+test('look：機器人自動分配，移除機器人時釋放', () => {
+  const game = L.createLobby();
+  L.setLook(game, 'p1', { animal: 'fox', color: 'amber' });
+  L.addBots(game, 6, 1);
+  assert.equal(Object.keys(game.looks).length, 6);
+  for (const b of game.bots) assert.ok(game.looks[b.id]);
+  const keys = Object.values(game.looks).map(l => `${l.animal}|${l.color}`);
+  assert.equal(new Set(keys).size, 6);
+  L.removeBots(game);
+  assert.deepEqual(Object.keys(game.looks), ['p1']);
+  L.removeLook(game, 'p1');
+  assert.deepEqual(game.looks, {});
 });

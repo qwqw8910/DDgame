@@ -6,8 +6,9 @@
                 :mate="mateIds.includes(s.id)" :avatar-index="s.seatNo - 1"
                 :speaking="isSpeaker(s.id)" :acting="isActing(s.id)"
                 :reveal-delay="phase === 'finished' ? i * 0.25 : null" :voted="votedIds.includes(s.id)"
-                :selectable="!!pick && pick.ok(s.id)" :selected="chosenId === s.id"
-                :count="seatCount(s.id)" :check="checkOf(s.id)" :tags="tags[s.id] ?? []" @click="emit('seat-click', s)" />
+                :selectable="(!!pick && pick.ok(s.id)) || (aiming && s.id !== myId)" :selected="chosenId === s.id"
+                :count="seatCount(s.id)" :check="checkOf(s.id)" :tags="tags[s.id] ?? []"
+                :floats="floatsFor(s.id, fxEvents)" :stained="!!stains[s.id]" @click="emit('seat-click', s)" />
         </div>
 
         <!-- 入夜前緩衝倒數：請大家把語音麥克風關掉（全員同步） -->
@@ -37,6 +38,7 @@
 import { computed } from 'vue'
 import WolfSeat from './WolfSeat.vue'
 import WwIcon from './WwIcon.vue'
+import { useWwSeatInfo, floatsFor } from '../composables/useWwSeatInfo.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -54,11 +56,14 @@ const props = defineProps({
     inPrelude: Boolean,
     remaining: { type: Number, required: true },
     announce: { type: Object, default: null },
+    // 互動（選填）：收到的事件、番茄汁、是否正在選互動目標
+    fxEvents: { type: Array, default: () => [] },
+    stains: { type: Object, default: () => ({}) },
+    aiming: Boolean,
 })
 const emit = defineEmits(['seat-click'])
 
-// 座位發光只依公開資訊（發言 / 遺言 / 開槍）；夜晚行動者不發光，避免洩漏身份
-const isActing = id => props.isSpeaker(id) || ((props.phase === 'lastwords' || props.phase === 'hunter') && props.view?.actorId === id)
+const { isActing, seatCount, checkOf } = useWwSeatInfo(props)
 
 // 盤面欄數：6 人 3×2、9 人 3×3、12 人 4×3
 const boardStyle = computed(() => {
@@ -67,20 +72,4 @@ const boardStyle = computed(() => {
     const rows = Math.ceil(n / cols)
     return { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }
 })
-
-// 座位上的數字徽章：狼人提名數（夜晚）、得票數（放逐結果）
-function seatCount(id) {
-    if (props.phase === 'night' && props.me?.prompt?.step === 'wolves') {
-        return Object.values(props.me.wolfMarks ?? {}).filter(t => t === id).length
-    }
-    if (props.phase === 'exile') return props.view.lastVote?.counts?.[id] ?? 0
-    return 0
-}
-
-// 預言家查驗結果掛在座位上
-function checkOf(id) {
-    const log = props.me?.seerLog
-    if (!log || !props.seatById[id]?.alive || props.seatById[id].role) return null
-    return [...log].reverse().find(r => r.targetId === id) ?? null
-}
 </script>

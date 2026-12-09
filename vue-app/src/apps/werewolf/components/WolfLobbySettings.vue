@@ -29,6 +29,18 @@
                 :checked="view.settings.deadSeeAll" @change="emit('settings', { deadSeeAll: $event.target.checked })" />
             出局的人可以看到所有人的身份
         </label>
+        <label class="flex min-h-11 items-center gap-3 text-base text-ink">
+            <input type="checkbox" class="size-5 cursor-pointer accent-[var(--color-brand)]" :disabled="!isHost"
+                :checked="view.settings.wolfChat" @change="emit('settings', { wolfChat: $event.target.checked })" />
+            狼人夜晚可以打字溝通（傳統玩法沒有，只能靠提名標記）
+        </label>
+        <label class="flex flex-col gap-1 text-base text-ink">
+            丟東西（番茄、拖鞋、花）
+            <select :class="selectClass" :disabled="!isHost" :value="view.settings.throwMode ?? 'all'"
+                @change="emit('settings', { throwMode: $event.target.value })">
+                <option v-for="(label, k) in THROW_MODE_LABELS" :key="k" :value="k">{{ label }}</option>
+            </select>
+        </label>
         <p class="m-0 text-base text-ink-faint">夜晚每一步的時間是固定的（有人行動完也要等），這樣沒人能從節奏猜出誰有能力。</p>
 
         <div v-if="view.devBots && isHost" class="flex flex-wrap items-center gap-2">
@@ -42,6 +54,7 @@
 <script setup>
 // 月夜村莊 — 大廳設定（板子說明、勝負模式、發言與夜晚時間、測試機器人）；非房主只能看
 import { selectClass, ghostBtnClass } from '../data/ui.js'
+import { THROW_MODE_LABELS } from '../data/play.js'
 import { WIN_MODE_LABELS, SPEAK_CHOICES, NIGHT_STEP_CHOICES, BOARD_SIZES } from '../data/constants.js'
 
 defineProps({
