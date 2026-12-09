@@ -9,6 +9,7 @@
 //    order   {number}   首頁排序（小的在前）；tool 為 null 時不需要
 //    tool    {Tool|null} 首頁卡片；null = 不登記進首頁（例如入口首頁本身）
 //    routes  {RouteRecordRaw[]} 這個 App 的路由（頁面用 () => import() 依路由拆 chunk）
+//            首頁／大廳這類「重新整理不會中斷任何事」的頁面加 meta: { autoUpdate: true }（見 PwaPrompt.vue）
 //
 //  Tool 欄位：
 //    name        顯示用名稱

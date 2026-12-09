@@ -15,7 +15,7 @@ export default {
     tags: ['多人', '記帳', '旅遊'],
   },
   routes: [
-    { path: '/split-bill', name: 'split-bill', component: () => import('./pages/SplitBillLobbyPage.vue') }, // 分帳 入口
+    { path: '/split-bill', name: 'split-bill', component: () => import('./pages/SplitBillLobbyPage.vue'), meta: { autoUpdate: true } }, // 分帳 入口
     { path: '/split-bill/room', name: 'split-bill-room', component: () => import('./pages/SplitBillRoomPage.vue') }, // 分帳 房間
   ],
 }

@@ -17,7 +17,7 @@ export default {
   routes: [
     // 題庫管理：知道網址才能到，不登記進首頁
     { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue') },
-    { path: '/game', name: 'home', component: () => import('./pages/IndexPage.vue') }, // 懂我再說
+    { path: '/game', name: 'home', component: () => import('./pages/IndexPage.vue'), meta: { autoUpdate: true } }, // 懂我再說
     { path: '/room', name: 'room', component: () => import('./pages/RoomPage.vue') }, // 遊戲房間
   ],
 }

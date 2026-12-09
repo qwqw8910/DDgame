@@ -15,7 +15,7 @@ export default {
     tags: ['雙人', '遊戲', '策略'],
   },
   routes: [
-    { path: '/dots-boxes', name: 'dots-boxes', component: () => import('./pages/DotsBoxesLobbyPage.vue') }, // 點格棋 入口
+    { path: '/dots-boxes', name: 'dots-boxes', component: () => import('./pages/DotsBoxesLobbyPage.vue'), meta: { autoUpdate: true } }, // 點格棋 入口
     { path: '/dots-boxes/room', name: 'dots-boxes-room', component: () => import('./pages/DotsBoxesRoomPage.vue') }, // 點格棋 房間
   ],
 }

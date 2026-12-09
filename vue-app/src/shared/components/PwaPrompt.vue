@@ -1,16 +1,21 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { usePwaInstall } from '@/shared/composables/usePwaInstall.js'
 
 const DISMISS_KEY = 'pwa-install-dismissed'
 
-// A new version found right after load is applied silently. One found mid-session stays waiting
-// behind a banner, so a running game is only reloaded when the player taps update.
-const LOAD_WINDOW_MS = 10000
+// A new version is applied silently right after load, or as soon as the player is on a route marked
+// meta.autoUpdate (home / lobbies). Anywhere else it waits behind a banner, so a running game is
+// only reloaded when the player taps update.
+const LOAD_WINDOW_MS = 5000
 const CHECK_INTERVAL_MS = 30 * 60 * 1000
 const loadedAt = Date.now()
 const updateDismissed = ref(false)
+const route = useRoute()
+let requested = false
+let activatedElsewhere = false
 
 const { needRefresh, updateServiceWorker } = useRegisterSW({
   onRegisteredSW(_url, registration) {
@@ -23,8 +28,24 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
     })
   },
   onNeedRefresh() {
-    if (Date.now() - loadedAt < LOAD_WINDOW_MS) updateServiceWorker(true)
+    if (Date.now() - loadedAt < LOAD_WINDOW_MS) applyUpdate()
   },
+  // The new worker took control. Another tab may have triggered it, so don't reload a running game.
+  onNeedReload() {
+    if (requested || route.meta.autoUpdate) window.location.reload()
+    else activatedElsewhere = true
+  },
+})
+
+function applyUpdate() {
+  // Already activated by another tab: there is no waiting worker left to message.
+  if (activatedElsewhere) return window.location.reload()
+  requested = true
+  updateServiceWorker()
+}
+
+watch([needRefresh, () => route.name], () => {
+  if (needRefresh.value && route.meta.autoUpdate) applyUpdate()
 })
 
 const { installEvent, canInstall, install } = usePwaInstall()
@@ -47,7 +68,7 @@ function dismissInstall() {
       class="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-border-glow bg-card-solid px-4 py-3 text-sm text-heading shadow-lg">
       <span class="flex-1">有新版本可用</span>
       <button type="button" class="rounded-lg bg-neon-rose px-3 py-1.5 font-medium text-white hover:bg-neon-rose-hover"
-        @click="updateServiceWorker(true)">更新</button>
+        @click="applyUpdate">更新</button>
       <button type="button" class="text-body hover:text-heading" aria-label="稍後再說" @click="updateDismissed = true">✕</button>
     </div>
     <div v-if="!installDismissed && canInstall" role="dialog"

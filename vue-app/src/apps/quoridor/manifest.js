@@ -15,7 +15,7 @@ export default {
     tags: ['多人', '遊戲', '策略'],
   },
   routes: [
-    { path: '/quoridor', name: 'quoridor', component: () => import('./pages/QuoridorLobbyPage.vue') }, // 步步為營 入口
+    { path: '/quoridor', name: 'quoridor', component: () => import('./pages/QuoridorLobbyPage.vue'), meta: { autoUpdate: true } }, // 步步為營 入口
     { path: '/quoridor/room', name: 'quoridor-room', component: () => import('./pages/QuoridorRoomPage.vue') }, // 步步為營 房間
   ],
 }

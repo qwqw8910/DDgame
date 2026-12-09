@@ -6,6 +6,6 @@ export default {
   id: 'portal',
   tool: null,
   routes: [
-    { path: '/', name: 'portal', component: PortalPage },
+    { path: '/', name: 'portal', component: PortalPage, meta: { autoUpdate: true } },
   ],
 }
