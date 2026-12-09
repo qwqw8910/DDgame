@@ -65,6 +65,7 @@ export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining
     if (!k) return
     const info = NIGHT_STEPS[view.value.night.step]
     if (!info) return
+    play(`step_${view.value.night.step}`) // 回合開場音：全員同步、與行動無關
     showBanner({ icon: '🌙', text: `${info.name}請睜眼`, sub: `${info.name}${info.doing}，其他人請繼續閉眼、保持安靜`, dur: 3000 })
   })
 

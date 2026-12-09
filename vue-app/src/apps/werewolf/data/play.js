@@ -32,4 +32,4 @@ export const GHOST_LEGEND = [
     { icon: '💊', label: '解藥' }, { icon: '🧪', label: '毒藥' }, { icon: '🛡️', label: '守護' },
 ]
 export const PICK_LABEL = { kill: '狼刀', check: '查驗', save: '解藥', poison: '毒藥', guard: '守護' }
-export const THROW_MODE_LABELS = { all: '可以丟', 'no-speaker': '不能丟正在發言的人', off: '整場關閉' }
+export const THROW_MODE_LABELS = { all: '可以丟', off: '整場關閉' }
