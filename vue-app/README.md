@@ -82,8 +82,8 @@ npm run build           # 產生 dist/
 
 | 項目 | 說明 |
 |------|------|
-| 更新方式 | `registerType: 'prompt'`：有新版本時顯示提示，由使用者按「更新」才重新載入，不會中斷進行中的遊戲 |
-| 快取 | 建置產物 precache；頁面導覽 NetworkFirst；Google Fonts、`mountain-lodge/` 大型資源於使用時才快取 |
+| 更新方式 | `registerType: 'prompt'`：剛載入時、或位於首頁／大廳（路由 `meta.autoUpdate`）會自動套用新版；其他頁面顯示提示，按「更新」才重新載入，不會中斷進行中的遊戲 |
+| 快取 | 建置產物 precache（頁面導覽回快取的 `index.html`）；Google Fonts、`mountain-lodge/` 大型資源於使用時才快取 |
 | 不快取 | Socket.io、Supabase 與所有 API 請求（遊戲狀態需即時，離線時仍無法進房） |
 | 提示元件 | `src/shared/components/PwaPrompt.vue`（更新提示、Android 安裝按鈕、iOS 加入主畫面說明） |
 | 圖示 | 來源 `assets-src/pwa-icon.svg`（目前為佔位圖），輸出於 `public/` |

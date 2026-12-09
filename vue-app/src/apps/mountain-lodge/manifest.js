@@ -15,7 +15,7 @@ export default {
     tags: ['多人', '遊戲', '推理'],
   },
   routes: [
-    { path: '/mountain-lodge', name: 'mountain-lodge', component: () => import('./pages/MountainLodgeLobbyPage.vue') }, // 山中別館殺人事件 入口
+    { path: '/mountain-lodge', name: 'mountain-lodge', component: () => import('./pages/MountainLodgeLobbyPage.vue'), meta: { autoUpdate: true } }, // 山中別館殺人事件 入口
     { path: '/mountain-lodge/room', name: 'mountain-lodge-room', component: () => import('./pages/MountainLodgeRoomPage.vue') }, // 山中別館殺人事件 房間
   ],
 }

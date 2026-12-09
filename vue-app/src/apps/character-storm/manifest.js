@@ -15,7 +15,7 @@ export default {
     tags: ['多人', '遊戲', '文字'],
   },
   routes: [
-    { path: '/character-storm', name: 'character-storm', component: () => import('./pages/CharacterStormLobbyPage.vue') }, // 默契字囊團 入口
+    { path: '/character-storm', name: 'character-storm', component: () => import('./pages/CharacterStormLobbyPage.vue'), meta: { autoUpdate: true } }, // 默契字囊團 入口
     { path: '/character-storm/room', name: 'character-storm-room', component: () => import('./pages/CharacterStormRoomPage.vue') }, // 默契字囊團 房間
   ],
 }
