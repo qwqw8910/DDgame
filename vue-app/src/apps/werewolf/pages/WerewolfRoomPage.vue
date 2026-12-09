@@ -84,14 +84,14 @@
                 </template>
                 <template #settings>
                     <WolfLobbySettings :view="view" :is-host="roomState.isHost" :board-text="boardText"
-                        @settings="setSettings" @bots="setBots" />
+                        @settings="setSettings" @bots="setBots" @solo="startSolo" />
                 </template>
             </RoomLobby>
 
             <!-- ═════════════ 牌局進行中 / 結算 ═════════════ -->
             <template v-else>
                 <!-- 狀態列 -->
-                <WolfStatusBar :view="view" :is-night="isNight" :status-label="statusLabel" :status-hint="statusHint" :remaining="remaining" />
+                <WolfStatusBar :view="view" :is-night="isNight" :status-label="statusLabel" :status-hint="statusHint" :narration="narration" :remaining="remaining" />
 
                 <!-- 盤面（左／上）+ 我的操作區（右／下）：整塊固定在視窗內，不捲動 -->
                 <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,46%)] gap-2 side:grid-cols-[minmax(0,1fr)_clamp(300px,32vw,400px)] side:grid-rows-1">
@@ -285,6 +285,11 @@ const totalPlayers = computed(() => roomState.players.length + (view.value?.bots
 const startBlocker = computed(() => (BOARD_SIZES.includes(totalPlayers.value)
     ? ''
     : `目前 ${totalPlayers.value} 人，需要 ${MIN_SIZE}～${MAX_SIZE} 人才能開始${view.value?.devBots ? '（可用測試機器人補滿）' : ''}`))
+// 單人試玩（測試環境）：機器人補到至少 6 人，馬上開局；兩個事件依序送出，伺服器照順序處理
+function startSolo() {
+    setBots(Math.max(MIN_SIZE, roomState.players.length))
+    startGame()
+}
 const boardText = computed(() => {
     const b = BOARDS[totalPlayers.value]
     if (!b) return `人數 ${MIN_SIZE}～${MAX_SIZE} 人，角色會依人數自動配置`
@@ -298,7 +303,7 @@ const headerProgress = computed(() => {
 
 // ── 倒數、狀態文字、座位互動、任務卡、公告 ─────────────────────────
 const { inPrelude, remaining } = useWwClock({ view, phase })
-const { statusLabel, statusHint, nightStepText, dawnText } = useWwStatusText({ view, phase, me, isNight, inPrelude, votedIds, seatLabel })
+const { statusLabel, statusHint, nightStepText, dawnText, narration } = useWwStatusText({ view, phase, me, isNight, inPrelude, votedIds, seatLabel })
 const {
     picked, prankText, witchPoisonMode, chosenId, canVote, pick, onSeatClick, togglePoison, focusId, focusSeat, tags, toggleTag,
 } = useWwSeatPick({ roomState, view, phase, me, myId, seatById, inPrelude, nightAct, play })

@@ -43,6 +43,12 @@
         </label>
         <p class="m-0 text-base text-ink-faint">夜晚每一步的時間是固定的（有人行動完也要等），這樣沒人能從節奏猜出誰有能力。</p>
 
+        <div v-if="view.devBots && isHost" class="flex flex-col gap-2 rounded-tile border border-dashed border-hairline p-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" :class="primaryBtnClass" @click="emit('solo')">🎮 單人試玩（6 人，機器人補滿，立刻開始）</button>
+            </div>
+            <p class="m-0 text-base text-ink-faint">只有你一個真人，其餘座位由機器人自動行動，用來查看每個階段的畫面與說明。僅限測試環境，正式環境不會出現。</p>
+        </div>
         <div v-if="view.devBots && isHost" class="flex flex-wrap items-center gap-2">
             <span class="text-base text-ink-muted">測試用機器人補滿：</span>
             <button v-for="n in BOARD_SIZES" :key="n" type="button" :class="ghostBtnClass" @click="emit('bots', n)">{{ n }} 人</button>
@@ -53,7 +59,7 @@
 
 <script setup>
 // 月夜村莊 — 大廳設定（板子說明、勝負模式、發言與夜晚時間、測試機器人）；非房主只能看
-import { selectClass, ghostBtnClass } from '../data/ui.js'
+import { selectClass, ghostBtnClass, primaryBtnClass } from '../data/ui.js'
 import { THROW_MODE_LABELS } from '../data/play.js'
 import { WIN_MODE_LABELS, SPEAK_CHOICES, NIGHT_STEP_CHOICES, BOARD_SIZES } from '../data/constants.js'
 
@@ -62,5 +68,5 @@ defineProps({
     isHost: { type: Boolean, default: false },
     boardText: { type: String, default: '' },
 })
-const emit = defineEmits(['settings', 'bots'])
+const emit = defineEmits(['settings', 'bots', 'solo'])
 </script>

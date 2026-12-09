@@ -1,9 +1,11 @@
 <template>
-    <!-- 階段切換橫幅：短暫浮現、不擋操作；偏上方，避開盤面中央的倒數與公告 -->
-    <div v-if="visible" :key="banner.key" class="pointer-events-none fixed inset-x-0 top-[18%] z-[55] flex justify-center" aria-hidden="true">
-        <div class="ww-banner flex flex-col items-center gap-1 px-14 py-4 text-white" :style="{ animationDelay: `${banner.delay}ms` }">
-            <span class="text-4xl sm:text-5xl">{{ banner.icon }}</span>
-            <span class="font-display text-2xl tracking-[0.3em] sm:text-3xl">{{ banner.text }}</span>
+    <!-- 階段切換橫幅：每個階段開始時的大字說明；不擋操作，偏上方，避開盤面中央的倒數與公告 -->
+    <div v-if="visible" :key="banner.key" class="pointer-events-none fixed inset-x-0 top-[14%] z-[55] flex justify-center px-4" role="status">
+        <div class="ww-banner flex max-w-[92vw] flex-col items-center gap-2 px-8 py-6 text-center text-white sm:px-16"
+            :style="{ animationDelay: `${banner.delay}ms`, animationDuration: `${banner.dur}ms` }">
+            <span class="text-6xl sm:text-7xl">{{ banner.icon }}</span>
+            <span class="font-display text-4xl tracking-[0.2em] sm:text-6xl">{{ banner.text }}</span>
+            <span v-if="banner.sub" class="text-xl font-semibold leading-snug sm:text-3xl">{{ banner.sub }}</span>
         </div>
     </div>
 </template>
@@ -12,7 +14,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
-    banner: { type: Object, default: null }, // { key, icon, text, delay }；key 變動就重播
+    banner: { type: Object, default: null }, // { key, icon, text, sub, delay, dur }；key 變動就重播
 })
 
 const visible = ref(false)
@@ -20,20 +22,21 @@ let timer = null
 watch(() => props.banner?.key, (k) => {
     clearTimeout(timer)
     visible.value = !!k
-    if (k) timer = setTimeout(() => { visible.value = false }, props.banner.delay + 1800)
+    if (k) timer = setTimeout(() => { visible.value = false }, props.banner.delay + props.banner.dur)
 })
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <style scoped>
 .ww-banner {
-    background: radial-gradient(ellipse at center, rgb(5 8 10 / 0.88) 0%, rgb(5 8 10 / 0.6) 55%, transparent 75%);
-    animation: ww-banner 1.8s ease-out both;
+    background: radial-gradient(ellipse at center, rgb(5 8 10 / 0.92) 0%, rgb(5 8 10 / 0.72) 60%, transparent 80%);
+    text-shadow: 0 2px 12px rgb(0 0 0 / 0.8);
+    animation: ww-banner 3.6s ease-out both;
 }
 @keyframes ww-banner {
     0% { opacity: 0; transform: scale(1.15); filter: blur(4px); }
-    18% { opacity: 1; transform: scale(1); filter: blur(0); }
-    78% { opacity: 1; transform: scale(1); }
+    10% { opacity: 1; transform: scale(1); filter: blur(0); }
+    85% { opacity: 1; transform: scale(1); }
     100% { opacity: 0; transform: scale(0.97); }
 }
 @media (prefers-reduced-motion: reduce) {
