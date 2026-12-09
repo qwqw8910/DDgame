@@ -16,9 +16,13 @@
 
 const { createGameNamespace } = require('../lib/gameNamespace');
 const L = require('./gameLogic');
+const IX = require('./interactions');
 
 // 測試機器人：開發環境預設開啟；正式環境（NODE_ENV=production）預設關閉，可用 WW_DEV_BOTS=1 強制開啟
 const DEV_BOTS = process.env.WW_DEV_BOTS === '1' || process.env.NODE_ENV !== 'production';
+
+// 測試機器人的社交動作（比動作、丟東西）：預設關閉，整合測試才不會被打擾；本機試玩用 WW_BOT_FX=1
+const BOT_FX = process.env.WW_BOT_FX === '1';
 
 function clearTimer(game) {
   if (game._timer) { clearTimeout(game._timer); game._timer = null; }
@@ -97,6 +101,14 @@ function registerNamespace(io, db) {
 
     if (game.phase === 'night') {
       const cur = L.currentStep(game);
+      if (BOT_FX && cur.step === 'wolves') {
+        const wait = Math.max(0, (game.night?.startsAt ?? 0) - Date.now()) + 600; // 等入夜倒數結束才送（倒數中會被丟棄）
+        const t = setTimeout(() => {
+          if (getGame(roomId) !== game || botKey(game) !== key) return;
+          for (const w of bots.filter(x => x.role === 'wolf')) ixRelay(roomId, game, w.id, 'emote', { name: pick(['nod', 'shake']) }, [w.id]);
+        }, wait);
+        t.unref();
+      }
       for (const b of bots.filter(x => x.role === cur.role)) {
         if (cur.step === 'guard') {
           const opts = alive.filter(s => s.id !== game.lastGuard);
@@ -119,6 +131,14 @@ function registerNamespace(io, db) {
     } else if (game.phase === 'speak' || game.phase === 'pk') {
       const cur = L.seatOf(game, L.currentSpeakerId(game));
       if (cur?.bot) plan.push(() => L.endSpeech(game, cur.id));
+      if (BOT_FX) { // 測試用：機器人也會比動作、偶爾丟東西，方便單人試玩看到互動
+        const b = pick(bots.filter(x => x.alive));
+        const tgt = pick(alive.filter(x => b && x.id !== b.id));
+        if (b && tgt) {
+          ixRelay(roomId, game, b.id, 'emote', { name: pick(['raise', 'laugh', 'shrug', 'slam']) }, [b.id]);
+          if (Math.random() < 0.5) ixRelay(roomId, game, b.id, 'throw', { item: pick(['tomato', 'slipper', 'flower']), target: tgt.id }, [b.id]);
+        }
+      }
     } else if (game.phase === 'vote') {
       const v = game.vote;
       for (const id of L.voterIds(game)) {
@@ -152,6 +172,25 @@ function registerNamespace(io, db) {
       t.unref();
     });
   }
+
+  // 互動事件轉發。觀戰者在框架層就被擋掉；這裡只把「房內玩家」目前連線的 socket 當收件候選。
+  // extraIds：測試機器人（沒有 socket）當寄件者時，要讓它通過「寄件者必須是玩家」的檢查
+  function ixRelay(roomId, game, playerId, kind, payload, extraIds = []) {
+    const sockets = kit.socketsInRoom(roomId).filter(s => !s.data.isSpectator);
+    const out = IX.dispatch(game, playerId, kind, payload, [...sockets.map(s => s.data.playerId), ...extraIds]);
+    if (!out) return;
+    if (kind === 'ghost-chat') { // 留最近 60 則：重連（buildView 的 me.ghostChat）才不會漏訊息
+      out.event.id = game._ghostSeq = (game._ghostSeq ?? 0) + 1;
+      game.ghostChat.push({ id: out.event.id, from: playerId, text: out.event.text, at: out.event.at });
+      if (game.ghostChat.length > L.GHOST_CHAT_CAP) game.ghostChat.splice(0, game.ghostChat.length - L.GHOST_CHAT_CAP);
+    }
+    const to = new Set(out.to);
+    for (const s of sockets) {
+      if (!to.has(s.data.playerId)) continue;
+      (kind === 'head' ? s.volatile : s).emit('ww:ix', out.event); // 轉頭網路塞住就丟掉舊資料
+    }
+  }
+  const ixAction = kind => ({ roomId, game, playerId }, payload) => ixRelay(roomId, game, playerId, kind, payload);
 
   const inLobby = (roomId) => {
     const game = getGame(roomId);
@@ -187,6 +226,9 @@ function registerNamespace(io, db) {
         // 斷線：座位保留，逾時行動視為放棄；重連後補發視圖
         if (reason === 'disconnect') return pushState(roomId);
 
+        // 大廳裡離開 / 被踢：釋放角色外觀，讓別人可以選
+        if (game.phase === 'lobby') L.removeLook(game, playerId);
+
         // 主動離開 / 被踢：座位視為出局，整局繼續（一局很長，中止代價大）
         if (game.phase !== 'lobby' && game.seats.some(s => s.id === playerId)) {
           try { L.playerLeft(game, playerId); } catch (err) { console.error('[Werewolf left]', err); }
@@ -208,6 +250,20 @@ function registerNamespace(io, db) {
         L.setSettings(game, patch);
         pushState(roomId);
       } },
+
+      // 角色外觀（僅大廳、觀戰者不能送）：撞到別人的組合時自動換顏色
+      look({ roomId, game, playerId }, { animal, color }) {
+        L.setLook(game, playerId, { animal, color });
+        pushState(roomId);
+      },
+
+      // 3D 營火互動（轉頭、動作、丟東西、添柴、幽靈頻道）：不存狀態、不走 pushState，
+      // 依 IX.interactionAudience 對「每個收件 socket」個別發送，絕不整房廣播（防洩密規則見 interactions.js）
+      head: ixAction('head'),
+      emote: ixAction('emote'),
+      throw: ixAction('throw'),
+      fuel: ixAction('fuel'),
+      'ghost-chat': ixAction('ghost-chat'),
 
       // 測試機器人（僅開發環境）
       bots({ roomId, game, playerId }, { size }) {
@@ -293,6 +349,7 @@ function registerNamespace(io, db) {
       } },
     },
   });
+  return kit; // 整合測試要直接檢視 / 操作 game 狀態
 }
 
 module.exports = { registerNamespace };

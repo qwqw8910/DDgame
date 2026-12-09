@@ -48,7 +48,8 @@ export default defineConfig({
         // Large game assets (audio/bg/cards/...) are cached at runtime instead of precached.
         // wasm = WebP 壓縮器（@jsquash/webp），預先快取才能離線使用圖片壓縮。
         globPatterns: ['**/*.{js,css,html,svg,woff2,wasm}', '*.png'],
-        globIgnores: ['mountain-lodge/**'],
+        // three.js 分包（月夜村莊 3D，gzip 約 150KB 以上）不預先快取：用到才由下方 runtimeCaching 存下來
+        globIgnores: ['mountain-lodge/**', '**/three-*.js'],
         navigateFallbackDenylist: [/^\/socket\.io\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
@@ -67,6 +68,16 @@ export default defineConfig({
             },
           },
           {
+            // 月夜村莊 3D 分包（檔名 three-*.js，檔名含 hash 所以 CacheFirst 安全）：第一次進 3D 才下載並快取
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /\/assets\/three-[^/]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'werewolf-three',
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Same-origin lodge assets only; Socket.io / Supabase / API calls are never cached.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/mountain-lodge/'),
             handler: 'CacheFirst',
@@ -81,6 +92,16 @@ export default defineConfig({
     }),
   ],
   base: '/DDgame/',
+  build: {
+    rollupOptions: {
+      output: {
+        // three.js 與月夜村莊的 three/ 目錄（場景、角色、座位）打成同一個 three-* 分包；只由 WolfCampfire / WolfLookPicker 動態載入
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/') || id.includes('/apps/werewolf/three/')) return 'three'
+        },
+      },
+    },
+  },
   // WebP 壓縮器是 WASM + 動態 import，Worker 必須用 ES 格式（預設 iife 不支援 code splitting）
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['@jsquash/webp'] },

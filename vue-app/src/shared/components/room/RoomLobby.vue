@@ -5,6 +5,8 @@
 
       選配擴充（不需要就不用傳）：
         ready-mode       玩家要按「準備好了」，房主等全員準備才能開始（共用 room:ready）
+        #player-prefix   每位玩家名字前面的小東西（例如角色顏色圓點），slot 參數 { player }
+        #after-players   玩家卡片之後、遊戲設定之前的獨立卡片（例如每個人自己的設定）
         #players         整個換掉玩家區內容（例如血染鐘樓的入座圓桌）；標題與人數仍由這裡顯示
         is-starter       誰看得到開始按鈕，預設 = 房主
         start-label      開始按鈕文字
@@ -50,6 +52,7 @@
                 <li v-for="p in players" :key="p.id"
                     class="flex min-h-11 min-w-0 items-center gap-2 rounded-inset bg-fill px-3 py-2 text-base text-ink"
                     :class="{ 'opacity-60': !isOnline(p) }">
+                    <slot name="player-prefix" :player="p" />
                     <span class="min-w-0 truncate">{{ p.nickname }}</span>
                     <span v-if="p.id === myId" class="shrink-0 text-brand-ink">你</span>
                     <span v-if="p.id === hostId" class="ml-auto grid shrink-0 place-items-center text-ink-muted" title="房主">
@@ -71,6 +74,8 @@
                 </li>
             </ul>
         </div>
+
+        <slot name="after-players" />
 
         <!-- 遊戲設定：房主可改，其他人唯讀 -->
         <div v-if="$slots.settings" class="rounded-tile bg-raised p-5 shadow-(--shadow-tile)">

@@ -92,8 +92,8 @@
     </p>
     </div>
 
-    <!-- 狼人夜間頻道：整個夜晚都在，不因輪到誰而變化 -->
-    <div v-if="me?.role === 'wolf' && me.alive" class="flex flex-col gap-2 border-t border-hairline pt-3">
+    <!-- 狼人夜間頻道（房主開啟才有）：整個夜晚都在，不因輪到誰而變化 -->
+    <div v-if="view.settings?.wolfChat && me?.role === 'wolf' && me.alive" class="flex flex-col gap-2 border-t border-hairline pt-3">
     <p class="m-0 text-base font-semibold">狼人頻道（只有狼人看得到）</p>
     <ul ref="wolfChatEl" class="m-0 flex max-h-32 list-none flex-col gap-1 overflow-y-auto p-0 text-base">
         <li v-for="m in me.wolfChat ?? []" :key="m.id" class="break-words">

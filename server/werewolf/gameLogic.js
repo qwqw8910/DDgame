@@ -59,8 +59,10 @@ const NIGHT_ORDER = [
 const SPEAK_CHOICES = [30, 60, 90, 120, 180];
 const NIGHT_STEP_CHOICES = [15, 20, 30];
 const WIN_MODES = ['auto', 'edge', 'city']; // auto：6 人屠城、其餘屠邊
+const THROW_MODES = ['all', 'no-speaker', 'off']; // 丟東西：全開 / 不能丟正在發言的人 / 整場關閉
 const WOLF_CHAT_MAX = 200;
 const WOLF_CHAT_CAP = 200;
+const GHOST_CHAT_CAP = 60;
 
 // 以可變物件匯出，讓測試可以把時間調成 0
 const config = {
@@ -103,6 +105,10 @@ function normalizeSettings(s = {}) {
     speakSeconds: SPEAK_CHOICES.includes(Number(s.speakSeconds)) ? Number(s.speakSeconds) : 90,
     nightStepSeconds: NIGHT_STEP_CHOICES.includes(Number(s.nightStepSeconds)) ? Number(s.nightStepSeconds) : 15,
     deadSeeAll: !!s.deadSeeAll,
+    // 傳統狼人殺沒有文字頻道，狼人只靠提名標記（與 3D 手勢）協調；房主可開啟
+    wolfChat: !!s.wolfChat,
+    // 3D 營火的「丟東西」：房主可整場關閉，或只禁止丟正在發言的人（大廳不受限）
+    throwMode: THROW_MODES.includes(s.throwMode) ? s.throwMode : 'all',
   };
 }
 
@@ -112,6 +118,7 @@ function createLobby(settings = {}) {
     settings: normalizeSettings(settings),
     gameNo: 0,
     bots: [],          // 測試用機器人（只存在大廳，開局時併入 seats）
+    looks: {},         // playerId → { animal, color }：角色外觀；不在 blankGame，所以 resetToLobby 後保留
     ...blankGame(),
   };
 }
@@ -135,6 +142,7 @@ function blankGame() {
     lastGuard: null,
     seerLog: {},       // seerId → [{ round, targetId, isWolf }]
     wolfChat: [],
+    ghostChat: [],     // 幽靈頻道最近 60 則（只放進具幽靈資格者的 buildView，重連才不會漏）
     guessStats: {},    // playerId → { hits, total }：夜間預測小遊戲（只供娛樂，不影響遊戲）
     guessLast: {},     // playerId → { round, targetId, hit }：最近一夜的預測結果（只回給本人）
     prank: null,       // { prankId, targetId, text }：搗亂者指定的發言台詞（整局有效，搗亂者死亡即失效）
@@ -156,17 +164,58 @@ function setSettings(game, patch) {
   game.settings = normalizeSettings({ ...game.settings, ...patch });
 }
 
+// ── 角色外觀 ────────────────────────────────────────────────────
+// 角色外觀白名單（3D 營火用）；前端 vue-app/src/apps/werewolf/data/looks.js 要保持同一份清單
+const LOOK_ANIMALS = ['fox', 'cat', 'bear', 'rabbit', 'panda', 'shiba'];
+const LOOK_COLORS = ['amber', 'cream', 'ash', 'cocoa', 'rose', 'sky', 'mint', 'lilac'];
+const isLook = look => !!look && LOOK_ANIMALS.includes(look.animal) && LOOK_COLORS.includes(look.color);
+
+// 已被別人用掉的組合；撞到時後到的人（呼叫端）換顏色，同動物沒色了才換動物
+function resolveLook(game, playerId, want) {
+  const taken = new Set(Object.entries(game.looks).filter(([id]) => id !== playerId).map(([, l]) => `${l.animal}|${l.color}`));
+  const a0 = LOOK_ANIMALS.indexOf(want.animal);
+  const c0 = LOOK_COLORS.indexOf(want.color);
+  for (let da = 0; da < LOOK_ANIMALS.length; da++) {
+    const animal = LOOK_ANIMALS[(a0 + da) % LOOK_ANIMALS.length];
+    for (let dc = 0; dc < LOOK_COLORS.length; dc++) {
+      const color = LOOK_COLORS[(c0 + dc) % LOOK_COLORS.length];
+      if (!taken.has(`${animal}|${color}`)) return { animal, color };
+    }
+  }
+  return { animal: want.animal, color: want.color }; // 48 種組合用完（不可能：最多 12 人）
+}
+
+function setLook(game, playerId, look) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法更換角色');
+  if (!isLook(look)) throw new GameError('BAD_LOOK', '沒有這個角色或顏色');
+  game.looks[playerId] = resolveLook(game, playerId, look);
+}
+
+function removeLook(game, playerId) { delete game.looks[playerId]; }
+
+// 沒選過的人（含機器人）自動分配：依序輪流不同動物
+function ensureLook(game, playerId, index) {
+  if (isLook(game.looks[playerId])) return;
+  game.looks[playerId] = resolveLook(game, playerId, {
+    animal: LOOK_ANIMALS[index % LOOK_ANIMALS.length],
+    color: LOOK_COLORS[Math.floor(index / LOOK_ANIMALS.length) % LOOK_COLORS.length],
+  });
+}
+
 // ── 測試機器人 ──────────────────────────────────────────────────
 function addBots(game, targetSize, humanCount) {
   if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整機器人');
   if (!BOARD_SIZES.includes(targetSize)) throw new GameError('BAD_COUNT', '人數需為 6～12 人');
   const need = targetSize - humanCount;
   if (need < 0) throw new GameError('BAD_COUNT', '真人已超過該人數');
+  game.bots.forEach(b => removeLook(game, b.id));
   game.bots = Array.from({ length: need }, (_, i) => ({ id: `bot-${i + 1}`, nickname: `機器人${i + 1}` }));
+  game.bots.forEach((b, i) => ensureLook(game, b.id, humanCount + i));
 }
 
 function removeBots(game) {
   if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲進行中無法調整機器人');
+  game.bots.forEach(b => removeLook(game, b.id));
   game.bots = [];
 }
 
@@ -204,6 +253,7 @@ function startGame(game, humans, rng = Math.random, now = Date.now()) {
   const board = BOARDS[size];
   if (!board) throw new GameError('BAD_COUNT', `人數需為 6～12 人（目前 ${size} 人）`);
 
+  players.forEach((p, i) => ensureLook(game, p.id, i));
   const roles = shuffle(Object.entries(board).flatMap(([r, n]) => Array(n).fill(r)), rng);
   const order = shuffle(players, rng);
 
@@ -214,6 +264,7 @@ function startGame(game, humans, rng = Math.random, now = Date.now()) {
   game.seats = order.map((p, i) => ({
     id: p.id, nickname: p.nickname, bot: p.bot, seatNo: i + 1, role: roles[i],
     alive: true, left: false, cause: null, diedRound: null, confirmed: p.bot,
+    look: { ...game.looks[p.id] },
   }));
   game.phase = 'dealing';
   game.endsAt = now + ms(config.dealingSeconds + (board.prankster ? config.prankExtraSeconds : 0));
@@ -269,6 +320,7 @@ function beginNight(game, rng = Math.random, now = Date.now()) {
     witchSave: false,
     witchPoison: null,
     seerTarget: null,
+    picks: {},                // 幽靈夜視用：actorId → { step, act, target }（只在 buildView 給幽靈）
     acted: {},                // `${step}:${playerId}` → true（鎖定已行動）
     guesses: {},              // 夜間預測：playerId → 猜今晚出局的人（只存伺服器，不廣播）
     startsAt: now + ms(config.nightPreludeSeconds), // 緩衝倒數結束 = 第一步開始
@@ -307,8 +359,8 @@ function nightAct(game, playerId, payload = {}) {
     assertNightActor(game, playerId, 'wolves');
     const target = payload.target ?? null;
     if (target !== null) targetAlive(game, target);
-    if (target === null) delete night.marks[playerId];
-    else night.marks[playerId] = target;
+    if (target === null) { delete night.marks[playerId]; delete night.picks[playerId]; }
+    else { night.marks[playerId] = target; night.picks[playerId] = { step, act: 'kill', target }; }
     return;
   }
 
@@ -317,19 +369,21 @@ function nightAct(game, playerId, payload = {}) {
   if (night.acted[lockKey]) throw new GameError('ALREADY_ACTED', '你這一晚已經行動過了');
 
   if (step === 'guard') {
-    if (payload.skip) { night.acted[lockKey] = true; return; }
+    if (payload.skip) { night.acted[lockKey] = true; night.picks[playerId] = { step, act: 'skip', target: null }; return; }
     targetAlive(game, payload.target);
     if (payload.target === game.lastGuard) throw new GameError('GUARD_REPEAT', '不能連續兩晚守護同一個人');
     night.guardTarget = payload.target;
+    night.picks[playerId] = { step, act: 'guard', target: payload.target };
   } else if (step === 'seer') {
-    if (payload.skip) { night.acted[lockKey] = true; return; }
+    if (payload.skip) { night.acted[lockKey] = true; night.picks[playerId] = { step, act: 'skip', target: null }; return; }
     targetAlive(game, payload.target);
     if (payload.target === actor.id) throw new GameError('BAD_TARGET', '不能查驗自己');
     night.seerTarget = payload.target;
+    night.picks[playerId] = { step, act: 'check', target: payload.target };
     const isWolf = roleOf(game, payload.target) === 'wolf';
     (game.seerLog[actor.id] ??= []).push({ round: game.round, targetId: payload.target, isWolf });
   } else if (step === 'witch') {
-    if (payload.skip) { night.acted[lockKey] = true; return; }
+    if (payload.skip) { night.acted[lockKey] = true; night.picks[playerId] = { step, act: 'skip', target: null }; return; }
     if (payload.save && payload.poison) throw new GameError('ONE_POTION', '同一晚只能使用一瓶藥');
     if (payload.save) {
       if (!game.witch.antidote) throw new GameError('NO_POTION', '解藥已經用完了');
@@ -338,11 +392,13 @@ function nightAct(game, playerId, payload = {}) {
         throw new GameError('NO_SELF_SAVE', '只有第一晚可以自救');
       }
       night.witchSave = true;
+      night.picks[playerId] = { step, act: 'save', target: night.wolfTarget };
     } else if (payload.poison) {
       if (!game.witch.poison) throw new GameError('NO_POTION', '毒藥已經用完了');
       targetAlive(game, payload.poison);
       if (payload.poison === actor.id) throw new GameError('BAD_TARGET', '不能毒自己');
       night.witchPoison = payload.poison;
+      night.picks[playerId] = { step, act: 'poison', target: payload.poison };
     } else {
       throw new GameError('BAD_ACTION', '請選擇救人、下毒或跳過');
     }
@@ -696,6 +752,7 @@ function prankVerdict(game, playerId, verdict) {
 
 // ── 狼人頻道 ────────────────────────────────────────────────────
 function wolfChat(game, playerId, text, now = Date.now()) {
+  if (!game.settings.wolfChat) throw new GameError('FORBIDDEN', '本局沒有開啟狼人頻道');
   if (game.phase !== 'night') throw new GameError('BAD_PHASE', '只有夜晚能使用狼人頻道');
   const s = seatOf(game, playerId);
   if (!s || s.role !== 'wolf') throw new GameError('FORBIDDEN', '你不是狼人');
@@ -718,6 +775,16 @@ function guessSummary(game) {
 }
 
 // 夜晚死因（狼刀 / 毒殺）在結算前不公布；放逐、獵人開槍、離開是公開事件
+// 幽靈資格（docs/werewolf-3d-plan.md 4.4 規則 6）：出局、人還在、而且遺言／獵人開槍都結束了。
+// 還在遺言佇列裡或正在遺言時，他仍是一般出局者視角，收不到任何幽靈頻道或夜間事件。
+function isGhost(game, id) {
+  const s = seatOf(game, id);
+  if (!s || s.alive || s.left) return false;
+  if (game.phase === 'lobby' || game.phase === 'dealing') return false;
+  if ((game.phase === 'lastwords' || game.phase === 'hunter') && game.actorId === id) return false;
+  return !game.queue.some(q => q.id === id);
+}
+
 const publicCause = (cause, finished) => (!finished && (cause === 'wolves' || cause === 'poison') ? 'night' : cause);
 
 // ── 視圖：只含「該玩家有權看到」的資訊 ─────────────────────────────
@@ -742,7 +809,9 @@ function buildView(game, viewerId = null, now = Date.now()) {
       id: s.id, nickname: s.nickname, seatNo: s.seatNo, alive: s.alive, left: s.left, bot: s.bot,
       cause: s.alive ? null : publicCause(s.cause, finished),
       role: seeAll ? s.role : null,
+      look: s.look,
     })),
+    looks: game.looks, // 大廳也要看得到彼此的角色（公開資訊）
     actorId: game.actorId,
     dawn: game.dawn ? { deaths: game.dawn.deaths.map(d => ({ id: d.id })) } : null, // 不公布死因
     lastVote: game.lastVote,
@@ -772,7 +841,7 @@ function buildView(game, viewerId = null, now = Date.now()) {
       id: me.id, seatNo: me.seatNo, role: me.role, roleName: r.name, team: r.team, alive: me.alive,
       confirmed: me.confirmed, prompt: null, wolfMates: [], wolfMarks: null, wolfChat: null,
       witch: null, seerLog: null, myVote: null, prank: null, mission: null,
-      guess: null, guessLast: null, guessStats: null,
+      guess: null, guessLast: null, guessStats: null, ghost: null, ghostChat: null,
     };
     // 夜間預測：只回給本人（所有人拿到的欄位結構一致，不因角色而不同）
     if (game.night) my.guess = game.night.guesses[me.id] ?? null;
@@ -780,9 +849,18 @@ function buildView(game, viewerId = null, now = Date.now()) {
     my.guessStats = game.guessStats[me.id] ?? { hits: 0, total: 0 };
     if (me.role === 'wolf') {
       my.wolfMates = wolfSeats(game).filter(w => w.id !== me.id).map(w => w.id);
-      if (game.night || game.wolfChat.length) {
+      if (game.settings.wolfChat && (game.night || game.wolfChat.length)) {
         my.wolfChat = game.wolfChat.slice(-60);
       }
+    }
+    // 幽靈夜視（只有具幽靈資格的人拿到；其他人一律 null）：誰在睜眼、誰選了誰，不含查驗結果
+    if (isGhost(game, me.id)) {
+      const cur0 = currentStep(game);
+      my.ghost = {
+        wake: cur0 ? { step: cur0.step, ids: holdersOf(game, cur0.role).map(h => h.id) } : null,
+        picks: game.night ? { ...game.night.picks } : {},
+      };
+      my.ghostChat = game.ghostChat.slice(-GHOST_CHAT_CAP);
     }
     if (me.role === 'seer') my.seerLog = game.seerLog[me.id] ?? [];
     if (me.role === 'witch') my.witch = { ...game.witch };
@@ -837,7 +915,8 @@ function buildView(game, viewerId = null, now = Date.now()) {
 
 module.exports = {
   MIN_PLAYERS, BOARD_SIZES, BOARDS, ROLES, PRANK_TEXT_MAX, NIGHT_ORDER, SPEAK_CHOICES, NIGHT_STEP_CHOICES, WIN_MODES,
-  config, GameError, shuffle, isBotId,
+  config, GameError, shuffle, isBotId, THROW_MODES, GHOST_CHAT_CAP, isGhost,
+  LOOK_ANIMALS, LOOK_COLORS, setLook, removeLook,
   normalizeSettings, createLobby, resetToLobby, setSettings, addBots, removeBots,
   seatOf, aliveSeats, holdersOf, currentStep, currentSpeakerId, voterIds, winModeFor, nightStepsFor,
   startGame, confirmRole, setPrank, beginNight, nightAct, nightGuess, prankVerdict, wolfChat, endLastWords, hunterShoot, endSpeech, castVote,

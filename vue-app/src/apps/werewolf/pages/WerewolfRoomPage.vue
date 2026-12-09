@@ -58,6 +58,30 @@
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
                 :players-count="`${totalPlayers} 人${view.bots.length ? `（含 ${view.bots.length} 個機器人）` : ''}`"
                 @invite="handleCopyLink" @start="startGame" @join="upgradeFromSpectator">
+                <template #player-prefix="{ player }">
+                    <span v-if="view.looks?.[player.id]" class="size-3 shrink-0 rounded-full ring-1 ring-black/30"
+                        :style="{ background: COLOR_HEX[view.looks[player.id].color] }" aria-hidden="true"></span>
+                </template>
+                <!-- 角色是每個人自己的設定，不屬於房主的「遊戲設定」 -->
+                <template #after-players>
+                    <WolfLookPicker :look="myLook" :looks="view.looks ?? {}" :names="lobbyNames" :my-id="myId"
+                        :can-edit="canEditLook" :preview3d="viewMode.use3d.value" @choose="chooseLook" />
+
+                    <!-- 營火廣場：開局前先玩玩（大廳沒有祕密可洩，只受冷卻限制）；2D 模式不顯示 -->
+                    <section v-if="viewMode.supported && !viewMode.use3d.value" aria-label="營火廣場" class="mt-3 flex items-center justify-between gap-3 rounded-tile bg-raised p-5 shadow-(--shadow-tile) sm:mt-4">
+                        <p class="m-0 min-w-0 text-base text-ink-muted">目前是 2D 座位格。開啟 3D 營火可以在開局前互丟東西。</p>
+                        <button type="button" :class="[ghostBtnClass, 'shrink-0']" aria-pressed="false" aria-label="切換成 3D 營火" @click="viewMode.toggle()">開啟 3D</button>
+                    </section>
+                    <section v-else-if="viewMode.use3d.value && !roomState.isSpectator" aria-label="營火廣場" class="mt-3 flex flex-col gap-2 rounded-tile bg-raised p-5 shadow-(--shadow-tile) sm:mt-4">
+                        <h3 class="m-0 flex items-baseline justify-between gap-2 font-display text-xl font-normal text-ink">營火廣場<span class="text-base text-ink-faint">開局前先玩玩</span></h3>
+                        <p class="m-0 text-base text-ink-muted">丟東西、比動作、添柴，都不影響遊戲。</p>
+                        <div class="grid h-[360px] grid-rows-[minmax(0,1fr)]">
+                            <WolfCampfire v-bind="lobbyBoardProps" :gazes="fxGazes" @seat-click="onLobbySeat" @gaze="sendGaze" @fallback="on3dFallback" @toggle-mode="viewMode.toggle()" />
+                        </div>
+                        <WolfPlayBar :mode="playMode" :can-throw="canThrow" :can-fuel="canFuel" :aim="aim" :remaining="remaining_cd" :now="fxNow"
+                            @emote="doEmote" @throw="startThrow" @fuel="doFuel" @cancel="cancelAim" />
+                    </section>
+                </template>
                 <template #settings>
                     <WolfLobbySettings :view="view" :is-host="roomState.isHost" :board-text="boardText"
                         @settings="setSettings" @bots="setBots" />
@@ -73,12 +97,18 @@
                 <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,46%)] gap-2 side:grid-cols-[minmax(0,1fr)_clamp(300px,32vw,400px)] side:grid-rows-1">
 
                     <!-- 座位盤面 -->
-                    <WolfBoard :view="view" :phase="phase" :me="me" :my-id="myId" :is-night="isNight" :mate-ids="mateIds" :voted-ids="votedIds"
-                        :seat-by-id="seatById" :is-speaker="isSpeaker" :pick="pick" :chosen-id="chosenId" :tags="tags" :in-prelude="inPrelude"
-                        :remaining="remaining" :announce="announce" @seat-click="onSeatClick" />
+                    <!-- 3D 營火與 2D 格子 props / emit 相同，可互換；3D 載入失敗時自動退回 2D -->
+                    <WolfCampfire v-if="viewMode.use3d.value" v-bind="boardProps" :offline-ids="offlineIds" :gazes="fxGazes" @seat-click="onBoardSeat" @gaze="sendGaze" @fallback="on3dFallback" @toggle-mode="viewMode.toggle()" />
+                    <WolfBoard v-else v-bind="boardProps" @seat-click="onBoardSeat" />
 
                     <!-- 我的操作區：內容多時僅此區內部捲動 -->
                     <aside aria-label="我的操作區" class="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
+                        <!-- 2D 模式：切回 3D 營火的入口（3D 模式的切換鈕在盤面左上角） -->
+                        <button v-if="viewMode.supported && !viewMode.use3d.value" type="button" :class="[ghostBtnClass, 'shrink-0 self-start']" aria-pressed="false"
+                            aria-label="切換成 3D 營火" @click="viewMode.toggle()">切換成 3D 營火</button>
+                        <!-- 互動列：動作、丟東西、添柴（2D / 3D 共用） -->
+                        <WolfPlayBar :mode="playMode" :can-throw="canThrow" :can-fuel="canFuel" :aim="aim" :remaining="remaining_cd" :now="fxNow"
+                            @emote="doEmote" @throw="startThrow" @fuel="doFuel" @cancel="cancelAim" />
                         <!-- 結算橫幅 -->
                         <WolfResultBanner v-if="phase === 'finished' && view.result" :result="view.result" :is-player="!!me" :i-won="iWon"
                             :is-host="roomState.isHost" @replay="showReplay = true" @again="playAgain" />
@@ -124,6 +154,9 @@
                             :target-speaking="prankTargetSpeaking" :can-verdict="canVerdict" :hint="prankHint" :seat-label="seatLabel" @verdict="prankVerdict" />
 
                         <p v-if="!focusSeat && phase !== 'finished'" class="m-0 shrink-0 px-1 text-base text-ink-faint">🏷️ 點任何座位，可以貼只有你看得到的標記（預言家、疑狼…）。</p>
+
+                        <!-- 幽靈頻道：遺言／開槍結束後的出局者才有 -->
+                        <WolfGhostPanel v-if="me?.ghost && phase !== 'finished'" :log="ghostLog" :name-of="seatLabel" @send="sendGhostChat2" />
 
                         <p v-if="me && !me.alive && phase !== 'finished'" class="m-0 shrink-0 rounded-tile bg-raised p-3 text-base text-ink-muted shadow-(--shadow-tile)">
                             你已出局。請保持安靜，不要在語音裡透露任何資訊。
@@ -171,6 +204,10 @@ import WolfGuideModal from '../components/WolfGuideModal.vue'
 import WolfLobbySettings from '../components/WolfLobbySettings.vue'
 import WolfStatusBar from '../components/WolfStatusBar.vue'
 import WolfBoard from '../components/WolfBoard.vue'
+import WolfCampfire from '../components/WolfCampfire.vue'
+import WolfLookPicker from '../components/WolfLookPicker.vue'
+import WolfPlayBar from '../components/WolfPlayBar.vue'
+import WolfGhostPanel from '../components/WolfGhostPanel.vue'
 import WolfResultBanner from '../components/WolfResultBanner.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import WolfMyIdentity from '../components/WolfMyIdentity.vue'
@@ -192,8 +229,13 @@ import { useWwSeatPick } from '../composables/useWwSeatPick.js'
 import { useWwMission } from '../composables/useWwMission.js'
 import { useWwAnnounce } from '../composables/useWwAnnounce.js'
 import { useWwPhaseCues } from '../composables/useWwPhaseCues.js'
+import { useWwViewMode } from '../composables/useWwViewMode.js'
+import { useWwLook } from '../composables/useWwLook.js'
+import { useWwPlay } from '../composables/useWwPlay.js'
 import { ROLES, ROLE_ORDER, BOARDS, BOARD_SIZES, MIN_SIZE, MAX_SIZE, PHASE_LABELS } from '../data/constants.js'
 import { BG } from '../data/assets.js'
+import { COLOR_HEX } from '../data/looks.js'
+import { ghostBtnClass } from '../data/ui.js'
 
 const DAY_PANEL_PHASES = ['dawn', 'lastwords', 'hunter', 'speak', 'pk']
 
@@ -204,9 +246,10 @@ const router = useRouter()
 
 const {
     state, roomState, connect,
-    setSettings, setBots, startGame, confirmRole, setPrank, nightAct, guess, prankVerdict, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
+    setSettings, setLook, setBots, startGame, confirmRole, setPrank, nightAct, guess, prankVerdict, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
+    sendHead, sendEmote, sendThrow, sendFuel, sendGhostChat, onInteraction,
 } = useWerewolf()
 
 const sound = useWwSound()
@@ -263,6 +306,51 @@ const {
     showMission, mateNames, missionConfirmLabel, confirmFromMission, actingNow, actionCardEl, prankTargetSpeaking, canVerdict, prankHint,
 } = useWwMission({ view, phase, me, myId, mateIds, seatLabel, isSpeaker, inPrelude, confirmRole })
 const { announce } = useWwAnnounce({ view, phase, seatLabel, play })
+
+// ── 盤面模式（3D 營火 / 2D 座位格）與角色外觀 ─────────────────────────
+const viewMode = useWwViewMode()
+const boardProps = computed(() => ({
+    view: view.value, phase: phase.value, me: me.value, myId: myId.value, isNight: isNight.value, mateIds: mateIds.value, votedIds: votedIds.value,
+    seatById: seatById.value, isSpeaker, pick: pick.value, chosenId: chosenId.value, tags, inPrelude: inPrelude.value,
+    remaining: remaining.value, announce: announce.value,
+    fxEvents: fx.value, stains, aiming: !!aim.value,
+}))
+// ── 互動（動作、丟東西、添柴、轉頭、幽靈頻道）──────────────────────────
+const {
+    aim, fx, stains, gazes: fxGazes, ghostLog, now: fxNow, mode: playMode, canThrow, canFuel, remaining: remaining_cd,
+    doEmote, startThrow, doFuel, cancelAim, aimAt, sendGaze, sendGhostChat: sendGhostChat2,
+} = useWwPlay({
+    view, phase, me, myId, roomState, inPrelude, seatById, isSpeaker, showToast,
+    api: { sendHead, sendEmote, sendThrow, sendFuel, sendGhostChat, onInteraction },
+})
+// 選互動目標時，點座位（座位格、3D 標籤、座位條、3D 角色）先交給互動；否則是一般的選人
+const onBoardSeat = s => { if (!aimAt(s.id)) onSeatClick(s) }
+const onLobbySeat = s => { aimAt(s.id) }
+// 大廳的營火廣場：把房間裡的人（含機器人）排成一圈，用同一個 3D 盤面
+const lobbySeats = computed(() => {
+    const humans = roomState.players.map(p => ({ id: p.id, nickname: p.nickname, bot: false }))
+    const bots = (view.value?.bots ?? []).map(b => ({ id: b.id, nickname: b.nickname, bot: true }))
+    return [...humans, ...bots].map((p, i) => ({
+        id: p.id, nickname: p.nickname, seatNo: i + 1, alive: true, left: false, bot: p.bot, cause: null, role: null, look: view.value?.looks?.[p.id],
+    }))
+})
+const lobbyBoardProps = computed(() => ({
+    view: { ...view.value, seats: lobbySeats.value }, phase: 'lobby', me: null, myId: myId.value, isNight: false, // 大廳用白天燈光，免得誤以為已經入夜
+    mateIds: [], votedIds: [],
+    seatById: Object.fromEntries(lobbySeats.value.map(s => [s.id, s])), isSpeaker: () => false, pick: null, chosenId: null, tags: {},
+    inPrelude: false, remaining: 0, announce: null, fxEvents: fx.value, stains, aiming: !!aim.value,
+}))
+
+const offlineIds = computed(() => roomState.players.filter(p => p.is_online === false).map(p => p.id))
+function on3dFallback(reason) {
+    viewMode.reportFailure(reason)
+    showToast('3D 營火無法使用，已改用 2D 座位格', 'info')
+}
+const { current: myLook, choose: chooseLook, canEdit: canEditLook } = useWwLook({ view, phase, myId, roomState, sendLook: setLook })
+const lobbyNames = computed(() => ({
+    ...Object.fromEntries(roomState.players.map(p => [p.id, p.nickname])),
+    ...Object.fromEntries((view.value?.bots ?? []).map(b => [b.id, b.nickname])),
+}))
 
 function guessSeat(id) {
     guess(me.value?.guess === id ? null : id)
