@@ -7,6 +7,7 @@
 | `room.json` | 房間模組的 Socket 事件名稱（`events`）與錯誤碼（`errors`） | `server/room/events.js` | `vue-app/src/shared/composables/useRoom.js`（`@protocol/room.json`） |
 | `same-word.json` | 同詞相遇的人數、詞與段落規則、稱號門檻、計分常數、預設設定 | `server/same-word/logic/core.js` | `vue-app/src/apps/same-word/data/constants.js`（`@protocol/same-word.json`） |
 | `mountain-lodge.json` | 山中別館的人數、各 Level 角色與人數範圍、能力發動階段、各階段秒數（閱牌／開票／投票／離線代傳）、暱稱長度 | `server/mountain-lodge/gameLogic.js` | `vue-app/src/apps/mountain-lodge/data/constants.js`（`@protocol/mountain-lodge.json`） |
+| `gem-td.json` | 甜點守衛戰的人數上下限、每回合甜點數、波數／建造秒數／難度 id／倍速選項、合作迷宮人數、暱稱長度 | `server/gem-td/config.js`、`server/gem-td/leaderboard.js` | `vue-app/src/apps/gem-td/data/gems.js`（`@protocol/gem-td.json`） |
 
 ## 為什麼放在 `server/` 底下
 

@@ -5,16 +5,19 @@
 //  所有平衡用數字都集中在這裡；前端的名稱與數值由 catalog() 下發，不重複維護。
 // ================================================================
 
-const MIN_PLAYERS = 1;
-const MAX_PLAYERS = 6;
+// 人數、波數、建造秒數、難度 id、倍速、合作人數、暱稱長度：前後端共用，來自 server/protocol/gem-td.json
+const SHARED = require('../protocol/gem-td.json');
 
-const GEMS_PER_ROUND = 5;
+const MIN_PLAYERS = SHARED.minPlayers;
+const MAX_PLAYERS = SHARED.maxPlayers;
+
+const GEMS_PER_ROUND = SHARED.gemsPerRound;
 const START_LIVES = 100;
 const START_GOLD = 0;
 
 const ENDLESS = 0; // waves = 0 代表無盡模式：沒有最後一波，打到全員出局為止
-const WAVE_CHOICES = [15, 30, 50, ENDLESS];
-const BUILD_SECOND_CHOICES = [0, 45, 60, 90]; // 0 = 不限時（等全員按準備）
+const WAVE_CHOICES = SHARED.waveChoices; // 含 ENDLESS（0）
+const BUILD_SECOND_CHOICES = SHARED.buildSecondChoices; // 0 = 不限時（等全員按準備）
 const LIVES_MODES = ['team', 'solo']; // team = 全隊共用血量；solo = 每人各自的血量
 // 難度：簡單 = 原本的數值，血量 ×1.2，給還不會蓋塔與迷宮的人；普通、困難給會迷宮的老手。倍率套在怪物血量與護甲上
 const DIFFICULTIES = {
@@ -22,8 +25,9 @@ const DIFFICULTIES = {
   normal: { name: '普通', hp: 1.6, armor: 1.3, desc: '怪物明顯更硬，需要像樣的迷宮與合成' },
   hard: { name: '困難', hp: 2.5, armor: 1.7, desc: '怪物非常硬，需要完整的迷宮與合成規劃' },
 };
-const DIFFICULTY_IDS = Object.keys(DIFFICULTIES);
-const SPEED_CHOICES = [1, 2, 4];
+const DIFFICULTY_IDS = SHARED.difficultyIds;
+if (DIFFICULTY_IDS.some(id => !DIFFICULTIES[id])) throw new Error('protocol/gem-td.json 的 difficultyIds 有 config.js 沒定義的難度');
+const SPEED_CHOICES = SHARED.speedChoices;
 // 模式：single = 每人一張獨立地圖；relay = 環形接力（多個區域排成環，蟲群主防後傳給下一區）
 // coop = 合作迷宮：全隊共用一張大地圖、一起蓋同一條迷宮（見 docs/gem-td-coop-maze-spec.md）
 const MODES = ['single', 'relay', 'coop'];
@@ -33,8 +37,8 @@ const DEFAULT_OPTIONS = { waves: 30, buildSeconds: 60, livesMode: 'team', damage
 
 // 合作迷宮：地圖尺寸與路徑點數依人數放大（4～6 人先保留，尚未開放）；怪物血量隨人數加成
 const COOP = {
-  minPlayers: 2,
-  maxPlayers: 3,
+  minPlayers: SHARED.coop.minPlayers,
+  maxPlayers: SHARED.coop.maxPlayers,
   sizes: { 2: 35, 3: 40, 4: 45, 5: 50, 6: 55 },
   checkpoints: { 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 }, // 路徑點固定 4 個（加起點、終點共 6 點），不隨人數增加（地圖尺寸仍依人數）
   hpMults: { 3: 4.5 }, // 人數 → 血量倍數；沒列的人數照 hpPerPlayer（2 人 ×1.8）。3 人的圖更大、路更長，機器人實測要 ×4.5 才跟 2 人同樣吃力（M6）
@@ -513,6 +517,7 @@ function catalog() {
     traits: TRAITS,
     traitIds: TRAIT_IDS,
     gemsPerRound: GEMS_PER_ROUND,
+    lifeMax: LIFE_MAX, // 補血單價上限（說明文字用）
     difficulties: DIFFICULTIES,
     speedChoices: SPEED_CHOICES,
     coop: { minPlayers: COOP.minPlayers, maxPlayers: COOP.maxPlayers, sizes: COOP.sizes, checkpoints: COOP.checkpoints, hpPerPlayer: COOP.hpPerPlayer, hpMults: COOP.hpMults,

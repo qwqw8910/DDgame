@@ -18,6 +18,13 @@
     --gt-accent-ink: #B8244A;
     --gt-accent-soft: #FDE9ED;
     --gt-gold: #F2B632;
+    --gt-good: #3CCB72; /* 血條「健康」綠 */
+    --gt-warn: #F2B233; /* 血條「注意」黃 */
+    --gt-star: #E5B400; /* 最愛的星星 */
+    --gt-danger: #F0506E; /* 血條「危險」紅 */
+    --gt-radius-sm: 8px;
+    --gt-radius-md: 12px;
+    --gt-radius-lg: 16px;
     --gt-shadow: 0 8px 24px rgba(74, 44, 42, 0.18);
   }
   .gt-root {
@@ -68,6 +75,26 @@
   .gt-btn--on { border-color: var(--gt-accent); background: var(--gt-accent-soft); color: var(--gt-accent-ink); }
   .gt-btn--danger { border-color: var(--gt-ink); background: var(--gt-ink); color: #FFFFFF; }
   .gt-btn--danger:hover:not(:disabled) { background: var(--gt-text); }
+  /* 送出中：按鈕文字後面接一個小轉圈（reduced-motion 時改成靜態的「…」） */
+  .gt-btn--busy::after {
+    content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-left: 8px; vertical-align: -0.1em;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gt-spin 0.7s linear infinite;
+  }
+  @keyframes gt-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .gt-btn--busy::after { content: "…"; width: auto; height: auto; margin-left: 2px; border: 0; border-radius: 0; animation: none; }
+  }
+  /* 彈窗外殼：確認、暫停、結算、暱稱、錯誤都用同一套圓角、邊框與陰影 */
+  .gt-dialog {
+    border: 1px solid var(--gt-line); background: var(--gt-surface); color: var(--gt-text);
+    border-radius: var(--gt-radius-lg); box-shadow: var(--gt-shadow);
+  }
+  /* 次要說明（附註）：手機上也讀得清楚的 13px；text-xs 只留給 kbd、數字角標 */
+  .gt-note { font-size: 13px; line-height: 1.45; color: var(--gt-muted); }
+  /* 勝利標題：進場時放大一次（0.4 秒） */
+  .gt-pop { animation: gt-pop 0.4s ease-out both; }
+  @keyframes gt-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .gt-pop { animation: none; } }
   /* 準備鈕上的第二行小字：還差什麼、幾位已準備 */
   .gt-ready-sub { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; line-height: 1.2; }
   /* 標題列：波次後面的下一波摘要（環形接力電腦版），太長就截斷，滑鼠移上去看完整 */
@@ -97,8 +124,8 @@
   .gt-input::placeholder { color: var(--gt-faint); }
   .gt-input:focus { border-color: var(--gt-accent); }
 
-  .gt-card { padding: 14px; border: 1px solid var(--gt-line-soft); border-radius: 12px; background: var(--gt-surface); }
-  .gt-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--gt-line-soft); border-radius: 10px; background: var(--gt-surface); }
+  .gt-card { padding: 14px; border: 1px solid var(--gt-line-soft); border-radius: var(--gt-radius-md); background: var(--gt-surface); }
+  .gt-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--gt-line-soft); border-radius: var(--gt-radius-md); background: var(--gt-surface); }
   .gt-row--on { border-color: var(--gt-accent); }
 
   .gt-gem-slot {

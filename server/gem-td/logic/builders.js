@@ -4,7 +4,7 @@
 
 const C = require('../config');
 const B = require('../builder');
-const { GameError, keyOf, playerStat, noteRoute, noteCellTaken, isWaypoint, isCoop, allTowers, routeOfBoard, refreshPath, playerOf, requireBuild, towerById } = require('./util');
+const { GameError, keyOf, playerStat, noteRoute, noteCellTaken, isWaypoint, isCoop, allTowers, routeOfBoard, refreshPath, playerOf, requireActiveBuild, towerById } = require('./util');
 const { placeGem } = require('./placement');
 const { removeStone } = require('./shop');
 
@@ -33,7 +33,7 @@ function cancelAllJobs(game) {
 }
 
 function requireBuilder(game, playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   if (!isBuilderMode(game)) throw new GameError('BAD_MODE', '這個模式沒有建造者');
   const p = playerOf(game, playerId);
   if (p.left) throw new GameError('NOT_PLAYER', '你已經離開了');

@@ -6,6 +6,7 @@
             <span class="flex items-center gap-1.5">
                 <span class="size-2.5 shrink-0 rounded-full" :style="{ background: t.mark }" aria-hidden="true" />
                 <span class="truncate font-semibold text-(--gt-ink)">{{ t.name }}</span>
+                <span v-if="t.offline" class="shrink-0 text-(--gt-faint)">離線</span>
                 <span v-if="vertical && t.id === view.watching" class="ml-auto shrink-0 text-(--gt-accent-ink)">正在看</span>
             </span>
             <span class="truncate" :class="t.alert ? 'text-(--gt-accent-ink)' : 'text-(--gt-muted)'">{{ t.status }}</span>
@@ -15,7 +16,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { PLAYER_MARKS } from '../data/gems.js'
+import { PLAYER_MARKS, buildStatusText } from '../data/gems.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -23,6 +24,7 @@ const props = defineProps({
     frame: { type: Object, default: null },
     myId: { type: String, default: '' },
     vertical: { type: Boolean, default: false }, // 電腦版左欄直排
+    offlineIds: { type: Object, default: () => new Set() }, // 已斷線的玩家 id（Set）
 })
 defineEmits(['watch'])
 
@@ -31,8 +33,8 @@ function statusOf(id) {
     const p = props.view.players[id]
     if (p.out) return { status: '出局', alert: false }
     if (props.view.phase === 'build') {
-        if (p.ready) return { status: '已準備', alert: false }
-        return { status: p.resolved ? '還在調整' : `放置 ${p.placed}／${props.catalog.gemsPerRound}`, alert: false }
+        const { text, alert } = buildStatusText(p, props.catalog, { online: !props.offlineIds.has(id) })
+        return { status: text, alert }
     }
     const live = props.frame?.players[id]
     if (live?.leaked) return { status: `漏 ${live.leaked} 隻`, alert: true }
@@ -50,6 +52,7 @@ const tabs = computed(() => props.view.playerIds.map((id, i) => {
     return {
         id,
         out: p.out,
+        offline: props.offlineIds.has(id),
         mark: PLAYER_MARKS[i % PLAYER_MARKS.length],
         name: `${props.view.names?.[id] ?? '玩家'}${id === props.myId ? '（我）' : ''}`,
         status: [solo && !p.out ? `♥ ${lives}` : '', money, status].filter(Boolean).join('・'),

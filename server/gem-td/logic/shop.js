@@ -3,11 +3,11 @@
 // gem-td 遊戲邏輯：保留 / 合成 / 配方、商店
 
 const C = require('../config');
-const { GameError, keyOf, playerStat, rollGems, boardOf, isCoop, refreshPath, isTestWave, playerOf, requireBuild, towerById, freshOf, isGem, toStone, spend } = require('./util');
+const { GameError, keyOf, playerStat, rollGems, boardOf, isCoop, refreshPath, isTestWave, playerOf, requireActiveBuild, towerById, freshOf, isGem, toStone, spend } = require('./util');
 
 // ── 保留 / 同級合成 ─────────────────────────────────────────────
 function requireChoosing(game, playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (p.resolved) throw new GameError('ALREADY_RESOLVED', '這回合已經選好了');
   if (p.pending.length) throw new GameError('NOT_PLACED', '請先放完所有甜點');
@@ -76,7 +76,7 @@ function availableRecipes(game, playerId) {
 }
 
 function combine(game, playerId, recipeId, atTowerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   const recipe = C.RECIPES.find(r => r.id === recipeId);
   if (!recipe) throw new GameError('BAD_RECIPE', '沒有這個配方');
@@ -125,7 +125,7 @@ function bossDownNotices(game) {
 
 // ── 商店 ────────────────────────────────────────────────────────
 function upgradeQuality(game, playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (p.quality >= C.QUALITY_RATES.length) throw new GameError('MAX_QUALITY', '品質已達上限');
   spend(p, C.QUALITY_COSTS[p.quality - 1]);
@@ -134,7 +134,7 @@ function upgradeQuality(game, playerId) {
 
 // 重骰：五個甜點都還在手上時才能骰，一次把五格全部換新（拿來賭湊出合成），只收一次錢
 function rerollGems(game, playerId, { rng = Math.random } = {}) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (p.pending.length !== C.GEMS_PER_ROUND) throw new GameError('ALREADY_PLACED', '已經放下甜點，這回合不能再骰');
   spend(p, C.rerollCost(p.quality, p.rerolls ?? 0));
@@ -148,7 +148,7 @@ function rerollGems(game, playerId, { rng = Math.random } = {}) {
 // 許願池：預訂下一回合的抽卡風向。下一次 enterBuild 抽牌時套用並清掉
 // stacks：要許到第幾層（1～3），一次付清中間每一層的錢；沒給就是再許一層
 function makeWish(game, playerId, { category, stacks } = {}) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (!Object.hasOwn(C.GEM_CATEGORIES, category)) throw new GameError('BAD_ARG', '沒有這種甜點');
   const w = p.wish;
@@ -164,7 +164,7 @@ function makeWish(game, playerId, { category, stacks } = {}) {
 }
 
 function upgradeResearch(game, playerId, track) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   if (!Object.hasOwn(C.RESEARCH, track)) throw new GameError('BAD_ARG', '沒有這項研究');
   const level = p.research[track];
@@ -175,7 +175,7 @@ function upgradeResearch(game, playerId, track) {
 
 // actorId：實際動手拆的人（建造者拆別人的牆時與擁有者不同）；只用來記試玩統計
 function removeStone(game, playerId, towerId, actorId = playerId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   const t = towerById(p, towerId);
   if (!t || t.kind !== 'stone') throw new GameError('BAD_TOWER', '只能拆除自己地圖上的餅乾牆');
@@ -191,7 +191,7 @@ function removeStone(game, playerId, towerId, actorId = playerId) {
 
 // 把自己的塔跟一顆石頭對調位置（路線不受影響：兩格都還是障礙物）
 function swapWithStone(game, playerId, towerId, stoneId) {
-  requireBuild(game);
+  requireActiveBuild(game);
   const p = playerOf(game, playerId);
   const t = towerById(p, towerId);
   const stone = towerById(p, stoneId);

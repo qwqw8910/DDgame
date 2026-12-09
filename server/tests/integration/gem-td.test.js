@@ -495,6 +495,7 @@ test('合作迷宮試玩紀錄：房主中途結束也寫一行 JSON（aborted�
     await until(() => a.view.builders.find(x => x.id === a.id).job === null, 'cancelled');
     emit(roomId, a, 'gt:finish-now');
     await until(() => a.view.phase === 'finished', 'finished');
+    await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').trim(), 'playtest file written'); // 非同步寫檔
     const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
     assert.equal(lines.length, 1);
     const rec = JSON.parse(lines[0]);
@@ -512,8 +513,42 @@ test('合作迷宮試玩紀錄：房主中途結束也寫一行 JSON（aborted�
     await until(() => c.view?.phase === 'build', 'single build');
     emit('GT0011', c, 'gt:finish-now');
     await until(() => c.view.phase === 'finished', 'single finished');
+    await new Promise(r => setTimeout(r, 150)); // 給非同步寫檔時間（正確的行為是不寫）
     assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 1);
   } finally {
     if (saved === undefined) delete process.env.GEM_TD_PLAYTEST_LOG; else process.env.GEM_TD_PLAYTEST_LOG = saved;
   }
+});
+
+test('房主提早結束：觀戰者也會收到「可以加入下一局」', async () => {
+  const roomId = 'GT0020';
+  const [a] = await makeRoom(roomId, ['fa']);
+  emit(roomId, a, 'gt:start');
+  await until(() => a.view.phase === 'build', 'build');
+
+  const s = await connect('fs');
+  let canJoin = false;
+  s.socket.on('room:spectator-can-join', () => { canJoin = true; });
+  s.socket.emit('room:join', { roomId, nickname: 'fs', playerId: s.id });
+  await until(() => s.ack?.type === 'spectator', 'spectator');
+
+  emit(roomId, a, 'gt:finish-now');
+  await until(() => a.view.phase === 'finished', 'finished');
+  await until(() => canJoin, 'spectator-can-join');
+});
+
+test('單人暫停：伺服器拒絕放置（PAUSED），取消暫停後恢復', async () => {
+  const roomId = 'GT0021';
+  const [a] = await makeRoom(roomId, ['pz']);
+  emit(roomId, a, 'gt:start');
+  await until(() => a.view.phase === 'build', 'build');
+  emit(roomId, a, 'gt:set-paused', { paused: true });
+  await until(() => a.view.paused, 'paused');
+  emit(roomId, a, 'gt:place', { slot: a.view.me.pending[0].slot, x: 4, y: 4 });
+  await until(() => a.errors.some(e => e.code === 'PAUSED'), 'PAUSED error');
+  assert.equal(a.view.towers.length, 0);
+  emit(roomId, a, 'gt:set-paused', { paused: false });
+  await until(() => !a.view.paused, 'resumed');
+  emit(roomId, a, 'gt:place', { slot: a.view.me.pending[0].slot, x: 4, y: 4 });
+  await until(() => a.view.towers.length === 1, 'placed');
 });

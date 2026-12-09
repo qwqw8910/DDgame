@@ -1,20 +1,17 @@
 // 甜點守衛戰 — 外觀資料。名稱、數值、配方由伺服器的 gt:catalog 下發，這裡只放畫面用的東西。
-export const APP_ID = 'gem-td'
-export const MIN_PLAYERS = 1
-export const MAX_PLAYERS = 6
+// 人數、波數、建造秒數、難度 id、倍速、合作人數、暱稱長度來自 server/protocol/gem-td.json（跟伺服器同一份）；
+// 這裡只保留「值 → 中文標籤」的對照，標籤缺漏時退回顯示數字或 id
+import shared from '@protocol/gem-td.json'
 
-export const WAVE_CHOICES = [
-  { value: 15, label: '15 波（短局）' },
-  { value: 30, label: '30 波（標準）' },
-  { value: 50, label: '50 波（硬核）' },
-  { value: 0, label: '無盡（打到全員出局）' },
-]
-export const BUILD_CHOICES = [
-  { value: 45, label: '45 秒' },
-  { value: 60, label: '60 秒' },
-  { value: 90, label: '90 秒' },
-  { value: 0, label: '不限時' },
-]
+export const APP_ID = 'gem-td'
+export const MIN_PLAYERS = shared.minPlayers
+export const MAX_PLAYERS = shared.maxPlayers
+export const NICKNAME_MAX = shared.nicknameMax
+
+const WAVE_LABELS = { 15: '15 波（短局）', 30: '30 波（標準）', 50: '50 波（硬核）', 0: '無盡（打到全員出局）' }
+const BUILD_LABELS = { 45: '45 秒', 60: '60 秒', 90: '90 秒', 0: '不限時' }
+export const WAVE_CHOICES = shared.waveChoices.map(value => ({ value, label: WAVE_LABELS[value] ?? `${value} 波` }))
+export const BUILD_CHOICES = shared.buildSecondChoices.map(value => ({ value, label: BUILD_LABELS[value] ?? `${value} 秒` }))
 
 // 等待大廳的快速設定：三個旋鈕（波數、難度、建造時間）一次設好；預設值（30 波、簡單、60 秒）是「標準」
 export const PRESETS = [
@@ -23,11 +20,12 @@ export const PRESETS = [
   { id: 'challenge', label: '挑戰', hint: '50 波・普通・45 秒', options: { waves: 50, difficulty: 'normal', buildSeconds: 45 } },
 ]
 
-export const DIFFICULTY_CHOICES = [
-  { value: 'easy', label: '簡單（適合新手）' },
-  { value: 'normal', label: '普通（怪物較硬）' },
-  { value: 'hard', label: '困難（怪物非常硬，適合迷宮高手）' },
-]
+const DIFFICULTY_LABELS = {
+  easy: '簡單（適合新手）',
+  normal: '普通（怪物較硬）',
+  hard: '困難（怪物非常硬，適合迷宮高手）',
+}
+export const DIFFICULTY_CHOICES = shared.difficultyIds.map(value => ({ value, label: DIFFICULTY_LABELS[value] ?? value }))
 
 // 遊戲模式：環形接力的區域數不等於真人數（單一真人時其餘區域由電腦控制）
 export const MODE_CHOICES = [
@@ -36,18 +34,24 @@ export const MODE_CHOICES = [
   { value: 'coop', label: '合作迷宮（2～3 人共用一張大地圖，一起蓋同一條迷宮）' },
 ]
 // 合作迷宮的人數限制（伺服器的 catalog.coop 為準，這裡是沒收到型錄時的備用）
-export const COOP_LIMITS = { minPlayers: 2, maxPlayers: 3 }
+export const COOP_LIMITS = { minPlayers: shared.coop.minPlayers, maxPlayers: shared.coop.maxPlayers }
 export const ZONE_CHOICES = [1, 2, 3, 4, 5, 6].map(n => ({ value: n, label: n === 1 ? '1 區（等同單人）' : `${n} 區` }))
 // 環形接力每區的代表色（伺服器的 catalog.relay.colors 為準，這裡是沒收到型錄時的備用）
 export const ZONE_COLORS = ['#D6305A', '#2F7FD1', '#2E9E5B', '#D9A21F', '#7C4DCC', '#E8741E']
 
-export const SPEEDS = [1, 2, 4]
+export const SPEEDS = shared.speedChoices
 export const nextSpeed = cur => SPEEDS[(SPEEDS.indexOf(cur) + 1) % SPEEDS.length]
 
 export const LIVES_CHOICES = [
   { value: 'team', label: '共用血量（全隊一條命）' },
   { value: 'solo', label: '獨立血量（各自比存活）' },
 ]
+
+// 甜點品質 Lv1–6 的機率長條顏色（依序對應品質等級）
+export const RATE_COLORS = ['#C9B2AD', '#9FB8C9', '#5FA8D3', '#3CCB72', '#F2B233', '#D6305A']
+
+// 血條填色：> 50% 綠、> 25% 黃、其餘紅（血條元件共用）
+export const lifeBarClass = pct => (pct > 50 ? 'bg-(--gt-good)' : pct > 25 ? 'bg-(--gt-warn)' : 'bg-(--gt-danger)')
 
 // 攻擊目標的說明：全站共用（長條圖、圖鑑、提示、選中的塔都用同一套字）
 export const HITS = { all: '地面與空中', ground: '只打地面', air: '只打空中' }
@@ -108,6 +112,21 @@ export const MONSTER_LOOK = {
 }
 
 export const PLAYER_MARKS = ['#D6305A', '#2F7FD1', '#2E9E5B', '#B8860B', '#7C4DCC', '#D9731F']
+
+// 甜點全名：特殊塔直接用名字；基礎甜點是「Lv3 精緻馬卡龍」（等級＋等級名＋種類名）
+export function gemName(catalog, kind, level) {
+  if (isSpecial(kind)) return catalog.specials[kind].name
+  return `Lv${level} ${catalog.levelNames[level - 1]}${catalog.gems[kind].name}`
+}
+
+// 建造階段的玩家狀態文案（玩家分頁、環形接力的區域列、合作迷宮隊伍列共用）。
+// 回傳 { text, alert }；離線的人不會自己按準備，時間到由伺服器代選，所以文案直接說明。
+export function buildStatusText(p, catalog, { online = true } = {}) {
+  if (p.out) return { text: '出局', alert: false }
+  if (p.ready) return { text: '已準備', alert: false }
+  if (!online) return { text: '離線，時間到自動代選', alert: true }
+  return { text: p.resolved ? '還在調整' : `放置 ${p.placed}／${catalog.gemsPerRound}`, alert: false }
+}
 
 // 配方材料的顯示文字，例如「葡萄棒棒糖 Lv5+」「銀糖珠」
 export function ingredientLabel(need, catalog) {

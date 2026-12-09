@@ -48,7 +48,7 @@
                     </button>
                 </template>
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :confirm-fn="confirm"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
                 <PwaInstallButton v-if="!showGame" button-class="header-icon-btn" hint-class="gt-install-hint" />
                 <GemVolumePanel v-if="!showGame" />
@@ -60,11 +60,12 @@
 
                 <!-- 「更多」：遊戲中所有寬度都有（怎麼玩、邀請、提早結束、離開）；遊戲外只有手機才收進來 -->
                 <div class="relative" :class="!showGame && 'hidden max-sm:block'">
-                    <button class="header-icon-btn" aria-label="更多選項" title="更多選項" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><GemHeaderIcon name="more" /></button>
+                    <button ref="menuBtnEl" class="header-icon-btn" aria-label="更多選項" title="更多選項" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen ? closeMenu() : openMenu()"><GemHeaderIcon name="more" /></button>
                     <template v-if="menuOpen">
-                        <div class="fixed inset-0 z-40" aria-hidden="true" @click="menuOpen = false" />
-                        <div role="menu" aria-label="更多選項"
-                            class="absolute right-0 top-full z-50 mt-2 flex w-60 flex-col gap-1 rounded-[10px] border border-(--gt-line) bg-(--gt-surface) p-2 shadow-(--gt-shadow)">
+                        <div class="fixed inset-0 z-40" aria-hidden="true" @click="closeMenu()" />
+                        <div ref="menuEl" role="menu" aria-label="更多選項"
+                            class="absolute right-0 top-full z-50 mt-2 flex w-60 flex-col gap-1 rounded-(--gt-radius-md) border border-(--gt-line) bg-(--gt-surface) p-2 shadow-(--gt-shadow)"
+                            @keydown.esc.stop="closeMenu()" @keydown.down.prevent="moveMenu(1)" @keydown.up.prevent="moveMenu(-1)">
                             <div v-if="showGame" class="border-b border-(--gt-line-soft) pb-2"><GemVolumePanel inline /></div>
                             <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(guide.open)">怎麼玩<kbd v-if="hasKeyboard" class="gt-kbd ml-2" aria-hidden="true">H</kbd></button>
                             <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(handleCopyLink)">複製邀請連結<span class="ml-2 font-normal text-(--gt-muted) tabular-nums">{{ roomState.roomId }}</span></button>
@@ -82,7 +83,7 @@
         <GameGuideModal v-model="showTestLog" root-class="gt-modal" title="傷害測試紀錄" confirm-text="關閉">
             <GemTestBoard :test="view?.testLog" :names="view?.names" :heading="false" />
         </GameGuideModal>
-        <GemConfirm :dialog="confirmDlg" @confirm="confirmYes" @cancel="confirmNo" />
+        <GemConfirm />
 
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur gt-modal">
             <span class="spinner mb-3.5"></span>
@@ -90,20 +91,24 @@
         </div>
 
         <div v-else-if="state.kicked || (state.error && !roomState.room)" class="overlay gt-modal">
-            <div class="overlay-card text-center">
-                <p class="mb-1 text-lg font-bold text-(--gt-ink)">{{ state.kicked ? '你已離開房間' : '無法進入房間' }}</p>
-                <p class="mb-4 text-(--gt-muted)">{{ state.kicked || state.error }}</p>
-                <button class="btn-primary" @click="goLobby">回到入口</button>
+            <div class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6 text-center" role="alertdialog" aria-modal="true" aria-labelledby="gt-error-title" aria-describedby="gt-error-text">
+                <h2 id="gt-error-title" class="m-0 font-sans text-xl font-bold text-(--gt-ink)">{{ state.kicked ? '你已離開房間' : '無法進入房間' }}</h2>
+                <p id="gt-error-text" class="m-0 text-(--gt-muted)">{{ state.kicked || state.error }}</p>
+                <div class="mt-1 flex flex-col gap-2">
+                    <!-- 最常見的原因是伺服器冷啟動逾時：重試一次通常就進得去 -->
+                    <button v-if="!state.kicked" class="gt-btn gt-btn--lamp" @click="retryEnter">重試</button>
+                    <button class="gt-btn" :class="state.kicked && 'gt-btn--lamp'" @click="goLobby">回到入口</button>
+                </div>
             </div>
         </div>
 
         <div v-else-if="showNickname" class="overlay gt-modal">
-            <div class="overlay-card">
-                <h2 class="neon-heading mb-3 text-xl">輸入暱稱</h2>
-                <input v-model="overlayNickname" class="gt-input mb-3" type="text" placeholder="你的暱稱" maxlength="8"
-                    aria-label="暱稱" autocomplete="off" @keydown.enter="joinWithNickname" />
-                <button class="btn-primary" @click="joinWithNickname">加入房間</button>
-            </div>
+            <form class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6" role="dialog" aria-modal="true" aria-labelledby="gt-nick-title" @submit.prevent="joinWithNickname">
+                <h2 id="gt-nick-title" class="m-0 font-sans text-xl font-bold text-(--gt-ink)">輸入暱稱</h2>
+                <input ref="nickEl" v-model="overlayNickname" class="gt-input" type="text" placeholder="你的暱稱" :maxlength="NICKNAME_MAX"
+                    aria-label="暱稱" autocomplete="nickname" enterkeyhint="go" />
+                <button type="submit" class="gt-btn gt-btn--lamp">加入房間</button>
+            </form>
         </div>
 
         <!-- 等待大廳 -->
@@ -119,13 +124,13 @@
         </main>
 
         <!-- 遊戲畫面：電腦三欄固定版面（左 波次預告與合成表、中 地圖、右 操作），窄螢幕由 CSS 改成上下堆疊 -->
-        <main v-else-if="view?.board && state.catalog" class="gt-game gt-game--tabs" :class="view.relay && 'gt-game--relay'">
+        <main v-else-if="view?.board && state.catalog" class="gt-game gt-game--tabs" :class="view.relay && 'gt-game--relay'" :inert="offline">
             <aside class="gt-rail" aria-label="戰況">
                 <!-- 電腦版：上面是玩家與波次（依內容高度），下面的合成表吃掉剩下的高度，各自捲動 -->
                 <div class="gt-rail-top">
 
                     <!-- 環形接力：左欄只放隊伍血量與玩家（電腦版統計與事件在右上「戰況」頁籤）；合作迷宮的隊伍放右欄；一般模式的玩家分頁在波次預告下面 -->
-                    <GemRelayInfo v-if="view.relay && !isLg" :class="phoneShow('status')" :part="isWide ? 'rail' : 'all'" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId"
+                    <GemRelayInfo v-if="view.relay && !isLg" :class="phoneShow('status')" :part="isWide ? 'rail' : 'all'" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId" :offline-ids="offlineIds"
                         :is-host="roomState.isHost" :keys="hasKeyboard" @watch="watchMap" @boss-wave="bossWave" />
                     <Teleport v-else-if="isCoop" :to="sideTopEl" :disabled="!isTray || !sideTopEl">
                     <GemSection title="隊伍" :meta="`${view.playerIds.length} 人`" :class="phoneShow('status')" aria-label="隊伍">
@@ -133,6 +138,7 @@
                             <li v-for="r in teamRows" :key="r.id" class="flex items-center gap-1.5">
                                 <span class="size-2.5 shrink-0 rounded-full" :style="{ background: r.mark }" aria-hidden="true" />
                                 <span class="min-w-0 truncate font-semibold text-(--gt-ink)">{{ r.name }}</span>
+                                <span v-if="r.offline" class="shrink-0 text-(--gt-faint)">離線</span>
                                 <span class="ml-auto shrink-0" :class="r.alert ? 'text-(--gt-accent-ink)' : 'text-(--gt-muted)'">{{ r.status }}</span>
                             </li>
                         </ul>
@@ -154,7 +160,7 @@
                     </Teleport>
                     <!-- 一般模式：玩家分頁排在波次預告下面，右欄的操作區留給選塔與合成 -->
                     <GemSection v-if="!view.relay && !isCoop && view.playerIds.length > 1" title="玩家" :meta="`${view.playerIds.length} 人`" :class="phoneShow('status')" aria-label="玩家">
-                        <GemPlayerTabs vertical :view="view" :catalog="state.catalog" :frame="frame" :my-id="roomState.myPlayerId" @watch="watchMap" />
+                        <GemPlayerTabs vertical :view="view" :catalog="state.catalog" :frame="frame" :my-id="roomState.myPlayerId" :offline-ids="offlineIds" @watch="watchMap" />
                     </GemSection>
                     <!-- 手機標題列放不下暫停，留在「戰況」分頁；電腦與平板在標題列 -->
                     <button v-if="isSolo && (view.phase === 'build' || view.phase === 'wave')" class="gt-btn gt-btn--small w-full sm:hidden" :class="phoneShow('status')" aria-keyshortcuts="P" @click="setPaused(true)">
@@ -217,7 +223,7 @@
                     玩家<span class="gt-drawer-arrow" :class="playersOpen && 'gt-drawer-arrow--open'" aria-hidden="true">▸</span><kbd v-if="hasKeyboard" class="gt-kbd ml-1.5" aria-hidden="true">Tab</kbd>
                 </button>
                 <aside id="gt-players-drawer" class="gt-drawer" :class="playersOpen && 'gt-drawer--open'" :inert="!playersOpen" aria-label="隊伍血量與玩家">
-                    <GemRelayInfo part="rail" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId"
+                    <GemRelayInfo part="rail" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId" :offline-ids="offlineIds"
                         :is-host="roomState.isHost" :keys="hasKeyboard" @watch="id => { watchMap(id); boardRef?.focusZone?.(view.relay.zones.findIndex(z => z.id === id)) }" />
                 </aside>
             </template>
@@ -229,7 +235,7 @@
                 </div>
                 <div ref="sideTopEl" v-show="relayPanelTab === '' || relayPanelTab === 'build'" class="gt-side-top" />
                 <p v-if="roomState.isSpectator" class="m-0 text-(--gt-muted)" :class="phoneShow('place')">你正在觀戰。</p>
-                <GemPanel :phone-tab="phoneTab" :view="view" :my-job="myJob" @cancel-job="cancelMyJob" :catalog="state.catalog" :selected-slot="activeSlot" :selected-id="selectedId"
+                <GemPanel :phone-tab="phoneTab" :busy="busyActions" :view="view" :my-job="myJob" @cancel-job="cancelMyJob" :catalog="state.catalog" :selected-slot="activeSlot" :selected-id="selectedId"
                     :swap-from="swapFrom" :my-id="myId" :keys="hasKeyboard" :ready-stat="readyStat"
                     :hand-target="isTray ? trayHandEl : null" :preview-target="isTray && isLg ? trayPrevEl : null" :act-target="isTray ? trayActEl : null" :dock-target="null" :ring="ring" :armed-cell="armedCell" :relay-tab="relayPanelTab"
                     @place-armed="placeArmed" @cancel-armed="boardRef?.disarm()"
@@ -237,8 +243,8 @@
                     @keep="id => { keep(id); clearSelection() }" @merge="id => { merge(id); clearSelection() }"
                     @combine="onCombine" @ready="ready" @undo="() => { undo(); clearSelection() }" @upgrade="upgradeQuality" @buy-life="buyLife" @reroll="reroll" @wish="makeWish" @research="upgradeResearch"
                     @remove="id => { builderMode ? demolishTower(id) : removeStone(id); clearSelection() }"
-                    @start-swap="id => swapFrom = id" @cancel-swap="swapFrom = null" />
-                <GemRelayInfo v-if="relayPanelTab === 'stats'" part="stats" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId"
+                    @start-swap="startSwap" @cancel-swap="cancelSwap" />
+                <GemRelayInfo v-if="relayPanelTab === 'stats'" part="stats" :view="view" :catalog="state.catalog" :frame="frame" :my-id="myId" :offline-ids="offlineIds"
                     :is-host="roomState.isHost" :keys="hasKeyboard" @watch="watchMap" @boss-wave="bossWave" />
                 <GemCodex v-if="relayPanelTab === 'codex'" :view="view" :catalog="state.catalog" :meta="recipeMeta" @combine="onCombine" />
                 <!-- 平板：合成表由標題列的書本按鈕打開，排在操作區最下面（不再浮在地圖上） -->
@@ -248,22 +254,34 @@
             </aside>
         </main>
 
+        <!-- 進房後、收到第一包狀態或型錄之前：骨架畫面（3 秒自動重新同步，8 秒顯示手動重試） -->
+        <GemSyncSkeleton v-else @sync="requestSync" @leave="goLobby" />
+
+        <!-- 斷線：地圖與右欄不可操作，重連並收到新狀態後自動移除 -->
+        <div v-if="showGame && offline" class="fixed inset-x-0 bottom-0 top-14 z-30 flex flex-col items-center justify-center gap-3 bg-(--gt-bg)/70 backdrop-blur-[2px]" role="status">
+            <span class="spinner" aria-hidden="true" />
+            <p class="m-0 font-bold text-(--gt-ink)">重新連線中…</p>
+        </div>
+
         <!-- 暫停（單人） -->
-        <div v-if="view?.paused && view.phase !== 'finished'" class="overlay gt-modal">
-            <div class="flex w-full max-w-[360px] flex-col gap-4 border border-(--gt-line) bg-(--gt-surface) p-6 text-center text-(--gt-text)">
-                <h2 class="m-0 font-sans text-3xl font-black text-(--gt-ink)">已暫停</h2>
-                <button class="gt-btn gt-btn--lamp" @click="setPaused(false)">繼續遊戲<kbd v-if="hasKeyboard" class="gt-kbd ml-2" aria-hidden="true">P</kbd></button>
+        <!-- z-90：低於怎麼玩（z-100）與確認視窗（z-110），從這裡打開它們才看得到 -->
+        <div v-if="view?.paused && view.phase !== 'finished'" class="overlay gt-modal z-[90]">
+            <div class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6 text-center" role="dialog" aria-modal="true" aria-labelledby="gt-pause-title">
+                <h2 id="gt-pause-title" class="m-0 font-sans text-3xl font-black text-(--gt-ink)">已暫停</h2>
+                <button ref="resumeEl" class="gt-btn gt-btn--lamp" @click="setPaused(false)">繼續遊戲<kbd v-if="hasKeyboard" class="gt-kbd ml-2" aria-hidden="true">P</kbd></button>
+                <div class="flex gap-2">
+                    <button class="gt-btn min-w-0 flex-1" @click="guide.open">怎麼玩</button>
+                    <button class="gt-btn min-w-0 flex-1" @click="goHome">離開房間</button>
+                </div>
             </div>
         </div>
 
         <!-- 結算 -->
         <GemResult v-if="view?.phase === 'finished' && view.result" :view="view" :catalog="state.catalog" :my-id="roomState.myPlayerId"
             :is-host="roomState.isHost" :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-            @restart="restart" @join="upgradeFromSpectator" />
+            @restart="restart" @join="upgradeFromSpectator" @leave="goHome" />
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -272,13 +290,24 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import { useGameGuide } from '@/shared/composables/useGameGuide.js'
+import { useConfirm, confirmState } from '@/shared/composables/useConfirm.js'
+import { useToast } from '@/shared/composables/useToast.js'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
+import AppToast from '@/shared/components/AppToast.vue'
+import GameGuideModal from '@/shared/components/GameGuideModal.vue'
 import { useGemTd } from '../composables/useGemTd.js'
 import { useGemTdCues, useGemTdSfx } from '../composables/useGemTdSfx.js'
 import { useGemTdKeys } from '../composables/useGemTdKeys.js'
-import { canHitAir, nextSpeed, PLAYER_MARKS } from '../data/gems.js'
+import { useGemViewport } from '../composables/useGemViewport.js'
+import { useGemSelection } from '../composables/useGemSelection.js'
+import { useGemHud } from '../composables/useGemHud.js'
+import { useGemHotkeys } from '../composables/useGemHotkeys.js'
+import { useGemFavs } from '../composables/useGemFavs.js'
+import { useGemRoomTabs, PHONE_TABS } from '../composables/useGemRoomTabs.js'
+import { useGemSideScroll } from '../composables/useGemSideScroll.js'
+import { nextSpeed, PLAYER_MARKS, NICKNAME_MAX, buildStatusText } from '../data/gems.js'
 import GemBoard from '../components/GemBoard.vue'
 import GemRingBoard from '../components/GemRingBoard.vue'
 import GemRelayInfo from '../components/GemRelayInfo.vue'
@@ -287,43 +316,36 @@ import GemWaveBar from '../components/GemWaveBar.vue'
 import GemPanel from '../components/GemPanel.vue'
 import GemPlayerTabs from '../components/GemPlayerTabs.vue'
 import GemGuide from '../components/GemGuide.vue'
-import { useGemFavs } from '../composables/useGemFavs.js'
 import GemCodex from '../components/GemCodex.vue'
 import GemHeaderIcon from '../components/GemHeaderIcon.vue'
 import GemIcon from '../components/GemIcon.vue'
 import GemVolumePanel from '../components/GemVolumePanel.vue'
 import GemWaveInfo from '../components/GemWaveInfo.vue'
-import GameGuideModal from '@/shared/components/GameGuideModal.vue'
+import GemTestBoard from '../components/GemTestBoard.vue'
 import GemLobby from '../components/GemLobby.vue'
 import GemResult from '../components/GemResult.vue'
 import GemConfirm from '../components/GemConfirm.vue'
 import GemSection from '../components/GemSection.vue'
-import { desktop as layoutDesktop, lgLayout } from '../composables/useGemLayout.js'
+import GemSyncSkeleton from '../components/GemSyncSkeleton.vue'
 
 const route = useRoute()
 const router = useRouter()
 const {
-    state, frame, builders, roomState, connect, setOptions, watch: watchMap, startGame, place, keep, merge, combine,
+    state, frame, builders, pending: busyActions, dropped, requestSync, roomState, connect, setOptions, watch: watchMap, startGame, place, keep, merge, combine,
     moveBuilder, buildAt, demolish, cancelJob,
     upgradeQuality, buyLife, reroll, makeWish, upgradeResearch, removeStone, swap, undo, ready, setSpeed, setPaused, bossWave, finishNow, restart, castSkill,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useGemTd()
 const { playSfx } = useGemTdSfx()
+const { isWide, isLg, isPhone } = useGemViewport() // 寬版／≥1024／手機：說明見 useGemViewport.js
+const isTray = isWide
+const confirm = useConfirm()
+const { toast, showToast } = useToast(2600)
 
 const guide = useGameGuide('gem-td-guide-seen')
 const view = computed(() => state.view)
 const inGame = computed(() => !!state.catalog && ['build', 'wave'].includes(view.value?.phase))
-// 寬版：電腦（≥1024px）和直放的平板（≥640px、高比寬長）。地圖下方有操作列、右邊有圖示列，合成表一直排在左欄。
-// 跟 main.css 的寬版 media query 一致；窄版（手機、橫放的小平板）是上下堆疊
-const wideQuery = window.matchMedia('(min-width: 1024px), (min-width: 640px) and (orientation: portrait)')
-const isWide = ref(wideQuery.matches)
-const isTray = isWide
-// 數值預覽放進操作列要 ≥1024px 才放得下；直放的平板排在右邊那塊
-const lgQuery = window.matchMedia('(min-width: 1024px)')
-const isLg = ref(lgQuery.matches)
-lgLayout.value = isLg.value
-lgQuery.addEventListener('change', (e) => { isLg.value = e.matches; lgLayout.value = e.matches })
 // 目前操作的區：一般模式是自己；單一真人的環形接力是正在看的那一區（伺服器在 me.zoneId 帶回來）
 const myId = computed(() => view.value?.me?.zoneId ?? roomState.myPlayerId)
 // 只有一位真人才能暫停：一般模式是單人局；環形接力是真人只有一位（其餘區域是電腦）
@@ -333,36 +355,16 @@ const isSolo = computed(() => {
     if (relay) return relay.zones.filter(z => !z.bot).length === 1
     return (view.value.playerIds?.length ?? 0) === 1
 })
-layoutDesktop.value = isWide.value
-const onWideChange = (e) => { isWide.value = e.matches; layoutDesktop.value = e.matches }
-wideQuery.addEventListener('change', onWideChange)
-// 平板：合成表的開關；打開時捲到它的位置
-const showRecipes = ref(false)
+// 斷線的玩家 id（只含真的玩家；電腦區域不在名單裡，不會被當成離線）
+const offlineIds = computed(() => new Set(roomState.players.filter(p => p.is_online === false).map(p => p.id)))
+
 const trayHandEl = ref(null)
 const trayActEl = ref(null)
 const dockEl = ref(null)
 const trayPrevEl = ref(null)
 const sideTopEl = ref(null)
-// 電腦版右欄：內容超出高度時整欄接收滑鼠（否則滾輪落在卡片間的空隙會變成縮放地圖），還沒捲到底時顯示「往下還有」
-const sideEl = ref(null)
-const sideScroll = ref({ can: false, more: false })
-function measureSide() {
-    const el = sideEl.value
-    if (!el) return
-    const can = el.scrollHeight > el.clientHeight + 2
-    const more = can && el.scrollTop + el.clientHeight < el.scrollHeight - 24
-    if (can !== sideScroll.value.can || more !== sideScroll.value.more) sideScroll.value = { can, more }
-}
-let sideObserver = null
-watch(sideEl, (el) => {
-    sideObserver?.disconnect()
-    sideObserver = null
-    if (!el) return
-    sideObserver = new MutationObserver(() => nextTick(measureSide))
-    sideObserver.observe(el, { childList: true, subtree: true, characterData: true })
-    nextTick(measureSide)
-})
-window.addEventListener('resize', measureSide)
+const { sideEl, sideScroll, measureSide } = useGemSideScroll() // 電腦版右欄的捲動偵測
+// 平板：合成表打開時捲到它的位置
 watch(showRecipes, (open) => {
     if (open) nextTick(() => document.getElementById('gt-recipes')?.scrollIntoView({ block: 'start' }))
 })
@@ -373,37 +375,10 @@ const recipeMeta = computed(() => {
     return n ? `${n} 種可合成` : ''
 })
 
-// 電腦版（所有模式）：右上頁籤（操作／商店／圖鑑；環形接力多一個戰況）；沒有的頁籤（例：出怪中沒有商店）自動退回「操作」
-const playersOpen = ref(false) // 環形接力：左側玩家抽屜
-// 環形接力（電腦版）：合成表放左欄，右上頁籤就不再有「圖鑑」
-const relayCodexLeft = computed(() => !!view.value?.relay && isLg.value && !!view.value?.board)
-// 環形接力（電腦版）沒有完整預告卡：建造時在標題列波次後面寫一句下一波是什麼，例「螞蟻 10・胡蜂 5（會飛）」
-const waveBrief = computed(() => {
-    const v = view.value
-    const n = v?.nextWave
-    if (!relayCodexLeft.value || v.phase !== 'build' || !n || !state.catalog) return null
-    const info = type => state.catalog.monsters.find(m => m.id === type)
-    const groups = n.groups ?? []
-    const body = n.test ? '巨獸（不扣血，盡量打滿傷害）' : groups.map(g => `${info(g.type)?.name ?? g.type} ${g.count}${info(g.type)?.flying ? '（會飛）' : ''}`).join('・')
-    const towers = v.me?.towers ?? []
-    const warn = groups.some(g => info(g.type)?.flying) && towers.length && !towers.some(t => canHitAir(t.kind, state.catalog)) ? '塔都打不到空中！' : ''
-    return { body, warn, text: `下一波：${body}${warn ? `　${warn}` : ''}` }
-})
-const relayTab = ref('build')
-const relayTabs = computed(() => {
-    const me = view.value?.me
-    const canShop = view.value?.phase === 'build' && !!me && !me.out
-    return [
-        { id: 'build', label: '操作' },
-        ...(canShop ? [{ id: 'shop', label: '商店', dot: shopAfford.value }] : []),
-        ...(relayCodexLeft.value ? [] : [{ id: 'codex', label: '圖鑑', dot: readyFavs.value > 0 }]),
-        ...(view.value?.relay ? [{ id: 'stats', label: '戰況' }] : []),
-    ]
-})
-const relayPanelTab = computed(() => {
-    if (!view.value?.board || !isWide.value) return ''
-    return relayTabs.value.some(t => t.id === relayTab.value) ? relayTab.value : 'build'
-})
+// 版面分頁狀態：電腦版右上頁籤、手機分頁、平板圖鑑、玩家抽屜、更多選單
+const {
+    showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, relayCodexLeft, relayTabs, relayPanelTab,
+} = useGemRoomTabs({ view, catalog: () => state.catalog, playerId: () => roomState.myPlayerId, isWide, isLg, readyFavs })
 // 整體地圖（左下角）：主地圖目前看到的範圍；點小地圖跳過去
 const mapCamera = ref(null)
 function onMiniGoto({ zone, x, y }) {
@@ -424,15 +399,16 @@ const myJob = computed(() => {
     const live = builders.value?.builders?.find(b => b.id === roomState.myPlayerId)
     return { ...mineView.job, p: mineView.job.started ? (live?.p ?? mineView.job.p) : 0 }
 })
+const nameOf = id => view.value?.names?.[id] ?? '玩家'
 const teamRows = computed(() => {
     const v = view.value
     if (!v) return []
     return v.playerIds.map((id, i) => {
-        const p = v.players[id]
-        const status = v.phase === 'build'
-            ? (p.ready ? '已準備' : p.resolved ? '還在調整' : `放置 ${p.placed}／${state.catalog.gemsPerRound}`)
-            : `擊殺金 ${(frame.value?.players[id]?.earned ?? 0)}`
-        return { id, mark: PLAYER_MARKS[i % PLAYER_MARKS.length], name: `${nameOf(id)}${id === roomState.myPlayerId ? '（我）' : ''}`, status, alert: false }
+        const online = !offlineIds.value.has(id)
+        let status = `擊殺金 ${(frame.value?.players[id]?.earned ?? 0)}`
+        let alert = false
+        if (v.phase === 'build') ({ text: status, alert } = buildStatusText(v.players[id], state.catalog, { online }))
+        return { id, mark: PLAYER_MARKS[i % PLAYER_MARKS.length], name: `${nameOf(id)}${id === roomState.myPlayerId ? '（我）' : ''}`, status, alert, offline: !online }
     })
 })
 
@@ -443,31 +419,7 @@ function stepPlayer(d) {
     watchMap(ids[(ids.indexOf(view.value.watching) + d + ids.length) % ids.length])
 }
 
-// 手機（<640px，同 Tailwind 的 max-sm）：地圖固定在上方，下面用分頁切換操作區。
-// 分頁只靠 max-sm: 的 class 隱藏，電腦與平板的畫面不受影響
-const phoneQuery = window.matchMedia('(max-width: 639px)')
-const isPhone = ref(phoneQuery.matches)
-const onPhoneChange = (e) => { isPhone.value = e.matches }
-phoneQuery.addEventListener('change', onPhoneChange)
-const PHONE_TABS = [
-    { id: 'place', label: '放置' },
-    { id: 'tower', label: '塔' },
-    { id: 'recipes', label: '圖鑑' },
-    { id: 'shop', label: '商店' },
-    { id: 'status', label: '戰況' },
-]
-const phoneTab = ref('place')
-const phoneShow = (...tabs) => (tabs.includes(phoneTab.value) ? '' : 'max-sm:hidden')
-const menuOpen = ref(false)
-// 商店分頁的提示點：品質升級或補血買得起（跟電腦版右欄「商店」頁簽的點同一個條件）
-const shopAfford = computed(() => {
-    const me = view.value?.me
-    if (view.value?.phase !== 'build' || !me || me.out) return false
-    const quality = state.catalog.qualityCosts[me.quality - 1]
-    const lives = view.value.players[roomState.myPlayerId]?.lives ?? 0
-    const life = !view.value.nextWave?.test && lives < view.value.maxLives && me.gold >= me.lifeCost
-    return (!!quality && me.gold >= quality) || life
-})
+// 手機（<640px）：地圖固定在上方，下面用分頁切換操作區（PHONE_TABS）；分頁只靠 max-sm: 的 class 隱藏，電腦與平板不受影響
 
 // 傷害測試紀錄彈窗：加賽打完、回到建造階段時，有新的紀錄就自動打開一次
 // （最後一場直接看結算畫面，不另外跳）。中途加入的人不補跳已經打完的紀錄
@@ -479,50 +431,43 @@ watch(() => [view.value?.testLog?.rounds?.length ?? 0, view.value?.phase], ([cou
     if (phase === 'build' || phase === 'finished') testLogSeen = Math.max(testLogSeen ?? 0, count)
 })
 
+const showNickname = ref(false)
+const overlayNickname = ref('')
+const nickEl = ref(null)
+watch(showNickname, (on) => { if (on) nextTick(() => nickEl.value?.focus()) })
+// 暫停視窗：開啟時焦點落在「繼續遊戲」
+const resumeEl = ref(null)
+watch(() => view.value?.paused, (on) => { if (on) nextTick(() => resumeEl.value?.focus()) })
 // 遊戲畫面（地圖）是否正在顯示；條件跟 template 的 <main class="gt-game"> 一致
 const showGame = computed(() => !state.loading && !state.kicked && !(state.error && !roomState.room)
     && !showNickname.value && view.value?.phase !== 'waiting' && !!view.value?.board && !!state.catalog)
+// 「更多」選單的鍵盤操作：打開時 focus 第一項、上下鍵移動、Esc 關閉並把焦點還給按鈕
+const menuBtnEl = ref(null)
+const menuEl = ref(null)
+const menuItems = () => [...(menuEl.value?.querySelectorAll('[role=menuitem]') ?? [])]
+function openMenu() {
+    menuOpen.value = true
+    nextTick(() => menuItems()[0]?.focus())
+}
+function closeMenu() {
+    menuOpen.value = false
+    nextTick(() => menuBtnEl.value?.focus())
+}
+function moveMenu(d) {
+    const items = menuItems()
+    if (!items.length) return
+    items[(items.indexOf(document.activeElement) + d + items.length) % items.length].focus()
+}
+// 選了項目：選單收起（焦點交給接著打開的視窗，不還給按鈕）
 function menuAction(fn) {
     menuOpen.value = false
     fn()
 }
 
-const showNickname = ref(false)
-const overlayNickname = ref('')
-
-// ── 選取狀態 ─────────────────────────────────────────────────────
-const selectedSlot = ref(null)
-const selectedId = ref(null)
-const swapFrom = ref(null)
-
-const pending = computed(() => view.value?.me?.pending ?? [])
-const activeSlot = computed(() => (
-    pending.value.some(g => g.slot === selectedSlot.value) ? selectedSlot.value : pending.value[0]?.slot ?? null
-))
+// ── 選取狀態（useGemSelection）────────────────────────────────────
 // 只有在自己的地圖上才能放甜點；看別人的地圖時是唯讀
 const mine = computed(() => view.value?.watching === myId.value)
 const watchingName = computed(() => view.value?.names?.[view.value.watching] ?? '玩家')
-const pendingGem = computed(() => (
-    view.value?.phase === 'build' && mine.value ? pending.value.find(g => g.slot === activeSlot.value) ?? null : null
-))
-
-function clearSelection() {
-    selectedId.value = null
-    swapFrom.value = null
-}
-
-function onCell(x, y) {
-    if (activeSlot.value === null || !mine.value) return
-    if (builderMode.value) {
-        // 連點最多 5 顆：每次挑一顆還沒排進去的甜點
-        const me = view.value?.builders?.find(b => b.id === myId.value)
-        const used = new Set([me?.job?.slot, ...(me?.queue ?? []).map(q => q.slot)])
-        const slot = me?.job?.type === 'build' ? pending.value.find(g => !used.has(g.slot))?.slot : activeSlot.value
-        if (slot != null) buildAt(slot, x, y)
-    }
-    else place(activeSlot.value, x, y)
-}
-
 const boardRef = ref(null)
 // 取消目前的工作：伺服器取消的同時，前端預測的建造者也停在原地
 function cancelMyJob() {
@@ -535,6 +480,16 @@ function demolishTower(id) {
     if (t) boardRef.value?.predictDemolish?.(t)
     demolish(id)
 }
+const selection = useGemSelection({
+    view, catalog: () => state.catalog, mine, builderMode, myId, playSfx,
+    actions: { place, buildAt, swap, combine },
+})
+const {
+    selectedId, swapFrom, combinePick, combineChoices, activeSlot, pendingGem,
+    clearSelection, onCell, onSelectSlot, onTower, onCombine, chooseCombineAt, cancelCombinePick,
+} = selection
+const startSwap = id => { swapFrom.value = id }
+const cancelSwap = () => { swapFrom.value = null }
 const armedCell = ref(null)
 function placeArmed() {
     const c = armedCell.value
@@ -542,129 +497,16 @@ function placeArmed() {
     if (c) onCell(c.x, c.y)
 }
 
-function onSelectSlot(slot) {
-    selectedSlot.value = slot
-    playSfx('click')
-}
-
-function onTower(tower) {
-    if (combinePick.value) {
-        if (combinePick.value.ids.includes(tower.id)) chooseCombineAt(tower.id)
-        else playSfx('click')
-        return
-    }
-    if (swapFrom.value && tower.kind === 'stone') {
-        swap(swapFrom.value, tower.id)
-        clearSelection()
-        return
-    }
-    selectedId.value = tower.id
-    playSfx('click')
-}
-
-// 合成：材料不只一座時，讓玩家選「合成後的塔出現在哪一座材料的位置」（點地圖上金框的塔，或點上方的按鈕）
-const combinePick = ref(null) // { recipeId, ids, name }
-const combineChoices = computed(() => {
-    const cp = combinePick.value
-    if (!cp) return []
-    return cp.ids.map(id => view.value?.towers.find(t => t.id === id)).filter(Boolean)
+// ── 抬頭資訊（useGemHud）──────────────────────────────────────────
+const {
+    lives, livesLow, hurt, gold, readyStat, phaseHint, waveNumber, waveBrief, secondsLeft, ring,
+} = useGemHud({
+    view, frame, catalog: () => state.catalog, clockOffset: () => state.clockOffset,
+    playerId: () => roomState.myPlayerId, myId, builderMode, relayCodexLeft,
 })
-function onCombine(recipeId) {
-    const r = view.value?.me?.recipes?.find(x => x.id === recipeId)
-    const ids = r?.towerIds ?? []
-    if (ids.length <= 1) {
-        combine(recipeId, ids[0])
-        clearSelection()
-        return
-    }
-    selectedId.value = null
-    combinePick.value = { recipeId, ids, name: state.catalog?.specials?.[state.catalog.recipes.find(x => x.id === recipeId)?.result]?.name ?? '特殊塔' }
-}
-function chooseCombineAt(towerId) {
-    const cp = combinePick.value
-    if (!cp) return
-    combinePick.value = null
-    combine(cp.recipeId, towerId)
-    clearSelection()
-}
-function cancelCombinePick() { combinePick.value = null }
-// 材料變了（回合結束、還原、別人的地圖）就取消選位置
-watch(() => view.value?.me?.recipes, (rs) => {
-    const cp = combinePick.value
-    if (cp && !rs?.some(r => r.id === cp.recipeId)) combinePick.value = null
-})
-watch(() => view.value?.phase, () => { combinePick.value = null })
-
-// ── 抬頭資訊 ─────────────────────────────────────────────────────
-// 血量顯示自己的；觀戰者顯示正在看的玩家
-const livesOwner = computed(() => (view.value?.me ? roomState.myPlayerId : view.value?.watching))
-const lives = computed(() => frame.value?.players[livesOwner.value]?.lives ?? view.value?.players[livesOwner.value]?.lives ?? 0)
-// 血量剩 30% 以下：愛心變色並跳動；每次扣血閃一下（動畫在 prefers-reduced-motion 時關掉，顏色變化仍在）
-const livesLow = computed(() => lives.value > 0 && !!view.value?.maxLives && lives.value / view.value.maxLives <= 0.3)
-const hurt = ref(false)
-let hurtTimer = null
-watch(lives, (now, before) => {
-    if (before === undefined || now >= before) return
-    hurt.value = true
-    clearTimeout(hurtTimer)
-    hurtTimer = setTimeout(() => { hurt.value = false }, 700)
-})
-// 建造階段：還沒按準備的真人有幾位（電腦控制的區域與已出局的不算）
-const readyStat = computed(() => {
-    const v = view.value
-    if (!v || v.phase !== 'build') return { done: 0, total: 0 }
-    const skip = new Set((v.relay?.zones ?? []).filter(z => z.bot || z.left).map(z => z.id))
-    const ids = (v.playerIds ?? []).filter(id => !skip.has(id) && !v.players[id]?.out)
-    return { done: ids.filter(id => v.players[id]?.ready).length, total: ids.length }
-})
-const gold = computed(() => (view.value?.me?.gold ?? 0) + (frame.value?.players[myId.value]?.earned ?? 0))
-// 標題列正中間的步驟提示
-const phaseHint = computed(() => {
-    const v = view.value
-    const me = v?.me
-    if (v?.phase === 'wave') return { tag: v.nextWave?.test ? '傷害測試' : '出怪中', text: '點地圖上的塔看傷害與戰績' }
-    if (v?.phase !== 'build') return null
-    if (!me) return { tag: '觀戰', text: '建造階段，等玩家準備' }
-    if (me.out) return { tag: '已出局', text: '可以切換看其他人的地圖' }
-    if (me.pending.length && builderMode.value) return { tag: '建造階段', text: `選一顆、點地圖，建造者會走過去蓋（右鍵移動）；還剩 ${me.pending.length} 顆` }
-    if (me.pending.length) return { tag: '建造階段', text: `點地圖放下 ${me.pending.length} 顆甜點，最後選 1 顆留下` }
-    if (me.choosing) return { tag: '建造階段', text: '選 1 顆留下，其餘變成餅乾牆' }
-    const tail = readyStat.value.total > 1 ? `（${readyStat.value.done}／${readyStat.value.total} 已準備）` : ''
-    if (me.ready) return { tag: '已準備', text: `等待其他玩家${tail}` }
-    return { tag: '建造完成', text: `逛逛商店，準備好就開始出怪${tail}` }
-})
-const waveNumber = computed(() => view.value?.nextWave?.number ?? view.value?.wave ?? 0)
-
-// 結算畫面的文字與統計在 components/GemResult.vue
-const nameOf = id => view.value?.names?.[id] ?? '玩家'
-
-
-// 只在有倒數時更新時間：波次中不必每 250ms 重繪整頁
-const nowTick = ref(Date.now())
-const clock = setInterval(() => { if (view.value?.buildEndsAt) nowTick.value = Date.now() }, 250)
-const secondsLeft = computed(() => {
-    const ends = view.value?.buildEndsAt
-    if (!ends) return null
-    return Math.max(0, Math.ceil((ends - (nowTick.value + state.clockOffset)) / 1000))
-})
-
-// 準備鈕外圈：建造倒數剩下的比例；沒有倒數時為 null（整圈）
-const ring = computed(() => {
-    const total = view.value?.options?.buildSeconds
-    return secondsLeft.value !== null && total ? Math.min(1, secondsLeft.value / total) : null
-})
-
 useGemTdCues({ view: () => state.view, frame, myId: () => roomState.myPlayerId, secondsLeft })
 
 // ── 通知 ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 2600) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
-
 watch(() => state.error, (message) => {
     if (!message || !roomState.room) return
     boardRef.value?.stopPrediction?.() // 伺服器沒接受的指令：預測的建造者別再往前走
@@ -678,7 +520,6 @@ watch(() => state.notice, (message) => {
     playSfx('notice')
     clearNotice()
 })
-watch(() => view.value?.watching, clearSelection)
 // 手機：點到塔就切到「塔」分頁，取消選取就回「放置」；挑選保留的甜點時留在「放置」
 watch(selectedId, (id) => {
     if (id !== null && relayPanelTab.value) relayTab.value = 'build' // 點了塔，回到「操作」頁才看得到它的資訊
@@ -695,145 +536,40 @@ watch(() => view.value?.phase, (phase, before) => {
     if (phase === 'build' && before === 'waiting') guide.autoOpen()
 })
 
-// ── 鍵盤快捷鍵（按鍵表見 useGemTdKeys.js 的 KEY_HELP）────────────
-// 每個按鍵只在對應按鈕看得到、按得下去時才動作，條件跟 GemPanel 一致
-const DIGITS = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3, Numpad5: 4 }
+// ── 斷線 ─────────────────────────────────────────────────────────
+// 斷線後整個遊戲畫面 inert 並蓋上「重新連線中」；重連後收到新的 gt:state 才移除（保險：連上 6 秒後一律移除）
+const offline = ref(false)
+let offlineTimer = null
+watch(() => roomState.connected, (on) => {
+    clearTimeout(offlineTimer)
+    if (!on) { offline.value = true; return }
+    offlineTimer = setTimeout(() => { offline.value = false }, 6000)
+})
+watch(() => state.view, () => {
+    if (roomState.connected) { offline.value = false; clearTimeout(offlineTimer) }
+})
+// 斷線期間的操作不會送出（useGemTd 的 act）：提示玩家
+watch(dropped, () => showToast('連線中斷，這個操作沒有送出', 'error'))
 
-function freshRows() {
-    const me = view.value?.me
-    return (me?.fresh ?? []).map(f => ({ ...f, tower: me.towers.find(t => t.id === f.id) })).filter(f => f.tower)
-}
-
-function handleKey(code, e) {
-    const v = view.value
-    const me = v.me
-    const catalog = state.catalog
-    const building = v.phase === 'build' && mine.value && me && !me.out
-    const selected = v.towers.find(t => t.id === selectedId.value)
-
-    if (code in DIGITS) {
-        if (!building) return false
-        const i = DIGITS[code]
-        if (me.pending.length) {
-            // 五格位置固定（放下的格子留著顯示「已放」），按鍵對應格子位置
-            const g = me.pending.find(p => p.slot === i)
-            if (g) onSelectSlot(g.slot)
-            return true
-        }
-        if (me.choosing) {
-            const f = freshRows()[i]
-            if (f) onTower(f.tower)
-            return true
-        }
-        return false
-    }
-
-    switch (code) {
-    case 'KeyK':
-    case 'KeyM': {
-        if (!building || !me.choosing) return false
-        const f = freshRows().find(r => r.id === selectedId.value)
-        if (!f) return false
-        if (code === 'KeyK') keep(f.id)
-        else if (f.mergeGain) merge(f.id)
-        else return false
-        clearSelection()
-        return true
-    }
-    case 'KeyR':
-        if (!building || !me.resolved || me.ready) return false
-        ready()
-        return true
-    case 'KeyZ':
-        if (!building || !me.canUndo) return false
-        undo()
-        clearSelection()
-        return true
-    case 'KeyU': {
-        if (!building) return false
-        const cost = catalog.qualityCosts[me.quality - 1]
-        if (cost && me.gold >= cost) upgradeQuality()
-        return true
-    }
-    case 'KeyD':
-        if (!building || !me.canReroll) return false
-        if (me.gold >= me.rerollCost) reroll()
-        return true
-    case 'KeyS':
-        if (swapFrom.value) { swapFrom.value = null; return true }
-        if (!building || !selected || selected.kind === 'stone' || selected.fresh || (selected.owner && selected.owner !== myId.value)) return false
-        if (me.gold >= catalog.swapCost) swapFrom.value = selected.id
-        return true
-    case 'Delete':
-    case 'Backspace':
-        if (!building || selected?.kind !== 'stone' || swapFrom.value || (!builderMode.value && selected.owner && selected.owner !== myId.value)) return false
-        if (builderMode.value) demolishTower(selected.id)
-        else removeStone(selected.id)
-        clearSelection()
-        return true
-    case 'KeyB':
-        if (relayCodexLeft.value) return false // 合成表一直開在左欄
-        if (inGame.value && relayPanelTab.value) { relayTab.value = relayPanelTab.value === 'codex' ? 'build' : 'codex'; return true }
-        if (!inGame.value || isWide.value) return false
-        if (isPhone.value) phoneTab.value = phoneTab.value === 'recipes' ? 'place' : 'recipes'
-        else showRecipes.value = !showRecipes.value
-        return true
-    case 'KeyC': // 合作迷宮：鏡頭回到我的建造者；Shift＋C 切換持續跟隨
-        if (!builderMode.value || view.value.relay) return false
-        boardRef.value?.focusMine?.(e.shiftKey)
-        return true
-    case 'KeyV': {
-        const ids = v.playerIds ?? []
-        if (ids.length < 2 || isCoop.value) return false
-        watchMap(ids[(ids.indexOf(v.watching) + 1) % ids.length])
-        return true
-    }
-    case 'KeyF':
-        // 環形接力：F 是整圈視角（倍速用標題列的按鈕）
-        if (v.relay) { boardRef.value?.fit?.(); return true }
-        if (!roomState.isHost) return false
-        setSpeed(nextSpeed(v.speed))
-        return true
-    case 'KeyQ':
-    case 'KeyW': {
-        if (v.phase !== 'wave' || v.relay || !mine.value || me?.out) return false
-        castSkill(code === 'KeyQ' ? 'freeze' : 'stun')
-        return true
-    }
-    case 'KeyP':
-        if (!isSolo.value || (v.phase !== 'build' && v.phase !== 'wave')) return false
-        setPaused(!v.paused)
-        return true
-    case 'Tab': {
-        // 環形接力（電腦版）：開關左側的玩家列；窄螢幕沒有抽屜，維持依序切換區域
-        if (!v.relay) return false
-        if (isLg.value) { playersOpen.value = !playersOpen.value; return true }
-        const ids = v.playerIds ?? []
-        if (ids.length < 2) return false
-        watchMap(ids[(ids.indexOf(v.watching) + (e.shiftKey ? ids.length - 1 : 1)) % ids.length])
-        return true
-    }
-    case 'KeyH':
-        guide.open()
-        return true
-    case 'Escape':
-        if (playersOpen.value) { playersOpen.value = false; return true }
-        if (showRecipes.value) { showRecipes.value = false; return true }
-        if (combinePick.value) { cancelCombinePick(); return true }
-        if (myJob.value) { cancelMyJob(); return true }
-        if (swapFrom.value || selectedId.value !== null) { clearSelection(); return true }
-        return false
-    default:
-        return false
-    }
-}
-
+// ── 鍵盤快捷鍵（useGemHotkeys）────────────────────────────────────
+const { handleKey } = useGemHotkeys({
+    view, catalog: () => state.catalog, myId, mine, isSolo, isCoop, isWide, isLg, isPhone, builderMode, relayCodexLeft, inGame,
+    selection, myJob, boardRef, guide,
+    isHost: computed(() => roomState.isHost),
+    layout: { relayTab, relayPanelTab, phoneTab, showRecipes, playersOpen, menuOpen },
+    actions: {
+        keep, merge, ready, undo, upgradeQuality, reroll, removeStone, demolishTower, cancelMyJob,
+        watch: watchMap, setSpeed, castSkill, setPaused,
+    },
+})
 const { hasKeyboard } = useGemTdKeys(handleKey, () => (
-    !guide.show.value && !showTestLog.value && !confirmDlg.value && !!state.catalog && ['build', 'wave'].includes(view.value?.phase)
+    !guide.show.value && !showTestLog.value && !confirmState.value.open && !!state.catalog && ['build', 'wave'].includes(view.value?.phase)
 ))
 
 // ── 進出房間 ─────────────────────────────────────────────────────
+let lastNickname = ''
 function enter(nickname) {
+    lastNickname = nickname
     saveNickname(nickname)
     connect(
         String(route.query.id).toUpperCase(),
@@ -841,6 +577,12 @@ function enter(nickname) {
         route.query.create === '1',
         Number(route.query.max) || 4,
     )
+}
+
+// 「無法進入房間」的重試（最常見的原因是伺服器冷啟動逾時）
+function retryEnter() {
+    if (lastNickname) enter(lastNickname)
+    else showNickname.value = true
 }
 
 function joinWithNickname() {
@@ -855,46 +597,37 @@ function goLobby() {
     router.push({ name: 'gem-td' })
 }
 
-// 遊戲內的確認視窗（取代瀏覽器的 confirm）
-const confirmDlg = ref(null)
-let confirmAction = null
-function ask(dialog, action) {
-    confirmDlg.value = dialog
-    confirmAction = action
-}
-function confirmYes() {
-    const action = confirmAction
-    confirmNo()
-    action?.()
-}
-function confirmNo() {
-    confirmDlg.value = null
-    confirmAction = null
+// 遊戲內的確認視窗走共用的 useConfirm（外觀是 <GemConfirm />）
+async function goHome() {
+    const ok = await confirm({
+        title: '離開房間？',
+        message: showGame.value ? '離開後無法回到這局。' : '離開後要用房號重新加入。',
+        confirmText: '離開', cancelText: '留下來', danger: true,
+    })
+    if (ok) { await leaveRoom(); goLobby() }
 }
 
-function goHome() {
-    ask({
-        title: '離開房間？',
-        text: showGame.value ? '離開後無法回到這局。' : '離開後要用房號重新加入。',
-        confirmText: '離開', cancelText: '留下來', danger: true,
-    }, async () => { await leaveRoom(); goLobby() })
+async function handleFinish() {
+    const ok = await confirm({
+        title: '提早結束這局？', message: '所有玩家會直接進入結算畫面。',
+        confirmText: '結束這局', cancelText: '繼續玩', danger: true,
+    })
+    if (ok) finishNow()
 }
 
 const copied = ref(false)
 let copiedTimer = null
-function handleCopyLink() {
-    copyInviteLink()
+async function handleCopyLink() {
+    const ok = await copyInviteLink()
+    if (!ok) {
+        // 區網 http、iOS 權限被拒：不能假裝複製了，請玩家長按房號自己複製
+        showToast('瀏覽器不允許自動複製，請長按房號複製', 'error', 4000)
+        return
+    }
     showToast('邀請連結已複製', 'success')
     copied.value = true
     clearTimeout(copiedTimer)
     copiedTimer = setTimeout(() => { copied.value = false }, 2000)
-}
-
-function handleFinish() {
-    ask({
-        title: '提早結束這局？', text: '所有玩家會直接進入結算畫面。',
-        confirmText: '結束這局', cancelText: '繼續玩', danger: true,
-    }, finishNow)
 }
 
 // 等待大廳的設定摘要、快速設定、地圖選項在 components/GemLobby.vue
@@ -907,13 +640,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-    sideObserver?.disconnect()
-    window.removeEventListener('resize', measureSide)
-    wideQuery.removeEventListener('change', onWideChange)
-    phoneQuery.removeEventListener('change', onPhoneChange)
-    clearInterval(clock)
-    clearTimeout(_toastTimer)
-    clearTimeout(hurtTimer)
     clearTimeout(copiedTimer)
+    clearTimeout(offlineTimer)
 })
 </script>

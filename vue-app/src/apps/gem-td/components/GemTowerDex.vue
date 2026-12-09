@@ -31,7 +31,7 @@
                             :aria-expanded="tipKind === t.kind" :aria-describedby="`gt-dex-tip-${t.kind}`"
                             @click="tipKind = tipKind === t.kind ? null : t.kind" @blur="tipKind = null">
                             <GemIcon :kind="t.kind" :level="t.base ? level : 6" :size="32" />
-                            <b class="min-w-0 flex-1 truncate font-semibold text-(--gt-ink)">{{ t.base ? `Lv${level} ${catalog.levelNames[level - 1]}${t.name}` : t.name }}</b>
+                            <b class="min-w-0 flex-1 truncate font-semibold text-(--gt-ink)">{{ t.base ? gemName(catalog, t.kind, level) : t.name }}</b>
                         </button>
                         <button type="button" class="gt-star" :aria-pressed="isFav(t.kind)" :aria-label="`${isFav(t.kind) ? '取消最愛' : '加入最愛'}：${t.name}`" @click="toggleFav(t.kind)">{{ isFav(t.kind) ? '★' : '☆' }}</button>
                     </div>
@@ -54,7 +54,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue'
-import { GEM_ORDER, ingredientLabel, recipeProgress } from '../data/gems.js'
+import { GEM_ORDER, gemName, ingredientLabel, recipeProgress } from '../data/gems.js'
 import { useGemFavs } from '../composables/useGemFavs.js'
 import GemIcon from './GemIcon.vue'
 import GemStatBars from './GemStatBars.vue'
@@ -146,5 +146,5 @@ async function jump(key) {
     color: var(--gt-muted); font-size: 22px; line-height: 1; cursor: pointer;
 }
 @media (pointer: coarse) { .gt-chip { min-height: 44px; padding: 2px 12px; } .gt-star { width: 44px; height: 44px; } }
-.gt-star[aria-pressed="true"] { color: #E5B400; }
+.gt-star[aria-pressed="true"] { color: var(--gt-star); }
 </style>

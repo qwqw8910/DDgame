@@ -4,7 +4,7 @@
         <GemSection v-if="part !== 'stats'" title="隊伍血量" :meta="`${lives}／${view.maxLives}`" class="gt-card" aria-label="隊伍共用血量">
             <div class="h-2.5 overflow-hidden rounded-full bg-(--gt-line-soft)" role="progressbar" aria-label="隊伍共用血量"
                 :aria-valuenow="lives" aria-valuemin="0" :aria-valuemax="view.maxLives">
-                <div class="h-full rounded-full transition-[width] duration-300" :class="livesPct > 50 ? 'bg-[#3CCB72]' : livesPct > 25 ? 'bg-[#F2B233]' : 'bg-[#F0506E]'" :style="{ width: `${livesPct}%` }" />
+                <div class="h-full rounded-full transition-[width] duration-300" :class="lifeBarClass(livesPct)" :style="{ width: `${livesPct}%` }" />
             </div>
         </GemSection>
 
@@ -16,6 +16,7 @@
                     <span class="flex items-center gap-1.5">
                         <span class="size-2.5 shrink-0 rounded-full" :style="{ background: z.color }" aria-hidden="true" />
                         <span class="min-w-0 flex-1 truncate font-semibold text-(--gt-ink)">{{ z.label }}{{ z.label === z.name || z.bot ? '' : ` ${z.name}` }}{{ z.index === view.relay.myZone ? '（我）' : '' }}</span>
+                        <span v-if="z.offline" class="shrink-0 text-xs text-(--gt-faint)">離線</span>
                         <span v-if="z.gold !== null" class="shrink-0 text-xs font-semibold tabular-nums text-(--gt-ink)" :aria-label="`金幣 ${z.gold}`">💰{{ z.gold }}</span>
                     </span>
                     <span class="flex items-center gap-1 pl-4 text-xs leading-tight">
@@ -40,12 +41,12 @@
                     <tbody>
                         <tr v-for="r in statRows" :key="r.id" class="border-t border-(--gt-line-soft)">
                             <th scope="row" class="px-1 py-1 text-left font-semibold" :style="{ color: r.color }">{{ r.label }}</th>
-                            <td v-for="c in COLUMNS" :key="c.key" class="px-1 py-1" :class="r.top[c.key] ? 'font-black text-(--gt-ink)' : 'text-(--gt-text)'" :title="`${c.tip}：${r[c.key].toLocaleString()}`">{{ compact(r[c.key]) }}</td>
+                            <td v-for="c in COLUMNS" :key="c.key" class="px-1 py-1" :class="r.top[c.key] ? 'font-black text-(--gt-ink)' : 'text-(--gt-text)'" :title="`${c.tip}：${r[c.key].toLocaleString()}`">{{ formatBig(r[c.key]) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p class="m-0 mt-1.5 text-xs leading-snug text-(--gt-muted)">傳後援＝從自己區漏出去；補救＝在自己區打死別區傳來的蟲；漏怪＝從自己區出口離場並扣到血。</p>
+            <p class="gt-note m-0 mt-1.5">傳後援＝從自己區漏出去；補救＝在自己區打死別區傳來的蟲；漏怪＝從自己區出口離場並扣到血。</p>
         </GemSection>
 
         <!-- 事件紀錄：最近幾筆 -->
@@ -57,15 +58,15 @@
         </GemSection>
 
         <button v-if="part !== 'rail' && isHost && view.relay.canBossWave" class="gt-btn gt-btn--small w-full" title="開發與測試用：直接放出一隻繞完整圈的首領，不推進波數、不發獎勵，這局不列入排行榜" @click="onBoss">首領波（測試）</button>
-        <GemConfirm :dialog="bossAsk" @confirm="confirmBoss" @cancel="bossAsk = null" />
     </div>
 </template>
 
 <script setup>
+import { formatBig } from '../data/format.js'
 import { computed, ref } from 'vue'
-import { zoneLabels, ZONE_COLORS } from '../data/gems.js'
+import { zoneLabels, ZONE_COLORS, buildStatusText, lifeBarClass } from '../data/gems.js'
 import GemSection from './GemSection.vue'
-import GemConfirm from './GemConfirm.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -74,6 +75,7 @@ const props = defineProps({
     myId: { type: String, default: '' },
     isHost: { type: Boolean, default: false },
     keys: { type: Boolean, default: false },
+    offlineIds: { type: Object, default: () => new Set() }, // 已斷線的玩家 id（Set）
     // 'all'：手機一次全放；'rail'：電腦左欄只放血量與玩家；'stats'：電腦右上「戰況」頁籤放統計與事件
     part: { type: String, default: 'all' },
 })
@@ -100,8 +102,7 @@ function statusOf(z) {
     const p = props.view.players[z.id]
     if (props.view.phase === 'build') {
         if (z.bot) return '電腦：開波時自動放牆'
-        if (p.ready) return '已準備'
-        return p.resolved ? '還在調整' : `放置 ${p.placed}／${props.catalog.gemsPerRound}`
+        return buildStatusText(p, props.catalog, { online: !props.offlineIds.has(z.id) }).text
     }
     return z.bot ? '電腦' : '防守中'
 }
@@ -115,6 +116,7 @@ const zoneRows = computed(() => zones.value.map(z => ({
     color: colorOf(z.index),
     name: props.view.names?.[z.id] ?? '玩家',
     status: statusOf(z),
+    offline: props.offlineIds.has(z.id),
     gold: goldOf(z),
 })))
 
@@ -136,18 +138,10 @@ const statRows = computed(() => {
 const events = computed(() => props.view.relay.events)
 const eventsNewestFirst = computed(() => [...events.value].reverse())
 
-function compact(n) {
-    if (n >= 1e8) return `${+(n / 1e8).toFixed(1)}億`
-    if (n >= 1e4) return `${+(n / 1e4).toFixed(1)}萬`
-    return String(n)
-}
-
-const bossAsk = ref(null)
-function onBoss() {
-    bossAsk.value = { title: '放出首領？', text: '一隻首領會繞完整圈。這是測試功能：不推進波數、不發獎勵，這局不列入排行榜。', confirmText: '放出首領', cancelText: '先不要' }
-}
-function confirmBoss() {
-    bossAsk.value = null
-    emit('boss-wave')
+// 確認視窗由頁面上的 <GemConfirm /> 顯示（共用 useConfirm）
+const confirm = useConfirm()
+async function onBoss() {
+    const ok = await confirm({ title: '放出首領？', message: '一隻首領會繞完整圈。這是測試功能：不推進波數、不發獎勵，這局不列入排行榜。', confirmText: '放出首領', cancelText: '先不要' })
+    if (ok) emit('boss-wave')
 }
 </script>
