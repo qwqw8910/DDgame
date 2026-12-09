@@ -93,8 +93,7 @@ test('白天：活人的轉頭、動作、添柴給所有人；丟東西依房�
   die(game, 'p10');
   assert.deepEqual(IX.interactionAudience(game, 'p9', 'throw', ALL, { target: 'p10' }), [], '目標已出局');
 
-  game.settings.throwMode = 'no-speaker';
-  assert.deepEqual(IX.interactionAudience(game, 'p9', 'throw', ALL, { target: 'p4' }), [], '不能丟正在發言的人');
+  assert.equal(IX.interactionAudience(game, 'p9', 'throw', ALL, { target: 'p4' }).length, 12, '正在發言的人也可以丟（樂趣互動）');
   assert.equal(IX.interactionAudience(game, 'p9', 'throw', ALL, { target: 'p5' }).length, 12, '丟別人沒問題');
   game.settings.throwMode = 'off';
   assert.deepEqual(IX.interactionAudience(game, 'p9', 'throw', ALL, { target: 'p5' }), [], '整場關閉');
@@ -200,7 +199,7 @@ test('冷卻：被丟棄的事件不會消耗冷卻', () => {
 test('房主設定：throwMode 白名單', () => {
   assert.equal(L.normalizeSettings({}).throwMode, 'all');
   assert.equal(L.normalizeSettings({ throwMode: 'off' }).throwMode, 'off');
-  assert.equal(L.normalizeSettings({ throwMode: 'no-speaker' }).throwMode, 'no-speaker');
+  assert.equal(L.normalizeSettings({ throwMode: 'no-speaker' }).throwMode, 'all', '舊的 no-speaker 退回 all');
   assert.equal(L.normalizeSettings({ throwMode: 'chaos' }).throwMode, 'all');
   const game = L.createLobby();
   L.setSettings(game, { throwMode: 'off' });

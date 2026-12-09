@@ -25,12 +25,6 @@ const TARGET_HIT_MS = 2000; // 同一目標 2 秒內只能被砸一次
 
 const uniq = ids => [...new Set(ids)];
 
-// 目前是不是在「發言」（輪流發言、PK、遺言、獵人開槍）
-function isSpeaking(game, id) {
-  if ((game.phase === 'speak' || game.phase === 'pk') && L.currentSpeakerId(game) === id) return true;
-  return (game.phase === 'lastwords' || game.phase === 'hunter') && game.actorId === id;
-}
-
 // 收件人 id 清單（空陣列 = 丟棄）。recipientIds：房內「玩家」（不含觀戰者）目前連線的 id。
 // opts：{ now, target }（target：丟東西的目標 id）
 function interactionAudience(game, senderId, kind, recipientIds, opts = {}) {
@@ -75,7 +69,6 @@ function interactionAudience(game, senderId, kind, recipientIds, opts = {}) {
     const t = L.seatOf(game, opts.target);
     const targetStanding = t && !t.alive && (game.phase === 'lastwords' || game.phase === 'hunter') && game.actorId === t.id;
     if (!t || t.left || (!t.alive && !targetStanding) || t.id === senderId) return [];
-    if (mode === 'no-speaker' && isSpeaking(game, t.id)) return [];
   }
   return everyone;
 }
@@ -126,5 +119,5 @@ function dispatch(game, senderId, kind, payload = {}, recipientIds = [], now = D
 
 module.exports = {
   EMOTES, THROW_ITEMS, KINDS, COOLDOWN_MS, TARGET_HIT_MS, GHOST_CHAT_MAX,
-  isSpeaking, interactionAudience, cooldownOk, dispatch,
+  interactionAudience, cooldownOk, dispatch,
 };

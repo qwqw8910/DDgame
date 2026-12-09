@@ -363,6 +363,26 @@ test('機器人補滿人數後可開局，winnerIds 不含機器人', () => {
   assert.deepEqual(g.winnerIds, []); // 贏的都是機器人 / 已離開者，不計分
 });
 
+test('夜晚回合與時長不受角色死活影響（女巫、預言家死了也照常走完整時間，不能從節奏猜出誰死）', () => {
+  // 回傳每一步 [步驟名, 時長 ms]（rng 取 0 → 抖動為 0，時長完全由設定決定）
+  const timeline = g => {
+    const out = [];
+    let now = g.endsAt;
+    while (g.phase === 'night') {
+      const cur = L.currentStep(g).step;
+      L.advance(g, zero, now);
+      out.push([cur, g.phase === 'night' ? g.endsAt - now : null]);
+      now = g.endsAt ?? now;
+    }
+    return out;
+  };
+  const alive = mk(R9); toNight1(alive);
+  const dead = mk(R9); toNight1(dead);
+  for (const role of ['seer', 'witch']) L.seatOf(dead, dead.seats.find(s => s.role === role).id).alive = false;
+  assert.deepEqual(L.buildView(dead, 'p1').night.steps, L.buildView(alive, 'p1').night.steps);
+  assert.deepEqual(timeline(dead), timeline(alive));
+});
+
 test('死因隱藏：夜晚死亡在結算前只公布「昨夜出局」，dawn 不含死因', () => {
   const g = mk(R6); toNight1(g);
   runNight(g, { wolves: wolfKill('p5'), witch: x => L.nightAct(x, 'p4', { poison: 'p6' }) });

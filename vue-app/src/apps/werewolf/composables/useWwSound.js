@@ -1,7 +1,7 @@
 // 月夜村莊 — 音效 / 環境音（Web Audio 即時合成，不需要任何音檔）
 // 音效（sfx）與環境音（夜：風 + 蟲鳴；晝：微風 + 鳥鳴）各自有開關與 0~1 音量，偏好存在 localStorage。
-// 注意：夜晚每一步的音效必須一致，不能因為輪到哪個角色而不同（否則會洩漏誰有能力），
-// 所以這裡只有「階段級」的音效，沒有角色專屬音。
+// 注意：音效只能依「公開的階段／回合開始」觸發，絕不能依角色的行動（做了什麼、有沒有做）而不同，
+// 否則會洩漏誰有能力。夜晚各回合的開場音（step_*）在回合開始時全員同步播放，與行動無關。
 import { ref, watch } from 'vue'
 
 const KEY = 'ww-sound'
@@ -134,6 +134,31 @@ const SFX = {
         tone(c, b, { freq: [260, 520], dur: 0.7, vol: 0.22, type: 'sawtooth', attack: 0.25 })
         tone(c, b, { freq: [520, 300], t0: 0.7, dur: 1.1, vol: 0.2, type: 'sawtooth', attack: 0.05 })
         tone(c, b, { freq: [262, 150], t0: 0.7, dur: 1.1, vol: 0.1, type: 'sine', attack: 0.05 })
+    },
+    // 夜晚各回合開場音：只在回合「開始」時播，全員同步、與有沒有行動無關（不洩漏誰有能力、做了什麼）
+    // 守衛：盾牌金屬撞擊 + 回響
+    step_guard: (c, b) => {
+        burst(c, b, { dur: 0.09, vol: 0.35, filter: ['highpass', 3000] })
+        tone(c, b, { freq: 392, dur: 0.9, vol: 0.2, type: 'square' })
+        tone(c, b, { freq: 588, t0: 0.02, dur: 0.7, vol: 0.12, type: 'triangle' })
+        tone(c, b, { freq: 784, t0: 0.02, dur: 0.5, vol: 0.08, type: 'sine' })
+    },
+    // 狼人：低吼 + 短嚎
+    step_wolves: (c, b) => {
+        burst(c, b, { dur: 0.5, vol: 0.3, filter: ['lowpass', 260] })
+        tone(c, b, { freq: [110, 80], dur: 0.5, vol: 0.28, type: 'sawtooth', attack: 0.08 })
+        tone(c, b, { freq: [330, 620], t0: 0.45, dur: 0.5, vol: 0.2, type: 'sawtooth', attack: 0.15 })
+        tone(c, b, { freq: [620, 360], t0: 0.95, dur: 0.8, vol: 0.18, type: 'sawtooth', attack: 0.03 })
+    },
+    // 女巫：藥水冒泡 + 閃光
+    step_witch: (c, b) => {
+        ;[0, 0.11, 0.2, 0.34, 0.44, 0.55].forEach((t0, i) => tone(c, b, { freq: [260 + i * 70, 520 + i * 110], t0, dur: 0.1, vol: 0.18, type: 'sine' }))
+        ;[1319, 1760, 2093].forEach((f, i) => tone(c, b, { freq: f, t0: 0.65 + i * 0.07, dur: 0.5, vol: 0.09, type: 'triangle' }))
+    },
+    // 預言家：水晶球鈴音
+    step_seer: (c, b) => {
+        ;[1568, 2093, 2637].forEach((f, i) => tone(c, b, { freq: f, t0: i * 0.12, dur: 1.1, vol: 0.12, type: 'sine', attack: 0.02 }))
+        tone(c, b, { freq: [2000, 3000], t0: 0.3, dur: 0.6, vol: 0.05, type: 'sine', attack: 0.2 })
     },
     // 天亮：清亮的上行鈴聲
     dawn: (c, b) => [784, 988, 1319].forEach((f, i) => tone(c, b, { freq: f, t0: i * 0.16, dur: 0.7, vol: 0.2, type: 'triangle' })),

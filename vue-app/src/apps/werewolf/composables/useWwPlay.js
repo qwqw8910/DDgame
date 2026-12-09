@@ -77,9 +77,6 @@ export function useWwPlay({ view, phase, me, myId, roomState, inPrelude, seatByI
         const s = seatById.value[id]
         if (phase.value !== 'lobby' && (!s || (!s.alive && view.value?.actorId !== id))) { showToast?.('這個人已經出局了', 'info'); return true }
         if (a.kind === 'throw') {
-            if (phase.value !== 'lobby' && throwMode.value === 'no-speaker' && (isSpeaker(id) || view.value?.actorId === id)) {
-                showToast?.('房主設定：不能丟正在發言的人', 'info'); return true
-            }
             if (remaining('throw')) { aim.value = null; return true }
             api.sendThrow(a.item, id); mark('throw')
         } else {
