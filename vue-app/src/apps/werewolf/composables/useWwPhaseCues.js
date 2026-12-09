@@ -4,6 +4,7 @@
 //  參數都是 computed / getter；回傳給模板用的 lidKey、lidText、banner、edgeFlash。
 // ================================================================
 import { ref, watch, onBeforeUnmount, onUnmounted } from 'vue'
+import { NIGHT_STEPS } from '../data/constants.js'
 
 export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify }) {
   const { play, setAmbient, stopAll } = sound
@@ -33,15 +34,38 @@ export function useWwPhaseCues({ phase, view, me, myId, iWon, isNight, remaining
   })
 
   // 階段橫幅：天黑 / 天亮 / 投票（剛進房或重連不播）。有眼皮轉場時等眼睛睜開再浮現
+  // 每個階段一開始都有大字說明「現在是什麼狀況」（全員同一句，不含私密資訊）
+  const seatName = (id) => { const s = (view.value?.seats ?? []).find(x => x.id === id); return s ? `${s.seatNo} 號 ${s.nickname}` : '' }
+  function showBanner(next) { banner.value = next && { dur: 3600, delay: 0, ...next, key: ++_bannerKey } }
   watch(phase, (p, old) => {
     if (p === 'lobby' || p === 'finished') { banner.value = null; return }
-    if (!old || old === 'lobby') return
-    const round = view.value?.round
-    const next = p === 'night' ? { icon: '🌙', text: `第 ${round} 夜`, delay: old === 'dealing' ? 0 : 1400 }
-      : p === 'dawn' ? { icon: '☀️', text: `第 ${round} 天`, delay: 1400 }
-        : p === 'vote' ? { icon: '🗳️', text: '開始投票', delay: 0 }
-          : null
-    banner.value = next && { ...next, key: ++_bannerKey }
+    if (!old || old === 'lobby') {
+      // 開局發牌要提示；剛進房或重連不播
+      if (p === 'dealing' && old === 'lobby') showBanner({ icon: '🃏', text: '發牌', sub: '請看你的身分牌，確認後按「我知道了」' })
+      return
+    }
+    const v = view.value
+    const round = v?.round
+    const lid = old === 'dealing' ? 0 : 1400 // 有眼皮轉場時等眼睛睜開
+    showBanner({
+      dealing: { icon: '🃏', text: '發牌', sub: '請看你的身分牌，確認後按「我知道了」' },
+      night: { icon: '🌙', text: `第 ${round} 夜・天黑請閉眼`, sub: '請關閉麥克風，依序喚醒各角色，等天亮', delay: lid },
+      dawn: { icon: '☀️', text: `第 ${round} 天・天亮了`, sub: '請大家睜眼，主持人公布昨夜結果', delay: 1400 },
+      lastwords: { icon: '🕯️', text: '遺言時間', sub: `${seatName(v?.actorId)} 正在留遺言，其他人請安靜聆聽` },
+      hunter: { icon: '🔫', text: '獵人開槍', sub: `${seatName(v?.actorId)} 決定要不要帶走一個人` },
+      speak: { icon: '🎤', text: '輪流發言', sub: '依座位順序發言，輪到你時會有提示，沒輪到請關麥' },
+      pk: { icon: '⚔️', text: 'PK 發言', sub: '平票的人再發言一次，之後重新投票' },
+      vote: { icon: '🗳️', text: '開始投票', sub: '點座位投給你認為是狼人的人，時間到會自動結算' },
+      exile: { icon: '🚪', text: '放逐結果', sub: '看看誰被大家投出去了' },
+    }[p] ?? null)
+  })
+
+  // 夜晚每個回合（守衛 / 狼人 / 女巫 / 預言家）開始時，大字說明現在輪到誰（不論你有沒有該角色，大家看到一樣的）
+  watch(() => (phase.value === 'night' && !inPrelude.value && view.value?.night?.step ? `${view.value.round}|${view.value.night.step}` : ''), (k) => {
+    if (!k) return
+    const info = NIGHT_STEPS[view.value.night.step]
+    if (!info) return
+    showBanner({ icon: '🌙', text: `${info.name}請睜眼`, sub: `${info.name}${info.doing}，其他人請繼續閉眼、保持安靜`, dur: 3000 })
   })
 
   // 倒數最後 5 秒：滴答聲（所有人同步，不分角色）

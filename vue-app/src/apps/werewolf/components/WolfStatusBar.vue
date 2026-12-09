@@ -14,6 +14,7 @@
                 {{ formatSeconds(remaining) }}
             </span>
         </div>
+        <p v-if="narration" :key="narration" class="m-0 w-full border-t border-hairline pt-1.5 text-lg font-semibold leading-snug text-heading">🎙️ {{ narration }}</p>
     </div>
 </template>
 
@@ -28,6 +29,7 @@ const props = defineProps({
     statusLabel: { type: String, required: true },
     statusHint: { type: String, required: true },
     remaining: { type: Number, required: true },
+    narration: { type: String, default: '' },
 })
 
 const aliveCount = computed(() => (props.view.seats ?? []).filter(s => s.alive).length)
