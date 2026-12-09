@@ -238,7 +238,7 @@ export function createCharacterKit() {
                 let eRx = 0, eRz = 0, eLx = 0, eLz = 0, eHop = 0, ePitch = 0, eYaw = 0, eEyes = 1
                 if (emote) {
                     emote.t += dt
-                    const e = emote.t, d = emote.name === 'point' ? 2 : 1.6
+                    const e = emote.t, d = emote.name === 'point' ? 2 : emote.name === 'toss' ? 0.85 : 1.6
                     if (e >= d) emote = null
                     else {
                         const env = Math.sin((e / d) * Math.PI)
@@ -249,6 +249,7 @@ export function createCharacterKit() {
                             case 'shrug': eRz = 0.8 * env; eLz = -0.8 * env; eRx = -0.4 * env; eLx = -0.4 * env; break
                             case 'laugh': ePitch = -0.32 * env; eHop = Math.abs(Math.sin(e * 14)) * 0.06 * env * pulse; eEyes = 1 - 0.7 * env; eRx = -0.5 * env; eLx = -0.5 * env; break
                             case 'nod': ePitch = Math.sin(e * 9) * 0.3 * env * pulse + 0.05 * env; break
+                            case 'toss': eRx = (-2.7 - aR[0]) * Math.min(1, env * 2.4); eRz = 0.1 * env; break // 丟東西／添柴：右手舉過頭甩出去
                             case 'shake': eYaw = Math.sin(e * 11) * 0.45 * env * pulse; break
                             case 'cheer': eRx = -2.7 * env; eLx = -2.7 * env; eRz = 0.3 * env; eLz = -0.3 * env; eHop = Math.abs(Math.sin(e * 9)) * 0.14 * env; break
                             default: break // point：手臂由上面的 pointing 處理

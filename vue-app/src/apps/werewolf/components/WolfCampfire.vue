@@ -450,7 +450,7 @@ watch(() => props.fxEvents, (evs) => {
         lastFxN = Math.max(lastFxN, e.n)
         if (e.kind === 'emote') sceneApi.playEmote(e.from, e.name, e.target)
         else if (e.kind === 'throw') sceneApi.throwItem(e.from, e.target, e.item)
-        else if (e.kind === 'fuel') sceneApi.fuel()
+        else if (e.kind === 'fuel') sceneApi.fuel(e.from)
     }
 })
 const applied = {}
