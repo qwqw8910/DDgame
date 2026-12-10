@@ -459,11 +459,12 @@
     /* 右欄內容比欄高：整欄接收滑鼠，滾輪在卡片之間的空隙也能捲（不會變成縮放地圖） */
     .gt-game--tabs .gt-side.gt-side--scroll { pointer-events: auto; }
     .gt-side-more { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; align-self: center; margin-top: auto; box-shadow: 0 4px 12px rgba(30, 15, 5, 0.35); }
-    .gt-game--tabs .gt-rail-top { flex: 1 1 0; max-height: none; }
-    .gt-game--tabs .gt-rail-top:last-child { flex: 0 1 auto; }
+    /* 上面（波次、玩家）依內容高度、最多佔一半多一點，剩下給合成表 */
+    .gt-game--tabs .gt-rail-top { flex: 0 1 auto; }
+    .gt-game--tabs .gt-rail-top:last-child { max-height: none; }
     /* 環形接力：整體地圖搬進最下面那一列的左邊；左欄只放合成表，排在左上「玩家」按鈕下面 */
     .gt-game--relay .gt-rail { top: 70px; }
-    .gt-game--relay .gt-rail-top { flex: 0 1 auto; }
+    .gt-game--relay .gt-rail-top { max-height: none; }
     .gt-game--relay .gt-tray-map { flex: 0 0 var(--gt-rail-w); align-self: stretch; display: flex; min-width: 0; padding-right: 12px; border-right: 2px solid var(--gt-line-soft); }
     .gt-game--relay .gt-tray-map > .gt-mini { flex: 1; min-width: 0; border: 0; box-shadow: none; background: none; backdrop-filter: none; }
     .gt-game--relay .gt-tray-map .gt-panel-body { height: 100%; display: flex; align-items: center; padding: 0 !important; }
@@ -488,6 +489,11 @@
       position: absolute; z-index: 3; left: 14px; right: 14px; bottom: 14px; width: auto;
       border: 2px solid var(--gt-ink); border-radius: 20px; background: rgba(255, 248, 246, 0.96); backdrop-filter: blur(8px);
       box-shadow: 0 5px 0 rgba(74, 44, 42, 0.35), 0 14px 26px rgba(30, 15, 5, 0.28);
+    }
+    /* 夠寬時右欄一路延伸到底（可以合成出現時少捲一點），托盤讓出右邊那一塊；再窄托盤會擠 */
+    @media (min-width: 1280px) {
+      .gt-game--tabs .gt-side { bottom: 14px; }
+      .gt-game--tabs .gt-tray { right: calc(var(--gt-side-w) + 28px); }
     }
     /* 浮動的卡片 */
     .gt-game--tabs .gt-panel, .gt-game--tabs .gt-card, .gt-game--tabs .gt-rtabs {

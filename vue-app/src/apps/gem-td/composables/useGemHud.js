@@ -3,7 +3,7 @@
 //  純搬移自 GemTdRoomPage：行為不變。含 250ms 時鐘，元件卸載時自動清除。
 // ================================================================
 import { ref, computed, watch, onUnmounted } from 'vue'
-import { canHitAir } from '../data/gems.js'
+import { canHitAir, MONSTER_TIPS } from '../data/gems.js'
 
 /**
  * @param {object} ctx
@@ -42,11 +42,30 @@ export function useGemHud({ view, frame, catalog, clockOffset, playerId, myId, b
 
   const gold = computed(() => (view.value?.me?.gold ?? 0) + (frame.value?.players[myId.value]?.earned ?? 0))
 
+  // 出怪中：標題列直接寫本波是什麼怪，右欄就不用再放一張卡；滑鼠移上去看完整內容與對策
+  function waveHint(v) {
+    const n = v.nextWave
+    const cat = catalog()
+    if (n?.test) return { tag: '傷害測試', text: '巨獸（不扣血，盡量打滿傷害）' }
+    const rows = (n?.groups ?? []).map((g) => {
+      const m = cat?.monsters.find(x => x.id === g.type)
+      const trait = g.trait ? cat?.traits[g.trait] : null
+      const parts = [`${m?.name ?? g.type} ${g.count} 隻`, `血量 ${g.hp}`]
+      if (g.armor) parts.push(`護甲 ${g.armor}`)
+      if (m?.flying) parts.push('會飛')
+      if (g.leak) parts.push(`漏掉扣 ${g.leak} 血`)
+      if (trait) parts.push(trait.name)
+      const tip = trait?.tip ?? MONSTER_TIPS[g.type] ?? ''
+      return { text: parts.join('，'), full: `${parts.join('，')}${trait ? `（${trait.desc}）` : ''}${tip ? `\n對策：${tip}` : ''}` }
+    })
+    return { tag: '本波怪物', text: rows.map(r => r.text).join('・'), title: rows.map(r => r.full).join('\n') }
+  }
+
   // 標題列正中間的步驟提示
   const phaseHint = computed(() => {
     const v = view.value
     const me = v?.me
-    if (v?.phase === 'wave') return { tag: v.nextWave?.test ? '傷害測試' : '出怪中', text: '點地圖上的塔看傷害與戰績' }
+    if (v?.phase === 'wave') return waveHint(v)
     if (v?.phase !== 'build') return null
     if (!me) return { tag: '觀戰', text: '建造階段，等玩家準備' }
     if (me.out) return { tag: '已出局', text: '可以切換看其他人的地圖' }

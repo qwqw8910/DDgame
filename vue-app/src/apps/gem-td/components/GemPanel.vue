@@ -196,8 +196,8 @@
             </template>
         </GemSection>
         <p v-if="swapFrom" class="m-0 text-(--gt-accent-ink)" :class="[tabClass('place', 'tower'), buildHide]" role="status">點一塊餅乾牆，塔會移到那裡。</p>
-        <!-- 出怪中沒有能做的事：告訴玩家右欄現在的用途，不留一整欄空白 -->
-        <GemSection v-if="phase === 'wave' && !selected && !recipes.length" title="塔的資訊" :class="tabClass('place', 'tower')">
+        <!-- 出怪中的本波怪物：寬螢幕寫在標題列（useGemHud 的 waveHint），這張卡只給放不下標題列提示的窄畫面 -->
+        <GemSection v-if="phase === 'wave' && !selected && !recipes.length" title="塔的資訊" class="xl:hidden" :class="tabClass('place', 'tower')">
             <p class="m-0 mb-2 text-(--gt-muted)">點地圖上的塔，可以在這裡看它的傷害、射程和戰績。</p>
             <h3 class="gt-heading">本波怪物</h3>
             <GemWaveTips :view="view" :catalog="catalog" />
