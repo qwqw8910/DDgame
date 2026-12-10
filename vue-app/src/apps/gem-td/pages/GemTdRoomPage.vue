@@ -364,10 +364,6 @@ const dockEl = ref(null)
 const trayPrevEl = ref(null)
 const sideTopEl = ref(null)
 const { sideEl, sideScroll, measureSide } = useGemSideScroll() // 電腦版右欄的捲動偵測
-// 平板：合成表打開時捲到它的位置
-watch(showRecipes, (open) => {
-    if (open) nextTick(() => document.getElementById('gt-recipes')?.scrollIntoView({ block: 'start' }))
-})
 const { readyFavCount } = useGemFavs()
 const readyFavs = computed(() => readyFavCount(view.value, state.catalog))
 const recipeMeta = computed(() => {
@@ -379,6 +375,10 @@ const recipeMeta = computed(() => {
 const {
     showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, relayCodexLeft, relayTabs, relayPanelTab,
 } = useGemRoomTabs({ view, catalog: () => state.catalog, playerId: () => roomState.myPlayerId, isWide, isLg, readyFavs })
+// 平板：合成表打開時捲到它的位置
+watch(showRecipes, (open) => {
+    if (open) nextTick(() => document.getElementById('gt-recipes')?.scrollIntoView({ block: 'start' }))
+})
 // 整體地圖（左下角）：主地圖目前看到的範圍；點小地圖跳過去
 const mapCamera = ref(null)
 function onMiniGoto({ zone, x, y }) {
