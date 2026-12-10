@@ -39,6 +39,15 @@
                         <span class="shrink-0 tabular-nums">{{ scoreText(s) }}</span>
                     </li>
                 </ul>
+                <p v-if="myScore !== null" class="m-0 flex justify-between gap-3 text-lg">
+                    <span>本局排行榜分數</span><b class="tabular-nums text-(--gt-ink)">{{ formatBig(myScore) }} 分</b>
+                </p>
+                <p v-else-if="!ranked" class="m-0 text-(--gt-muted)">這局不列入排行榜。</p>
+                <!-- 打開才抓資料：這時本局成績已經寫進去了 -->
+                <details class="gt-fold" @toggle="boardOpen = $event.target.open">
+                    <summary class="gt-heading !mb-1">排行榜<GemHeaderIcon name="chevron" class="gt-fold-arrow text-(--gt-muted)" /></summary>
+                    <GemLeaderboard v-if="boardOpen" :initial="view.result.relay ? 'relay' : 'single'" />
+                </details>
                 <p v-if="view.result.topTower && catalog" class="m-0 flex items-center gap-2">
                     <GemIcon :kind="view.result.topTower.kind" :level="view.result.topTower.level" :size="32" />
                     <span>最強的塔：{{ nameOf(view.result.topTower.owner) }} 的{{ topTowerName }}，打出 <span :title="view.result.topTower.damage.toLocaleString()">{{ formatBig(view.result.topTower.damage) }}</span> 傷害</span>
@@ -81,13 +90,14 @@
 
 <script setup>
 // ================================================================
-//  甜點守衛戰 — 結算畫面：勝負、各人成績、合作迷宮隊伍貢獻、最強的塔、本局指標、環形接力分區統計
+//  甜點守衛戰 — 結算畫面：勝負、各人成績、合作迷宮隊伍貢獻、排行榜分數與榜單、最強的塔、本局指標、環形接力分區統計
 // ================================================================
 import { computed, ref, nextTick, onMounted } from 'vue'
 import { formatBig } from '../data/format.js'
 import GemIcon from './GemIcon.vue'
 import GemHeaderIcon from './GemHeaderIcon.vue'
 import GemTestBoard from './GemTestBoard.vue'
+import GemLeaderboard from './GemLeaderboard.vue'
 import { PLAYER_MARKS, gemName, RESULT_WIN_IMAGE, RESULT_LOSE_IMAGE } from '../data/gems.js'
 
 const props = defineProps({
@@ -111,6 +121,10 @@ function setCollapsed(v) {
 onMounted(() => nextTick(() => actionsEl.value?.querySelector('button')?.focus()))
 
 const nameOf = id => props.view.names?.[id] ?? '玩家'
+
+const boardOpen = ref(false)
+const ranked = computed(() => Object.keys(props.view.result.rankScores ?? {}).length > 0)
+const myScore = computed(() => props.view.result.rankScores?.[props.myId] ?? null) // 觀戰者沒有分數
 
 const resultTitle = computed(() => {
     const r = props.view.result
