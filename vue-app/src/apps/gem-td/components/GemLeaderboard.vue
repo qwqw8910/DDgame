@@ -54,7 +54,10 @@ import { formatBig, formatTime } from '../data/format.js'
 
 const DIFFICULTIES = { easy: '簡單', normal: '普通', hard: '困難' }
 
-const board = ref('single')
+const props = defineProps({
+    initial: { type: String, default: 'single' }, // 'single' 或 'relay'：先顯示哪個榜
+})
+const board = ref(props.initial)
 const rows = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -100,7 +103,7 @@ async function load() {
     loading.value = true // 有快取時仍在背景更新；沒有快取才顯示骨架（見 template 的 !rows.length）
     error.value = ''
     try {
-        const res = await fetch(`${SERVER_URL}/api/gem-td/leaderboard${kind === 'relay' ? '?mode=relay' : ''}`, { signal: controller.signal })
+        const res = await fetch(`${SERVER_URL}/api/gem-td/leaderboard${kind === 'relay' ? '?mode=relay' : ''}`, { signal: controller.signal, cache: 'no-cache' })
         const data = await res.json()
         if (token !== reqId) return
         if (!res.ok) throw new Error(data.error || '讀取失敗')

@@ -5,6 +5,7 @@
 const C = require('../config');
 const R = require('../relay');
 const { findFullPath } = require('../pathing');
+const { score } = require('../leaderboard');
 const { boardOf, isCoop, isTeam, isRelay, isTestWave, isEndless, isLastWave } = require('./util');
 
 // 每個獎項取數值最大的玩家；全部都是 0 就沒有人得獎
@@ -142,6 +143,9 @@ function finishGame(game, winnerIds) {
   game.finishedAt = Date.now();
   game.result = buildResult(game, winnerIds);
   game.records = buildRecords(game, winnerIds); // 給排行榜用，不送給前端
+  // 結算畫面顯示的本局分數：跟榜上同一個算法；不列榜的局（中途結束、測試功能、合作迷宮）是空的
+  game.result.rankScores = Object.fromEntries(game.records.map(r => [r.playerId,
+    score({ reached_wave: r.reachedWave, damage_ratio: r.damageRatio, difficulty: r.difficulty })]));
   game.playtest = isCoop(game) ? buildPlaytestRecord(game, winnerIds) : null; // 合作迷宮試玩紀錄，index.js 寫檔
 }
 
