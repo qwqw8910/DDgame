@@ -39,16 +39,18 @@ export function useGemRoomTabs({ view, catalog, playerId, isWide, isLg, readyFav
     return (!!quality && me.gold >= quality) || life
   })
 
-  // 環形接力（電腦版）：合成表放左欄，右上頁籤就不再有「圖鑑」
+  // 電腦版（≥1024）：合成表固定放左欄，右上頁籤就不再有「圖鑑」
+  const codexLeft = computed(() => isLg.value && !!view.value?.board)
+  // 環形接力另外把波次預告收成標題列一行
   const relayCodexLeft = computed(() => !!view.value?.relay && isLg.value && !!view.value?.board)
-  // 電腦版（所有模式）：右上頁籤（操作／商店／圖鑑；環形接力多一個戰況）；沒有的頁籤（例：出怪中沒有商店）自動退回「操作」
+  // 電腦版（所有模式）：右上頁籤（操作／商店；環形接力多一個戰況；直放平板多一個圖鑑）；沒有的頁籤（例：出怪中沒有商店）自動退回「操作」
   const relayTabs = computed(() => {
     const me = view.value?.me
     const canShop = view.value?.phase === 'build' && !!me && !me.out
     return [
       { id: 'build', label: '操作' },
       ...(canShop ? [{ id: 'shop', label: '商店', dot: shopAfford.value }] : []),
-      ...(relayCodexLeft.value ? [] : [{ id: 'codex', label: '圖鑑', dot: readyFavs.value > 0 }]),
+      ...(codexLeft.value ? [] : [{ id: 'codex', label: '圖鑑', dot: readyFavs.value > 0 }]),
       ...(view.value?.relay ? [{ id: 'stats', label: '戰況' }] : []),
     ]
   })
@@ -57,5 +59,5 @@ export function useGemRoomTabs({ view, catalog, playerId, isWide, isLg, readyFav
     return relayTabs.value.some(t => t.id === relayTab.value) ? relayTab.value : 'build'
   })
 
-  return { showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, relayCodexLeft, relayTabs, relayPanelTab }
+  return { showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, codexLeft, relayCodexLeft, relayTabs, relayPanelTab }
 }

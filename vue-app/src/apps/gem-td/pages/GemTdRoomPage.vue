@@ -33,7 +33,7 @@
 
             <!-- 現在該做什麼：寬螢幕放在標題列正中間，一眼看到目前的步驟 -->
             <p v-if="showGame && phaseHint" class="gt-phase max-xl:hidden" role="status">
-                <span class="gt-phase-tag">{{ phaseHint.tag }}</span><span class="truncate">{{ phaseHint.text }}</span>
+                <span class="gt-phase-tag">{{ phaseHint.tag }}</span><span class="truncate" :title="phaseHint.title">{{ phaseHint.text }}</span>
             </p>
 
             <div class="flex shrink-0 items-center gap-1">
@@ -171,8 +171,8 @@
                 </div>
                 <!-- 環形接力：左下角放整體地圖，合成表搬到右上頁籤 -->
                 <GemRingMini v-if="view.relay && isWide && !isLg" :view="view" :catalog="state.catalog" :frame="frame" :camera="mapCamera" @goto="onMiniGoto" />
-                <!-- 環形接力（電腦版）：合成表固定在左欄，玩家抽屜打開時蓋在它上面 -->
-                <GemCodex v-if="relayCodexLeft" :view="view" :catalog="state.catalog" :meta="recipeMeta" @combine="onCombine" />
+                <!-- 電腦版：合成表固定在左欄（環形接力的玩家抽屜打開時蓋在它上面） -->
+                <GemCodex v-if="codexLeft" :view="view" :catalog="state.catalog" :meta="recipeMeta" @combine="onCombine" />
             </aside>
 
             <div class="gt-center">
@@ -373,7 +373,7 @@ const recipeMeta = computed(() => {
 
 // 版面分頁狀態：電腦版右上頁籤、手機分頁、平板圖鑑、玩家抽屜、更多選單
 const {
-    showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, relayCodexLeft, relayTabs, relayPanelTab,
+    showRecipes, playersOpen, menuOpen, relayTab, phoneTab, phoneShow, shopAfford, codexLeft, relayCodexLeft, relayTabs, relayPanelTab,
 } = useGemRoomTabs({ view, catalog: () => state.catalog, playerId: () => roomState.myPlayerId, isWide, isLg, readyFavs })
 // 平板：合成表打開時捲到它的位置
 watch(showRecipes, (open) => {
@@ -553,7 +553,7 @@ watch(dropped, () => showToast('連線中斷，這個操作沒有送出', 'error
 
 // ── 鍵盤快捷鍵（useGemHotkeys）────────────────────────────────────
 const { handleKey } = useGemHotkeys({
-    view, catalog: () => state.catalog, myId, mine, isSolo, isCoop, isWide, isLg, isPhone, builderMode, relayCodexLeft, inGame,
+    view, catalog: () => state.catalog, myId, mine, isSolo, isCoop, isWide, isLg, isPhone, builderMode, codexLeft, inGame,
     selection, myJob, boardRef, guide,
     isHost: computed(() => roomState.isHost),
     layout: { relayTab, relayPanelTab, phoneTab, showRecipes, playersOpen, menuOpen },

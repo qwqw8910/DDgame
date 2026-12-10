@@ -13,7 +13,7 @@ const DIGITS = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Numpad1:
  */
 export function useGemHotkeys(ctx) {
   const {
-    view, catalog, myId, mine, isSolo, isCoop, isWide, isLg, isPhone, builderMode, relayCodexLeft, inGame,
+    view, catalog, myId, mine, isSolo, isCoop, isWide, isLg, isPhone, builderMode, codexLeft, inGame,
     selection, layout, isHost, myJob, boardRef, guide, actions,
   } = ctx
   const { selectedId, swapFrom, combinePick, clearSelection, onSelectSlot, onTower, cancelCombinePick } = selection
@@ -94,7 +94,7 @@ export function useGemHotkeys(ctx) {
       clearSelection()
       return true
     case 'KeyB':
-      if (relayCodexLeft.value) return false // 合成表一直開在左欄
+      if (codexLeft.value) return false // 合成表一直開在左欄
       if (inGame.value && relayPanelTab.value) { relayTab.value = relayPanelTab.value === 'codex' ? 'build' : 'codex'; return true }
       if (!inGame.value || isWide.value) return false
       if (isPhone.value) phoneTab.value = phoneTab.value === 'recipes' ? 'place' : 'recipes'
