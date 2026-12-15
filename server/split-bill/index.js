@@ -239,7 +239,7 @@ function registerNamespace(io, db, opts = {}) {
     return { title, note, category, currency, amount, payers, splits, splitType };
   }
 
-  const canEdit = (roomId, me, createdBy) => me.id === createdBy || isHost(roomId, me);
+  const canEdit = () => true;   // 帳本內任何成員都能編輯、刪除、復原所有支出
   const forbidden = () => new L.BillError('FORBIDDEN', '只有建立者或管理員可以這麼做');
 
   // ── 註冊事件的包裝：驗證身分 → 上鎖 → 載入狀態 → 執行 → 統一回報錯誤 ──

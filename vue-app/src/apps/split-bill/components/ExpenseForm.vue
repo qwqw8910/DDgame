@@ -1,5 +1,5 @@
 <template>
-    <SbModal as="form" class="eform" :title="expense ? '編輯支出' : '新增支出'" @close="$emit('cancel')" @submit.prevent="submit">
+    <SbModal as="form" class="eform" :backdrop-close="false" :title="expense ? '編輯支出' : '新增支出'" @close="$emit('cancel')" @submit.prevent="submit">
             <div v-if="error" class="error-alert mb-3">{{ error }}</div>
 
             <label class="eform__label">標題</label>
