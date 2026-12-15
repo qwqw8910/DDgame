@@ -496,7 +496,7 @@ onUnmounted(() => clearTimeout(_toastTimer))
 // ── 派生資料 ────────────────────────────────────────────────
 const activeMembers = computed(() => bill.members.filter(m => !m.leftAt))
 const isHost = computed(() => roomState.isHost)
-const canEdit = (createdBy) => createdBy === bill.meMemberId || isHost.value
+const canEdit = () => !!bill.meMemberId
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })
 

@@ -226,13 +226,13 @@ describe('分帳系統（房間 + 名稱即 Key + DB 持久化）', () => {
     assert.equal(amyPhone.state.expenses[0].id, firstExpenseId);
   });
 
-  test('非建立者不能改別人的支出；管理員可以', async () => {
-    const err = waitFor(bob.socket, 'bill:error');
+  test('任何成員都能改別人的支出', async () => {
+    const edited = waitMatch(amy.socket, 'bill:expense-changed', d => d.expense.id === firstExpenseId && d.action === 'update');
     bob.socket.emit('bill:expense-update', {
-      expenseId: firstExpenseId, title: '偷改', amount: 100, payerId: amyId,
+      expenseId: firstExpenseId, title: '晚餐', amount: 100, payerId: amyId,
       participants: [{ memberId: amyId }, { memberId: bobId }],
     });
-    assert.equal((await err).code, 'FORBIDDEN');
+    await edited;
 
     // Bob 新增的支出，管理員 Amy 可編輯
     const added = waitMatch(amy.socket, 'bill:expense-changed', d => d.expense.title === '計程車');

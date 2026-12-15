@@ -1,5 +1,5 @@
 <template>
-    <div class="overlay" @click.self="closable && $emit('close')">
+    <div class="overlay" @pointerdown.self="downOnBackdrop = true" @click.self="onBackdropClick">
         <component :is="as" v-bind="$attrs" class="overlay-card sb-modal" role="dialog" aria-modal="true" :aria-label="title">
             <!-- 固定三段：標題（含關閉鈕）、內容、操作按鈕；內容超出時只有中間的內容區會捲動 -->
             <header class="sb-modal__head">
@@ -24,13 +24,24 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+
 defineOptions({ inheritAttrs: false })
 
-defineProps({
+const props = defineProps({
+    backdropClose: { type: Boolean, default: true },   // 表單彈窗設 false：點背景不關閉，避免手機誤觸丟失輸入
     title: { type: String, required: true },
     text: { type: String, default: '' },               // 內容區的說明文字（確認視窗用）；表單類彈窗直接放 slot
     as: { type: String, default: 'div' },              // 表單彈窗用 'form'，submit 事件會透傳
     closable: { type: Boolean, default: true },        // false = 必須用按鈕操作（例如首次輸入名字）
 })
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+
+// 必須「在背景按下、也在背景放開」才算點背景（在卡片內拖曳選字後放開在外面不算）
+const downOnBackdrop = ref(false)
+function onBackdropClick() {
+    const ok = downOnBackdrop.value
+    downOnBackdrop.value = false
+    if (ok && props.closable && props.backdropClose) emit('close')
+}
 </script>
