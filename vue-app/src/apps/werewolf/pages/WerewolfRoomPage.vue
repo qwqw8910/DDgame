@@ -229,6 +229,7 @@ import { useWwSeatPick } from '../composables/useWwSeatPick.js'
 import { useWwMission } from '../composables/useWwMission.js'
 import { useWwAnnounce } from '../composables/useWwAnnounce.js'
 import { useWwPhaseCues } from '../composables/useWwPhaseCues.js'
+import { useWwVoice } from '../composables/useWwVoice.js'
 import { useWwViewMode } from '../composables/useWwViewMode.js'
 import { useWwLook } from '../composables/useWwLook.js'
 import { useWwPlay } from '../composables/useWwPlay.js'
@@ -255,6 +256,7 @@ const {
 const sound = useWwSound()
 const { play } = sound
 const { notify } = useWwNotify()
+const voice = useWwVoice()
 
 // 以下 composable 有先後依賴：watch 的來源在建立時就會執行，只能引用上面已宣告的值
 const { view, phase, me, myId, isNight, iWon, mateIds, votedIds, seatById, seatLabel, isSpeaker } = useWwView({ state, roomState })
@@ -364,7 +366,7 @@ function guessSeat(id) {
 
 // ── 階段提示：環境音、音效、眼皮轉場、輪到我時閃爍與通知 ───────────────
 const { lidKey, lidText, banner, edgeFlash } = useWwPhaseCues({
-    phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify,
+    phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify, voice,
 })
 
 function handleCopyLink() {
