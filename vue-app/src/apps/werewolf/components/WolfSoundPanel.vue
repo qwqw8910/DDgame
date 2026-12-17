@@ -33,18 +33,22 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
+import { useWwVoice } from '../composables/useWwVoice.js'
 
 defineProps({ btnClass: { type: String, default: '' } })
 
 const { sfxOn, ambientOn, sfxVol, ambientVol } = useWwSound()
 const { notifySupported, notifyOn, toggleNotify } = useWwNotify()
+const { voiceSupported, voiceOn, voiceVol } = useWwVoice()
 const open = ref(false)
 const rootRef = ref(null)
-const anyOn = computed(() => (sfxOn.value && sfxVol.value > 0) || (ambientOn.value && ambientVol.value > 0))
+const anyOn = computed(() => (sfxOn.value && sfxVol.value > 0) || (ambientOn.value && ambientVol.value > 0) || (voiceSupported && voiceOn.value && voiceVol.value > 0))
 
 const channels = [
     { key: 'sfx', icon: '🔔', label: '音效', on: sfxOn, vol: sfxVol },
     { key: 'ambient', icon: '🌙', label: '環境音（風、蟲鳴、鳥鳴）', on: ambientOn, vol: ambientVol },
+    // 法官語音用瀏覽器內建的語音合成，不支援的瀏覽器不顯示
+    ...(voiceSupported ? [{ key: 'voice', icon: '🗣️', label: '法官語音（念出主持台詞）', on: voiceOn, vol: voiceVol }] : []),
 ]
 
 function onOutside(e) {

@@ -337,6 +337,67 @@ export function createScene(canvas, opts = {}) {
         markActive(1500)
     }
 
+    // 簡易物理：命中後的拖鞋、花會反彈、受重力掉下、在地上（或樹墩上）彈幾下停住，過一會兒縮小消失；
+    // 丟進火堆的柴會躺在火上慢慢燒短。只是畫面效果，不影響遊戲；不另外引入物理引擎，省下載量
+    const debris = []
+    const GRAVITY = 9.8, MAX_DEBRIS = 12
+    function addDebris(d) {
+        if (debris.length >= MAX_DEBRIS) scene.remove(debris.shift().mesh)
+        d.base = d.mesh.scale.clone(); d.rest = 0
+        debris.push(d)
+    }
+    function floorAt(x, z, r) {
+        for (const s of seats) {
+            const p = s.group.position
+            if ((x - p.x) ** 2 + (z - p.z) ** 2 < 0.62 * 0.62) return STUMP_HEIGHT + r
+        }
+        return r
+    }
+    function bounceOff(pr) {
+        const dir = _fwd.copy(pr.to).sub(pr.from).setY(0).normalize()
+        const side = (Math.random() - 0.5) * 1.6
+        pr.mesh.position.copy(pr.to)
+        addDebris({
+            mesh: pr.mesh, r: pr.item === 'slipper' ? 0.04 : 0.08,
+            vel: new THREE.Vector3(-dir.x * 1.5 - dir.z * side, 2.2 + Math.random() * 0.8, -dir.z * 1.5 + dir.x * side),
+            spin: new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 16),
+            life: 4,
+        })
+    }
+    function burnLog(pr) {
+        const m = pr.mesh
+        m.position.set((Math.random() - 0.5) * 0.25, 0.32, (Math.random() - 0.5) * 0.25)
+        m.rotation.set(Math.PI / 2, 0, Math.random() * Math.PI)   // 橫躺在火堆上
+        addDebris({ mesh: m, burn: 8, life: 8 })
+    }
+    function updateDebris(dt) {
+        for (let i = debris.length - 1; i >= 0; i--) {
+            const d = debris[i], m = d.mesh
+            if (d.burn) {
+                // 燒短：長度縮成兩成、慢慢往下沉，時間和火焰回落一致
+                d.life -= dt
+                const k = Math.max(0, d.life / d.burn)
+                m.scale.set(d.base.x * (0.5 + 0.5 * k), d.base.y * (0.2 + 0.8 * k), d.base.z * (0.5 + 0.5 * k))
+                m.position.y = 0.2 + 0.12 * k
+            } else if (d.rest === 0) {
+                d.vel.y -= GRAVITY * dt
+                m.position.addScaledVector(d.vel, dt)
+                m.rotation.x += d.spin.x * dt; m.rotation.y += d.spin.y * dt; m.rotation.z += d.spin.z * dt
+                const floor = floorAt(m.position.x, m.position.z, d.r)
+                if (m.position.y < floor && d.vel.y < 0) {
+                    m.position.y = floor
+                    d.vel.y *= -0.35; d.vel.x *= 0.6; d.vel.z *= 0.6; d.spin.multiplyScalar(0.5)
+                    if (Math.abs(d.vel.y) < 0.5) d.rest = 1   // 彈不起來了：停住
+                }
+            } else {
+                d.life -= dt
+                if (d.life < 0.4) m.scale.copy(d.base).multiplyScalar(Math.max(0, d.life / 0.4))
+            }
+            if (d.life <= 0) { scene.remove(m); debris.splice(i, 1) }
+        }
+        return debris.length > 0
+    }
+
     // 添柴：先丟一根柴飛進營火，落下的瞬間火焰才竄高（約 8 秒漸漸回復），並炸出一陣火星
     const fuelState = { v: 0, show: 0 }
     const sparkN = 26, sparkPos = new Float32Array(sparkN * 3), sparkVel = new Float32Array(sparkN * 3)
@@ -584,10 +645,16 @@ export function createScene(canvas, opts = {}) {
             pr.mesh.position.y += Math.sin(k * Math.PI) * (pr.lob ?? (0.7 + pr.from.distanceTo(pr.to) * 0.08))
             pr.mesh.rotation.x += dt * 14; pr.mesh.rotation.z += dt * 9
             if (k >= 1) {
-                scene.remove(pr.mesh); projectiles.splice(i, 1)
+                projectiles.splice(i, 1)
+                const hitMe = !pr.fire && seatMap.get(pr.toId)?.isMe && cam.mix < 0.5
+                // 番茄砸爛了（角色身上有番茄汁）、砸到第一人稱的自己就直接消失；其餘交給物理
+                if (pr.fire) burnLog(pr)
+                else if (pr.item === 'tomato' || hitMe) scene.remove(pr.mesh)
+                else bounceOff(pr)
                 if (pr.fire) igniteFuel(); else hitSeat(pr.toId, pr.item)
             }
         }
+        if (updateDebris(dt)) moving = true
         if (hands.update(dt, nudge)) moving = true
         if (applyCamera(dt)) moving = true
         if (moving) markActive(300)
@@ -634,6 +701,7 @@ export function createScene(canvas, opts = {}) {
         canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp)
         canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored)
         projectiles.forEach(pr => scene.remove(pr.mesh)); projectiles.length = 0
+        debris.forEach(d => scene.remove(d.mesh)); debris.length = 0
         hands.dispose()
         clearSeats()
         kit.dispose()
