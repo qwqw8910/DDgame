@@ -1,0 +1,80 @@
+{
+  "_comment": "重力跑者常數（前後端共讀）。物理數值一律是定點整數：1 像素 = fp 個子單位；速度單位是「子單位 / tick」，加速度是「子單位 / tick²」。改任何物理數值都會改變重播結果，記得把 simVersion +1。",
+  "simVersion": 1,
+  "tickRate": 60,
+  "fp": 256,
+  "tile": 24,
+  "rows": 15,
+  "chunkCols": 24,
+  "seamCols": 2,
+  "pxPerMeter": 24,
+  "physics": {
+    "hitbox": 4608,
+    "gravity": 154,
+    "maxFall": 3072,
+    "flipKick": 384,
+    "flipCooldownTicks": 6,
+    "spikeInset": 1280,
+    "outOfBoundsMargin": 12288,
+    "startX": 18432
+  },
+  "speed": {
+    "levels": [1024, 1152, 1280, 1408, 1536, 1664, 1792],
+    "chunksPerLevel": 5
+  },
+  "difficulty": {
+    "startChunks": 2,
+    "chunksPerTier": 6,
+    "maxTier": 3,
+    "currentTierWeight": 2
+  },
+  "modes": {
+    "endless": { "leadOffset": 55296 },
+    "local": { "leadOffset": 73728 },
+    "race": { "leadOffset": 55296, "timeLimitTicks": 10800 }
+  },
+  "local": {
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "targetScoreOptions": [2, 3, 5],
+    "defaultTargetScore": 3,
+    "countdownMs": 3000,
+    "roundCountdownMs": 2000,
+    "roundResultMs": 1800,
+    "zoneDeadzonePx": 8,
+    "pointerCancelPauseMs": 250,
+    "layouts4": ["quad", "columns"],
+    "defaultLayout4": "quad"
+  },
+  "loop": {
+    "maxCatchUpTicks": 5,
+    "maxRollbackTicks": 12
+  },
+  "characters": [
+    { "id": "cube", "name": "方方", "shape": "square", "color": "brand", "trail": "line" },
+    { "id": "tri", "name": "尖尖", "shape": "triangle", "color": "lemon", "trail": "dots" },
+    { "id": "orb", "name": "圓圓", "shape": "circle", "color": "neon-cyan", "trail": "ring" },
+    { "id": "star", "name": "星星", "shape": "star", "color": "neon-purple-light", "trail": "spark" },
+    { "id": "hex", "name": "六六", "shape": "hexagon", "color": "success-text", "trail": "line" },
+    { "id": "gem", "name": "菱菱", "shape": "diamond", "color": "neon-blue", "trail": "dots" },
+    { "id": "pill", "name": "膠囊", "shape": "capsule", "color": "neon-rose-light", "trail": "ring" },
+    { "id": "plus", "name": "十字", "shape": "plus", "color": "ink", "trail": "spark" }
+  ],
+  "colors": [
+    { "id": "brand", "name": "玫瑰", "token": "--color-brand", "hex": "#FB7185" },
+    { "id": "lemon", "name": "檸檬", "token": "--color-lemon", "hex": "#FBBF24" },
+    { "id": "neon-cyan", "name": "青藍", "token": "--color-neon-cyan", "hex": "#06B6D4" },
+    { "id": "neon-purple-light", "name": "薰衣草", "token": "--color-neon-purple-light", "hex": "#C4B5FD" },
+    { "id": "success-text", "name": "薄荷", "token": "--color-success-text", "hex": "#34D399" },
+    { "id": "neon-blue", "name": "天藍", "token": "--color-neon-blue", "hex": "#3B82F6" },
+    { "id": "neon-rose-light", "name": "粉紅", "token": "--color-neon-rose-light", "hex": "#FDA4AF" },
+    { "id": "ink", "name": "月白", "token": "--color-ink", "hex": "#F5F5F4" }
+  ],
+  "storage": {
+    "character": "gravity-run:character",
+    "best": "gravity-run:best",
+    "localSettings": "gravity-run:local-settings",
+    "localPicks": "gravity-run:local-picks",
+    "sfx": "gravity-run-sfx"
+  }
+}

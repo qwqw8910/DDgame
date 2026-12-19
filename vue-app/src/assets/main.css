@@ -12,6 +12,7 @@
  *   components-apps            題庫管理、故事關係圖、晚餐、首頁、山中別館背景
  *   lodge-theme                山中別館主題覆蓋（html[data-app="lodge"]）
  *   gem-td                     甜點守衛戰（.gt-root）
+ *   gravity-run                重力跑者共用按鈕（.gr-btn-*）
  *   pwa                        iOS standalone 安全區
  */
 @import "./styles/tokens.css";
@@ -22,4 +23,5 @@
 @import "./styles/components-apps.css";
 @import "./styles/lodge-theme.css";
 @import "./styles/gem-td.css";
+@import "./styles/gravity-run.css";
 @import "./styles/pwa.css";
