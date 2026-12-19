@@ -107,8 +107,10 @@ export default defineConfig({
       '@/shared': fileURLToPath(new URL('./src/shared', import.meta.url)),
       // 前後端共用協定（事件名稱、錯誤碼）；放在 server/ 底下是因為 Render 只部署 server 資料夾
       '@protocol': fileURLToPath(new URL('../server/protocol', import.meta.url)),
+      // 重力跑者的確定性模擬核心（純 ESM），前端預測與後端驗證共用同一份程式
+      '@gr-sim': fileURLToPath(new URL('../server/gravity-run/sim', import.meta.url)),
     },
   },
-  // 允許 dev server 讀取 vue-app 以外的 ../server/protocol
+  // 允許 dev server 讀取 vue-app 以外的 ../server/protocol、../server/gravity-run/sim
   server: { fs: { allow: ['..'] } },
 })

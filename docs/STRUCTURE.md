@@ -67,6 +67,7 @@ vue-app/src/
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
+│   ├── gravity-run/               ← App: 重力跑者（單人無盡＋同機 2～4 人，全離線；模擬核心 server/gravity-run/sim 以 @gr-sim 讀取；規格 docs/gravity-run-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
 │   └── [未來新 App slug]/          ← 遵循相同結構
@@ -230,6 +231,7 @@ server/
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
 ├── werewolf/              ← 月夜村莊 / 狼人殺（index.js、gameLogic.js）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
+├── gravity-run/sim/       ← 重力跑者確定性模擬核心（純 ESM .mjs、零依賴，前端以 Vite alias @gr-sim 共用；目前只有前端使用，M2 起後端驗證）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
@@ -276,6 +278,7 @@ VITE_SOCKET_URL=http://localhost:3000
 | `mountain-lodge` | 山中別館殺人事件 | 🟡 beta | `/mountain-lodge`, `/mountain-lodge/room` |
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
 | `gem-td` | 甜點守衛戰 | 🟡 beta | `/gem-td`, `/gem-td/room` |
+| `gravity-run` | 重力跑者 | 🟡 beta | `/gravity-run`, `/gravity-run/solo`, `/gravity-run/local` |
 
 另有 `apps/know-me/pages/AdminPage.vue`（題庫管理後台，路由 `/admin`）：只在 know-me 的 manifest routes，不上首頁。登入用伺服器的 `KM_ADMIN_PASSWORD`（未設則沿用 `CS_ADMIN_PASSWORD`），讀寫經過後端 `/api/km/admin`。
 

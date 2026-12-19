@@ -1,0 +1,17 @@
+/* 重力跑者（apps/gravity-run）跨元件共用的按鈕樣式 */
+@layer components {
+  .gr-btn-primary {
+    @apply flex h-12 w-full cursor-pointer items-center justify-center rounded-full border-0 bg-brand text-lg font-medium text-on-brand no-underline transition-[opacity,scale] duration-150 ease-soft active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none;
+  }
+  .gr-btn-ghost {
+    @apply flex h-11 w-full cursor-pointer items-center justify-center rounded-full border-0 bg-fill text-base text-ink no-underline transition-[background-color,scale] duration-150 ease-soft hover:bg-hairline active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none;
+  }
+  /* 圓形圖示鈕（返回、深淺色、音效、暫停） */
+  .gr-btn-icon {
+    @apply grid size-11 cursor-pointer place-items-center rounded-full border-0 bg-raised text-ink no-underline shadow-(--shadow-tile) transition-[background-color,scale] duration-150 ease-soft hover:bg-fill active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none;
+  }
+  /* 分段選項（人數、版型、目標分）；aria-pressed="true" 為選中 */
+  .gr-btn-seg {
+    @apply h-11 cursor-pointer rounded-full border-0 bg-fill text-base text-ink transition-[background-color,scale] duration-150 ease-soft hover:bg-hairline active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:bg-ink aria-pressed:text-canvas;
+  }
+}
