@@ -11,7 +11,7 @@
                     'enabled:cursor-pointer disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                     myChoice === r.id ? 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]' : 'bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline']"
                 @click="emit('choose', r.id)">
-                <span class="text-lg text-ink">{{ r.name }}</span>
+                <span class="text-lg text-ink"><SmText :text="r.name" /></span>
                 <span class="text-sm text-ink-muted">{{ r.title }}<template v-if="playerName(r.id)">・{{ playerName(r.id) }}</template></span>
             </button>
         </div>
@@ -22,6 +22,7 @@
 
 <script setup>
 import { computed, useId } from 'vue'
+import SmText from './SmText.vue'
 import { tile, sectionTitle } from '../data/ui.js'
 
 const props = defineProps({

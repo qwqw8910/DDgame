@@ -6,7 +6,7 @@ export default {
   tool: {
     name: '劇本殺',
     tagline: '每個人都有秘密，只有一人說謊',
-    description: '多幕推進 · 搜證 · 推理\n語音主持，線上就能玩！',
+    description: '多幕推進 · 搜證 · 推理\n輪流發言，線上就能玩！',
     emoji: '🕵️',
     color: 'purple',
     route: '/script-murder',

@@ -30,9 +30,18 @@ function validate(s) {
     roleIds.add(r.id);
     if (!FACTIONS.has(r.faction)) fail(id, `角色 ${r.id} 的 faction 不合法`);
     if (!r.book?.intro) fail(id, `角色 ${r.id} 缺少 book.intro`);
+    if (r.aliases != null && (!Array.isArray(r.aliases) || r.aliases.some(a => typeof a !== 'string' || !a))) {
+      fail(id, `角色 ${r.id} 的 aliases 必須是非空字串陣列`);
+    }
   }
   if (s.roles.filter(r => r.faction === 'killer').length !== 1) fail(id, '必須恰好一名兇手');
   if (!s.roles.some(r => r.suspect)) fail(id, '至少要有一名可被投票的嫌疑人');
+
+  if (s.victim != null && (typeof s.victim.name !== 'string' || !s.victim.name)) fail(id, 'victim.name 必須是字串');
+
+  if (s.prologue != null && (!Array.isArray(s.prologue) || s.prologue.some(t => typeof t !== 'string' || !t))) {
+    fail(id, 'prologue 必須是非空字串陣列');
+  }
 
   if (!Array.isArray(s.acts) || !s.acts.length) fail(id, '沒有幕');
   s.acts.forEach((a, i) => { if (a.id !== i) fail(id, `幕 id 必須從 0 連續編號（第 ${i} 幕是 ${a.id}）`) });
@@ -80,16 +89,24 @@ const catalogEntry = s => ({
 });
 const catalog = () => [...SCRIPTS.values()].map(catalogEntry);
 
+// 讀手冊前的故事前導：劇本有寫 prologue 就用；沒寫就把共同背景依句號切段
+function prologueOf(s) {
+  if (s.prologue?.length) return s.prologue;
+  return (s.background ?? '').split(/(?<=。)/).map(t => t.trim()).filter(Boolean);
+}
+
 // 遊戲中所有人都能看到的部分：不含陣營（偵探除外，偵探身分是公開的）、手冊、線索內容、真相
 function publicScript(s) {
   return {
     ...catalogEntry(s),
     rules: s.rules ?? [],
     background: s.background ?? '',
+    prologue: prologueOf(s),
+    victim: s.victim ? { name: s.victim.name, aliases: s.victim.aliases ?? [] } : null,
     maps: s.maps ?? [],
     locations: s.locations ?? [],
     roles: s.roles.map(r => ({
-      id: r.id, name: r.name, title: r.title, suspect: !!r.suspect,
+      id: r.id, name: r.name, aliases: r.aliases ?? [], title: r.title, suspect: !!r.suspect,
       detective: r.faction === 'detective', voteWeight: r.voteWeight ?? 1,
     })),
     acts: s.acts.map(a => ({ id: a.id, title: a.title, search: !!a.search, poll: !!a.poll })),

@@ -45,11 +45,11 @@
         <section v-if="currentLoc" :class="tile" aria-live="polite">
             <h3 :class="sectionTitle">{{ currentLoc.name }}</h3>
             <p v-if="!isOpen(currentLoc)" class="m-0 text-base text-ink-muted">這裡第 {{ currentLoc.fromAct }} 幕才開放搜證。</p>
-            <p v-else-if="!cardsHere.length" class="m-0 text-base text-ink-muted">這裡目前沒有可以調查的東西。</p>
+            <p v-else-if="!cardsHere.length" class="m-0 text-base text-ink-muted">{{ v.phase === 'act' && v.step !== 'search' ? '搜證開始後才能調查這裡。' : '這裡目前沒有可以調查的東西。' }}</p>
             <div v-else class="flex flex-col gap-2">
                 <SmClueCard v-for="c in cardsHere" :key="c.id" :clue="c" :script-id="v.script.id" :my-id="myId" :names="v.names"
                     :can-search="canSearch" :points="v.me?.points ?? 0"
-                    @search="id => emit('search', id)" @deep="id => emit('deep', id)" @reveal="id => emit('reveal', id)" />
+                    @search="id => emit('search', id)" @deep="id => emit('deep', id)" />
             </div>
         </section>
     </div>
@@ -65,7 +65,7 @@ const props = defineProps({
     view: { type: Object, required: true },
     myId: { type: String, default: '' },
 })
-const emit = defineEmits(['search', 'deep', 'reveal'])
+const emit = defineEmits(['search', 'deep'])
 
 const v = computed(() => props.view)
 const maps = computed(() => v.value.script.maps ?? [])

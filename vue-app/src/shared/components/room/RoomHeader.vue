@@ -5,12 +5,12 @@
       slot 會拿到 btnClass，遊戲專屬按鈕套用它就和其他按鈕一致。
     -->
     <header class="relative z-40 shrink-0 border-b border-hairline bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div class="mx-auto flex h-16 max-w-3xl items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
+        <div :class="['mx-auto flex h-16 items-center gap-1.5 px-2 sm:gap-2 sm:px-4', wide ? 'max-w-none' : 'max-w-3xl']">
             <button type="button" :class="btnClass" aria-label="離開房間" title="離開房間" @click="emit('leave')">
                 <RoomIcon name="back" />
             </button>
 
-            <div class="min-w-0 flex-1">
+            <div :class="['min-w-0', $slots.info ? 'shrink-0' : 'flex-1']">
                 <p class="m-0 truncate font-display text-lg leading-snug text-ink">{{ title }}</p>
                 <p class="m-0 flex min-w-0 items-center gap-1.5 text-base leading-snug text-ink-faint">
                     <!-- 遊戲中手機寬度只顯示進度（房號在邀請按鈕裡拿得到），避免進度被截斷 -->
@@ -21,6 +21,11 @@
                     </span>
                     <span v-if="progress" class="truncate">{{ progress }}</span>
                 </p>
+            </div>
+
+            <!-- 選配：遊戲把目前階段等資訊放在名稱右邊（滿版電腦版用） -->
+            <div v-if="$slots.info" class="flex min-w-0 flex-1 items-center border-l border-hairline pl-3 sm:pl-4">
+                <slot name="info" />
             </div>
 
             <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
@@ -48,6 +53,8 @@ defineProps({
     roomId: { type: String, default: '' },
     // 進度文字，例如「第 2 / 5 題」；沒有就只顯示房號
     progress: { type: String, default: '' },
+    // 滿版：內容不限寬（電腦版三欄等滿版畫面用）
+    wide: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['leave', 'invite'])
