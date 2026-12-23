@@ -6,6 +6,9 @@
             @leave="goHome" @invite="handleCopyLink">
             <template #actions="{ btnClass }">
                 <SmVoiceButton :btn-class="btnClass" />
+                <button v-if="view" type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
+                    <RoomIcon name="book" />
+                </button>
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
@@ -13,6 +16,9 @@
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
+
+        <!-- 規則與共同背景 -->
+        <SmGuideModal v-model="showGuide" :script="view?.script" />
 
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -131,6 +137,8 @@ import SmClues from '../components/SmClues.vue'
 import SmVote from '../components/SmVote.vue'
 import SmReveal from '../components/SmReveal.vue'
 import SmVoiceButton from '../components/SmVoiceButton.vue'
+import SmGuideModal from '../components/SmGuideModal.vue'
+import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { STEP_LABELS } from '../data/constants.js'
 import { primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 
@@ -177,6 +185,7 @@ function joinWithNickname(nickname) {
 
 // ── 視圖衍生資料 ──────────────────────────────────────────────────
 const view = computed(() => state.view)
+const showGuide = ref(false)
 const phase = computed(() => view.value?.phase ?? 'lobby')
 const myId = computed(() => roomState.myPlayerId)
 const isPlayer = computed(() => phase.value === 'lobby'

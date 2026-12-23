@@ -56,6 +56,7 @@ function bookFor(role, game) {
   return {
     intro: b.intro, knowledge: b.knowledge ?? [], memory: b.memory ?? [],
     advice: b.advice ?? [], goal: b.goal ?? '', mustSay,
+    hints: b.hints ?? {}, // 手冊各段註解覆寫（見前端 data/bookHints.js）
   };
 }
 
