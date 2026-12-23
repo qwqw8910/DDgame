@@ -5,7 +5,7 @@ export default {
   // 首頁卡片；欄位說明見 src/apps/registry.js
   tool: {
     name: '劇本殺',
-    tagline: '每個人都有秘密，只有一人說謊',
+    tagline: '每個人都有秘密，連兇手都不知道自己是兇手',
     description: '多幕推進 · 搜證 · 推理\n輪流發言，線上就能玩！',
     emoji: '🕵️',
     color: 'purple',

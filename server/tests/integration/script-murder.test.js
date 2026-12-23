@@ -140,12 +140,12 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   emit(roomId, host, 'sm:start');
   await until(() => ps.every(p => p.view?.phase === 'reading'), 'reading');
 
-  // 每人只拿到自己的手冊；只有一人是兇手
+  // 每人只拿到自己的手冊；連兇手自己都不知道（hiddenKiller）
   const roles = ps.map(p => p.view.me.roleId);
   assert.deepEqual(new Set(roles), new Set(['A', 'B', 'C', 'D', 'DET']));
-  assert.equal(ps.filter(p => p.view.me.faction === 'killer').length, 1);
+  assert.ok(ps.every(p => !JSON.stringify(p.view).includes('killer')));
   const byRole = Object.fromEntries(ps.map(p => [p.view.me.roleId, p]));
-  assert.ok(!JSON.stringify(byRole.A.view).includes('killer'));
+  assert.equal(byRole.A.view.me.faction, 'suspect');
 
   // 觀戰者索取視圖：沒有 me
   f.socket.emit('sm:sync', { roomId });
@@ -207,15 +207,15 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   }
   assert.equal(host.view.phase, 'vote');
 
-  // 投 C（兇手）：偵探 2 票 + A
-  emit(roomId, byRole.DET, 'sm:vote', { roleId: 'C' });
+  // 投 A（兇手）：偵探 2 票 + C + D
+  emit(roomId, byRole.DET, 'sm:vote', { roleId: 'A' });
   emit(roomId, byRole.A, 'sm:vote', { roleId: 'C' });
   emit(roomId, byRole.B, 'sm:vote', { roleId: 'D' });
   emit(roomId, byRole.C, 'sm:vote', { roleId: 'A' });
-  emit(roomId, byRole.D, 'sm:vote', { roleId: 'C' });
+  emit(roomId, byRole.D, 'sm:vote', { roleId: 'A' });
   await until(() => host.view.phase === 'reveal', 'reveal');
   assert.equal(host.view.reveal.winner, 'good');
-  assert.equal(host.view.reveal.factions.C, 'killer');
+  assert.equal(host.view.reveal.factions.A, 'killer');
   assert.equal(f.view.phase, 'reveal');
 
   // 回大廳
