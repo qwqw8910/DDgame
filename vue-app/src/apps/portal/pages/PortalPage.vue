@@ -50,8 +50,8 @@
                     <span class="text-base tabular-nums text-ink-faint">{{ shelf.tools.length }}</span>
                 </h2>
                 <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-                    <li v-for="tool in shelf.tools" :key="tool.id">
-                        <ToolCard :tool="tool" />
+                    <li v-for="(tool, i) in shelf.tools" :key="tool.id">
+                        <ToolCard :tool="tool" :eager="s === 0 && i < 3" />
                     </li>
                 </ul>
             </section>
