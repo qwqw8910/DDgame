@@ -73,6 +73,17 @@ export default defineConfig({
             },
           },
           {
+            // 首頁遊戲封面（src/assets/portal-covers → dist/assets/*.webp，檔名含 hash 所以 CacheFirst 安全）：
+            // 不預先快取以免拖慢安裝，第一次看到首頁時存下來，之後離線也看得到
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /\/assets\/[^/]+\.webp$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'portal-covers',
+              expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Same-origin lodge assets only; Socket.io / Supabase / API calls are never cached.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/mountain-lodge/'),
             handler: 'CacheFirst',
