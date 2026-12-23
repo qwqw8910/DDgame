@@ -103,7 +103,7 @@ test('斷線玩家的必說不會出現在別人的視圖：只能本人口頭�
   const v = view(g, 'p1', online);
   assert.equal(v.brief.items[v.brief.idx].roleId, 'D');
   assert.equal(v.offlineMustSay, undefined);
-  assert.ok(!JSON.stringify(v).includes('50 萬'));
+  assert.ok(!JSON.stringify(v).includes('門我自己沒試')); // 王建德必說裡獨有的一句
 });
 
 test('真相公開：角色陣營、票型、時間線，所有線索內容都看得到', () => {

@@ -56,7 +56,7 @@ function bookFor(role, game) {
   for (const [k, lines] of Object.entries(b.mustSay ?? {})) if (Number(k) <= upTo) mustSay[k] = lines;
   return {
     intro: b.intro, knowledge: b.knowledge ?? [], memory: b.memory ?? [],
-    advice: b.advice ?? [], goal: b.goal ?? '', mustSay,
+    advice: b.advice ?? [], goal: [].concat(b.goal ?? []), mustSay, // goal 一律給陣列，一個元素一段
     hints: b.hints ?? {}, // 手冊各段註解覆寫（見前端 data/bookHints.js）
   };
 }
