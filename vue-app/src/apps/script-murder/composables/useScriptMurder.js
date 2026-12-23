@@ -18,7 +18,7 @@ export function useScriptMurder() {
         ...api,
         connect: (roomId, nickname, isCreating = false) => api.connect(roomId, nickname, isCreating, ROOM_MAX_PLAYERS),
         selectScript: (scriptId) => emit('select-script', { scriptId }),
-        setFillBots: (on) => emit('set-fill-bots', { on }),
+        setBots: (count) => emit('bots', { count }),   // 測試用電腦：人數、'fill'（補滿）或 0（移除）
         start: () => emit('start'),
         setReady: (ready) => emit('ready', { ready }),
         next: () => emit('next'),

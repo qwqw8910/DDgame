@@ -48,7 +48,7 @@ function registerNamespace(io, db) {
   const seatOpen = (roomId) => {
     const game = getGame(roomId);
     if (game && game.phase !== 'lobby') return false;
-    const need = game ? seatsNeeded(game) : P.roomMaxPlayers;
+    const need = game ? seatsNeeded(game) - game.lobbyBots.length : P.roomMaxPlayers;
     return roomPlayers(roomId).length < need;
   };
 
@@ -150,6 +150,7 @@ function registerNamespace(io, db) {
       },
       onPlayerJoined(socket, roomId) {
         const game = kit.ensureGame(roomId);
+        if (game.phase === 'lobby') E.trimLobbyBots(game, roomPlayers(roomId).length);
         afterChange(roomId, game);
       },
       onSpectatorUpgraded(socket, roomId) {
@@ -169,6 +170,7 @@ function registerNamespace(io, db) {
 
       'select-script': { host: true, run({ roomId, game }, { scriptId }) {
         E.selectScript(game, scriptId);
+        E.trimLobbyBots(game, roomPlayers(roomId).length);
         const need = seatsNeeded(game);
         if (roomPlayers(roomId).length > need) {
           kit.notice(roomId, `這本劇本是 ${need} 人本，目前人數超過了，請有人改成觀戰再開始。`);
@@ -177,16 +179,19 @@ function registerNamespace(io, db) {
         if (seatOpen(roomId)) kit.offerSeatToSpectators(roomId);
       } },
 
-      'set-fill-bots': { host: true, run({ roomId, game }, { on }) {
+      // 測試用電腦玩家（僅開發環境）：count 為 'fill' 補滿空位，或指定人數（0 = 全部移除）
+      bots: { host: true, run({ roomId, game }, { count }) {
         if (!DEV_BOTS) throw new E.GameError('FORBIDDEN', '這個環境沒有開放電腦玩家');
-        E.setFillBots(game, on);
+        const humans = roomPlayers(roomId).length;
+        const ids = E.setLobbyBots(game, count === 'fill' ? Infinity : count, humans);
+        ids.forEach((id, i) => { game.names[id] = `電腦 ${i + 1}`; });
         pushState(roomId);
+        if (seatOpen(roomId)) kit.offerSeatToSpectators(roomId);
       } },
 
       start: { host: true, run({ roomId, game }) {
         const humans = roomPlayers(roomId).map(p => p.id);
-        const botIds = Array.from({ length: DEV_BOTS ? E.botsNeeded(game, humans.length) : 0 }, (_, i) => `bot-${game.gameNo + 1}-${i + 1}`);
-        botIds.forEach((id, i) => { game.names[id] = `電腦 ${i + 1}`; });
+        const botIds = DEV_BOTS ? [...game.lobbyBots] : [];
         E.startGame(game, humans, Date.now(), Math.random, botIds);
         game._botKey = null;
         game._scored = false;
