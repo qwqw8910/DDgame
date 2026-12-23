@@ -14,4 +14,5 @@ export const FACTION_TEXT = {
     killer: '兇手',
     innocent: '好人',
     detective: '偵探',
+    suspect: '嫌疑人',
 }

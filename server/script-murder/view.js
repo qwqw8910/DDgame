@@ -132,9 +132,11 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
 
   const myRole = viewerId ? E.roleOfPlayer(game, viewerId) : null;
   if (myRole) {
+    // hiddenKiller 劇本：連兇手自己都不知道，揭曉前所有嫌疑人只看到 suspect
+    const hideFaction = script.hiddenKiller && !reveal && myRole.faction !== 'detective';
     view.me = {
       roleId: myRole.id,
-      faction: myRole.faction,
+      faction: hideFaction ? 'suspect' : myRole.faction,
       book: bookFor(myRole, game),
       points: game.points[viewerId] ?? 0,
       ready: !!game.ready[viewerId],

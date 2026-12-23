@@ -27,15 +27,16 @@ test('大廳：只有目錄與公開劇本資料', () => {
   assert.equal(v.seats, undefined);
 });
 
-test('手冊只給本人；陣營不外流；必說只解鎖到目前幕', () => {
+test('手冊只給本人；陣營不外流（兇手自己也不知道）；必說只解鎖到目前幕', () => {
   const g = started();
-  const vC = view(g, 'p3');
-  assert.equal(vC.me.roleId, 'C');
-  assert.equal(vC.me.faction, 'killer');
-  assert.deepEqual(Object.keys(vC.me.book.mustSay), ['1']);
   const vA = view(g, 'p1');
-  assert.ok(!JSON.stringify(vA).includes('killer'), '別人的視圖不能出現兇手陣營');
-  assert.ok(!JSON.stringify(vA).includes('【你是兇手】'));
+  assert.equal(vA.me.roleId, 'A');
+  assert.equal(vA.me.faction, 'suspect', 'hiddenKiller：兇手本人也只看到嫌疑人');
+  assert.deepEqual(Object.keys(vA.me.book.mustSay), ['1']);
+  for (const pid of PIDS) {
+    assert.ok(!JSON.stringify(view(g, pid)).includes('killer'), `${pid} 的視圖不能出現兇手陣營`);
+  }
+  assert.equal(view(g, 'p5').me.faction, 'detective');
   goto(g, 3, 'brief');
   assert.deepEqual(Object.keys(view(g, 'p1').me.book.mustSay), ['1', '2', '3']);
 });
@@ -109,13 +110,14 @@ test('真相公開：角色陣營、票型、時間線，所有線索內容都�
   const g = started();
   E.advance(g, 0);
   while (g.phase !== 'vote') E.advance(g, 0);
-  E.castVote(g, 'p5', 'C');
+  E.castVote(g, 'p5', 'A');
   E.advance(g, 0);
   const v = view(g, null);
-  assert.equal(v.reveal.factions.C, 'killer');
+  assert.equal(v.reveal.factions.A, 'killer');
   assert.equal(v.reveal.winner, 'good');
   assert.ok(v.reveal.truth.timeline.length > 5);
-  assert.ok(v.narration[0].includes('張浩然'));
+  assert.ok(v.narration[0].includes('陳志遠'));
+  assert.equal(view(g, 'p1').me.faction, 'killer', '揭曉後兇手才看到自己的陣營');
 });
 
 test('還沒翻的卡只在搜證步驟列出', () => {

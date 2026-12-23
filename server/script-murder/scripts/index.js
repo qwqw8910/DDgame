@@ -37,6 +37,8 @@ function validate(s) {
   if (s.roles.filter(r => r.faction === 'killer').length !== 1) fail(id, '必須恰好一名兇手');
   if (!s.roles.some(r => r.suspect)) fail(id, '至少要有一名可被投票的嫌疑人');
 
+  if (s.hiddenKiller != null && typeof s.hiddenKiller !== 'boolean') fail(id, 'hiddenKiller 必須是布林值');
+
   if (s.victim != null && (typeof s.victim.name !== 'string' || !s.victim.name)) fail(id, 'victim.name 必須是字串');
 
   if (s.prologue != null && (!Array.isArray(s.prologue) || s.prologue.some(t => typeof t !== 'string' || !t))) {
