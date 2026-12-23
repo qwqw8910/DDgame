@@ -30,6 +30,10 @@ function validate(s) {
     roleIds.add(r.id);
     if (!FACTIONS.has(r.faction)) fail(id, `角色 ${r.id} 的 faction 不合法`);
     if (!r.book?.intro) fail(id, `角色 ${r.id} 缺少 book.intro`);
+    const g = r.book.goal;
+    if (g != null && typeof g !== 'string' && (!Array.isArray(g) || g.some(t => typeof t !== 'string' || !t))) {
+      fail(id, `角色 ${r.id} 的 goal 必須是字串或非空字串陣列`);
+    }
     if (r.aliases != null && (!Array.isArray(r.aliases) || r.aliases.some(a => typeof a !== 'string' || !a))) {
       fail(id, `角色 ${r.id} 的 aliases 必須是非空字串陣列`);
     }

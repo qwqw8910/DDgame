@@ -108,7 +108,8 @@ const sections = computed(() => {
     if (b.knowledge.length) out.push({ key: 'know', title: '你知道的事', lines: b.knowledge, list: true })
     if (b.memory.length) out.push({ key: 'mem', title: '你這天的記憶', lines: b.memory, list: true })
     if (b.advice.length) out.push({ key: 'adv', title: '給你的建議', lines: b.advice, list: true })
-    if (b.goal) out.push({ key: 'goal', title: '你的目標', lines: [b.goal] })
+    const goal = [].concat(b.goal ?? []).filter(Boolean) // 一個元素一段
+    if (goal.length) out.push({ key: 'goal', title: '你的目標', lines: goal })
     const killer = faction.value === 'killer'
     for (const sec of out) sec.hint = sectionHint(sec.key, killer, b.hints)
     return out
