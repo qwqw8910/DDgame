@@ -7,13 +7,13 @@
             'border-border-glow bg-card-solid',
             showFace ? 'animate-card-flip' : '',
             peekable ? 'cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-neon-purple' : '',
+            peekable && !toggle ? 'touch-none [-webkit-touch-callout:none]' : '',
         ]"
         :role="peekable ? 'button' : undefined"
         :tabindex="peekable ? 0 : undefined"
         :aria-label="ariaLabel"
-        @pointerdown="!toggle && peekable && (holding = true)"
+        @pointerdown="onPointerDown"
         @pointerup="!toggle && (holding = false)"
-        @pointerleave="!toggle && (holding = false)"
         @pointercancel="!toggle && (holding = false)"
         @click="toggle && peekable && (holding = !holding)"
         @contextmenu.prevent
@@ -55,6 +55,13 @@ const props = defineProps({
 })
 
 const holding = ref(false)
+// 按住偷看：鎖定指標（pointer capture）。翻牌動畫從 rotateY(90deg) 開始，牌當下寬度為 0，
+// 不鎖定的話瀏覽器會立刻判定指標離開而觸發 pointerleave，牌馬上蓋回，看起來像「按了沒反應」
+function onPointerDown(e) {
+    if (props.toggle || !props.peekable) return
+    holding.value = true
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+}
 function onKey() {
     if (!props.peekable) return
     holding.value = props.toggle ? !holding.value : true
