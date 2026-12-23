@@ -5,6 +5,10 @@
 //
 //  lobby ─start─▶ reading ─▶ act[0..N]（brief → search → discuss → poll）─▶ vote ─▶ reveal
 //
+//  brief（劇情與必說）是一串依序進行的項目：本幕劇情 → 逐一公布本幕道具 → 依角色順序輪流發言。
+//  不倒數：由房主按「下一個」往下（nextBriefItem），輪到的真人也可以自己按「我說完了」。
+//  advance() 跳過整個步驟；tick() 是計時到點時呼叫的那個（brief 沒有計時）。
+//
 //  時間一律由呼叫端傳入 now（毫秒），方便測試。計時器由 index.js 依 game.endsAt 排程，
 //  到點呼叫 advance()。「全員準備」的判斷只算在線玩家，由 index.js 傳入 onlineIds。
 // ================================================================
@@ -37,6 +41,8 @@ function emptyRound() {
     actIndex: -1,
     step: null,
     endsAt: null,
+    brief: [],         // 本幕 brief 的項目：{ kind: 'narration' } | { kind: 'clue', clueId } | { kind: 'speak', playerId, roleId }
+    briefIdx: -1,      // 目前進行到第幾項
     ready: {},         // playerId → true（本步驟）
     points: {},        // playerId → 剩餘搜證點
     clues: {},         // clueId → { owner: playerId|null, public: bool, act }
@@ -131,13 +137,60 @@ function enterAct(game, index, now) {
   for (const pid of Object.keys(game.roleOf)) {
     game.points[pid] = act.search ? (act.searchPoints ?? 2) + (roleOfPlayer(game, pid).searchBonus ?? 0) : 0;
   }
-  // 本幕直接公開、直接私發的線索
+  // 本幕直接私發的線索（公開的道具改在 brief 裡逐一公布）
   for (const c of script.clues) {
     if (c.act !== index || game.clues[c.id]) continue;
-    if (c.public) game.clues[c.id] = { owner: null, public: true, act: index };
-    else if (c.privateTo) game.clues[c.id] = { owner: game.playerOf[c.privateTo] ?? null, public: false, act: index };
+    if (c.privateTo) game.clues[c.id] = { owner: game.playerOf[c.privateTo] ?? null, public: false, act: index };
   }
   enterStep(game, 'brief', now);
+  game.brief = buildBrief(game, act, index);
+  if (game.brief.length) enterBriefItem(game, 0, now);
+  else advance(game, now);
+}
+
+// ── 劇情與必說（brief）：旁白 → 逐一公布道具 → 依角色順序輪流發言 ──
+function buildBrief(game, act, index) {
+  const script = scriptOf(game);
+  const items = [];
+  if (act.narration?.length) items.push({ kind: 'narration' });
+  for (const c of script.clues) {
+    if (c.act === index && c.public && !game.clues[c.id]) items.push({ kind: 'clue', clueId: c.id });
+  }
+  for (const r of script.roles) {
+    const pid = game.playerOf[r.id];
+    if (pid) items.push({ kind: 'speak', playerId: pid, roleId: r.id });
+  }
+  return items;
+}
+
+function enterBriefItem(game, i, now) {
+  game.briefIdx = i;
+  game.ready = {};
+  const it = game.brief[i];
+  if (it.kind === 'clue') game.clues[it.clueId] = { owner: null, public: true, act: game.actIndex };
+  game.endsAt = null; // 房主控制，不倒數
+  void now;
+}
+
+// brief 結束前，把還沒公布的道具補公開（房主跳過時也不會漏）
+function flushBriefClues(game) {
+  for (const it of game.brief) {
+    if (it.kind === 'clue' && !game.clues[it.clueId]) game.clues[it.clueId] = { owner: null, public: true, act: game.actIndex };
+  }
+}
+
+const briefItem = game => (game.phase === 'act' && game.step === 'brief' ? game.brief[game.briefIdx] ?? null : null);
+
+function nextBriefItem(game, now = Date.now()) {
+  if (!briefItem(game)) throw new GameError('BAD_PHASE', '現在不是劇情與必說');
+  const i = game.briefIdx + 1;
+  if (i >= game.brief.length) return advance(game, now);
+  enterBriefItem(game, i, now);
+}
+
+// 計時到點：brief 只往下一項，其他步驟整步往下
+function tick(game, now = Date.now()) {
+  return briefItem(game) ? nextBriefItem(game, now) : advance(game, now);
 }
 
 function enterVote(game, now) {
@@ -187,6 +240,7 @@ function advance(game, now = Date.now()) {
   const script = scriptOf(game);
   if (game.phase === 'reading') return enterAct(game, 0, now);
   if (game.phase === 'act') {
+    if (game.step === 'brief') flushBriefClues(game);
     const steps = stepsOf(currentAct(game));
     const i = steps.indexOf(game.step);
     if (i >= 0 && i < steps.length - 1) return enterStep(game, steps[i + 1], now);
@@ -204,9 +258,16 @@ function extend(game, now = Date.now()) {
   game.endsAt = Math.max(game.endsAt, now) + P.extendSec * 1000;
 }
 
-function setReady(game, pid, ready) {
+function setReady(game, pid, ready, now = Date.now()) {
   if (!isPlayer(game, pid)) throw new GameError('NOT_PLAYER', '只有玩家可以這樣做');
   if (!['reading', 'act'].includes(game.phase)) throw new GameError('BAD_PHASE', '現在不用按準備');
+  // 輪流發言：只有輪到的人按「我說完了」才算，按了直接換下一位
+  const it = briefItem(game);
+  if (it?.kind === 'speak') {
+    if (pid !== it.playerId) throw new GameError('NOT_YOUR_TURN', '還沒輪到你發言');
+    if (ready) nextBriefItem(game, now);
+    return;
+  }
   if (ready) game.ready[pid] = true;
   else delete game.ready[pid];
 }
@@ -252,7 +313,7 @@ const canSee = (game, pid, clueId) => {
 
 function deepClue(game, pid, parentId) {
   requireSearch(game, pid);
-  if (!canSee(game, pid, parentId)) throw new GameError('NO_CLUE', '要先拿到這張線索，或等它被公開，才能深入調查');
+  if (!canSee(game, pid, parentId)) throw new GameError('NO_CLUE', '要先拿到這張線索，才能深入調查');
   const child = scriptOf(game).clues.find(c => c.deepOf === parentId);
   if (!child) throw new GameError('NO_DEEP', '這裡沒有更多可以查的了');
   if (game.clues[child.id]) throw new GameError('TAKEN', '已經有人深入調查過了');
@@ -260,14 +321,6 @@ function deepClue(game, pid, parentId) {
   game.clues[child.id] = { owner: pid, public: false, act: game.actIndex };
   game.points[pid] -= 1;
   return child.id;
-}
-
-function revealClue(game, pid, clueId) {
-  const st = game.clues[clueId];
-  if (!st || st.owner !== pid) throw new GameError('NOT_OWNER', '只有持有者可以公開這張線索');
-  if (st.public) throw new GameError('ALREADY_PUBLIC', '這張線索已經公開了');
-  if (!['act', 'vote'].includes(game.phase)) throw new GameError('BAD_PHASE', '現在不能公開線索');
-  st.public = true;
 }
 
 // ── 投票 ─────────────────────────────────────────────────────
@@ -301,7 +354,7 @@ function resetToLobby(game) {
 }
 
 module.exports = {
-  GameError, createGame, selectScript, startGame, advance, extend, setReady, allReady,
-  searchClue, deepClue, revealClue, castPoll, castVote, allVoted, finish, winnerIds,
+  GameError, createGame, selectScript, startGame, advance, tick, nextBriefItem, briefItem, extend, setReady, allReady,
+  searchClue, deepClue, castPoll, castVote, allVoted, finish, winnerIds,
   resetToLobby, setLobbyBots, trimLobbyBots, scriptOf, roleDef, roleOfPlayer, isPlayer, currentAct, stepsOf, isSearchable, canSee,
 };

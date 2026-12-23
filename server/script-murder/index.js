@@ -58,6 +58,7 @@ function registerNamespace(io, db) {
     const voters = [...online, ...game.bots]; // 投票要等電腦也投完；準備則只看真人
     for (let guard = 0; guard < 3; guard++) {
       const now = Date.now();
+      if (E.briefItem(game)) return; // 劇情與必說：房主控制（brief-next），輪到的人自己按「我說完了」見 E.setReady
       if (game.phase === 'act' && game.step === 'poll' && E.allVoted(game, voters, game.polls[game.actIndex])) E.advance(game, now);
       else if (game.phase === 'vote' && E.allVoted(game, voters, game.votes)) E.advance(game, now);
       else if ((game.phase === 'reading' || game.phase === 'act') && E.allReady(game, online)) E.advance(game, now);
@@ -86,7 +87,7 @@ function registerNamespace(io, db) {
     game._timer = null;
     if (getGame(roomId) !== game || game.gameNo !== gameNo) return;
     if (!game.endsAt || Date.now() + 50 < game.endsAt) return afterChange(roomId, game); // 被延長過：重排
-    try { E.advance(game); } catch (err) { console.error('[ScriptMurder timeout]', err); }
+    try { E.tick(game); } catch (err) { console.error('[ScriptMurder timeout]', err); }
     afterChange(roomId, game);
   }
 
@@ -103,12 +104,11 @@ function registerNamespace(io, db) {
 
     for (const bot of game.bots) {
       if (game.phase === 'act' && game.step === 'search') {
-        // 翻一張還沒人拿的卡，並公開（單人測試時才看得到內容）
+        // 翻一張還沒人拿的卡；線索不能公開，內容只有電腦自己知道
         plan.push(() => {
           const avail = E.scriptOf(game).clues.filter(c => E.isSearchable(game, c) && !game.clues[c.id]);
           if (!avail.length || (game.points[bot] ?? 0) <= 0) return;
-          const id = E.searchClue(game, bot, pick(avail).id);
-          E.revealClue(game, bot, id);
+          E.searchClue(game, bot, pick(avail).id);
         });
       } else if (game.phase === 'act' && game.step === 'poll') {
         plan.push(() => E.castPoll(game, bot, pick(suspectsFor(bot))));
@@ -209,6 +209,12 @@ function registerNamespace(io, db) {
         afterChange(roomId, game);
       } },
 
+      // 劇情與必說：房主讓目前這一項（旁白／道具／發言者）結束，換下一項
+      'brief-next': { host: true, run({ roomId, game }) {
+        E.nextBriefItem(game);
+        afterChange(roomId, game);
+      } },
+
       extend: { host: true, run({ roomId, game }) {
         E.extend(game);
         kit.notice(roomId, `房主延長了 ${Math.round(P.extendSec / 60)} 分鐘`);
@@ -222,13 +228,6 @@ function registerNamespace(io, db) {
 
       deep({ roomId, game, playerId }, { clueId }) {
         E.deepClue(game, playerId, clueId);
-        afterChange(roomId, game);
-      },
-
-      'reveal-clue'({ roomId, game, playerId }, { clueId }) {
-        E.revealClue(game, playerId, clueId);
-        const name = game.names[playerId] ?? '有人';
-        kit.notice(roomId, `${name} 公開了一張線索`);
         afterChange(roomId, game);
       },
 

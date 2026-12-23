@@ -50,7 +50,7 @@ test('觀戰者沒有 me，也看不到任何私有線索內容', () => {
   assert.equal(card.text, undefined);
 });
 
-test('線索可見性：可翻的只有標題；被拿走只顯示持有者；公開後全員可見', () => {
+test('線索可見性：可翻的只有標題；被拿走只顯示持有者，內容一直只有持有者看得到', () => {
   const g = goto(started(), 1, 'search');
   const before = view(g, 'p2').clues.find(c => c.id === 'L1');
   assert.deepEqual(Object.keys(before).sort(), ['available', 'id', 'location', 'title']);
@@ -59,8 +59,8 @@ test('線索可見性：可翻的只有標題；被拿走只顯示持有者；�
   const other = view(g, 'p2').clues.find(c => c.id === 'L1');
   assert.equal(other.owner, 'p1');
   assert.equal(other.text, undefined);
-  E.revealClue(g, 'p1', 'L1');
-  assert.ok(view(g, 'p2').clues.find(c => c.id === 'L1').text);
+  goto(g, 2, 'search');
+  assert.equal(view(g, 'p2').clues.find(c => c.id === 'L1').text, undefined);
 });
 
 test('偵探私密線索：別人連標題都看不到', () => {
@@ -71,13 +71,13 @@ test('偵探私密線索：別人連標題都看不到', () => {
 
 test('深入調查狀態：later／available／taken', () => {
   const g = goto(started(), 1, 'search');
+  g.points.p1 = 9;
   E.searchClue(g, 'p1', 'L5');
   E.searchClue(g, 'p1', 'L2');
   const mine = id => view(g, 'p1').clues.find(c => c.id === id);
   assert.equal(mine('L5').deep, 'later');
   assert.equal(mine('L2').deep, 'available');
-  E.revealClue(g, 'p1', 'L2');
-  E.deepClue(g, 'p2', 'L2');
+  E.deepClue(g, 'p1', 'L2');
   assert.equal(mine('L2').deep, 'taken');
 });
 
@@ -95,12 +95,14 @@ test('階段投票：進行中只給人數，結束後只公布票數分布', ()
   assert.ok(!JSON.stringify(v.pollHistory).includes('p1'), '不能看出誰投誰');
 });
 
-test('斷線玩家的本幕必說會公開', () => {
+test('斷線玩家的必說不會出現在別人的視圖：只能本人口頭說', () => {
   const g = goto(started(), 2, 'brief');
-  const v = view(g, 'p1', ['p1', 'p2', 'p3', 'p5']);
-  assert.equal(v.offlineMustSay.length, 1);
-  assert.equal(v.offlineMustSay[0].roleId, 'D');
-  assert.match(v.offlineMustSay[0].lines[0], /50 萬/);
+  const online = ['p1', 'p2', 'p3', 'p5'];
+  while (E.briefItem(g)?.roleId !== 'D') E.nextBriefItem(g, 0);
+  const v = view(g, 'p1', online);
+  assert.equal(v.brief.items[v.brief.idx].roleId, 'D');
+  assert.equal(v.offlineMustSay, undefined);
+  assert.ok(!JSON.stringify(v).includes('50 萬'));
 });
 
 test('真相公開：角色陣營、票型、時間線，所有線索內容都看得到', () => {
@@ -114,4 +116,11 @@ test('真相公開：角色陣營、票型、時間線，所有線索內容都�
   assert.equal(v.reveal.winner, 'good');
   assert.ok(v.reveal.truth.timeline.length > 5);
   assert.ok(v.narration[0].includes('張浩然'));
+});
+
+test('還沒翻的卡只在搜證步驟列出', () => {
+  const g = goto(started(), 1, 'brief');
+  assert.equal(view(g, 'p1').clues.filter(c => c.available).length, 0);
+  goto(g, 1, 'search');
+  assert.ok(view(g, 'p1').clues.filter(c => c.available).length > 0);
 });

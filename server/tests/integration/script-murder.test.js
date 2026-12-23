@@ -75,6 +75,20 @@ async function connect(name) {
   return p;
 }
 
+// 劇情與必說：一項一項過。發言由輪到的真人按「我說完了」；劇情、道具、電腦與離線者由房主（players[0]）按下一個
+async function passBrief(roomId, players, label = 'brief') {
+  const me = players[0];
+  const at = () => `${me.view.actIndex}|${me.view.step}|${me.view.brief?.idx ?? ''}`;
+  for (let i = 0; i < 40 && me.view.phase === 'act' && me.view.step === 'brief'; i++) {
+    const it = me.view.brief.items[me.view.brief.idx];
+    const before = at();
+    const speaker = it.kind === 'speak' && players.find(p => p.id === it.playerId);
+    if (speaker) emit(roomId, speaker, 'sm:ready', { ready: true });
+    else emit(roomId, me, 'sm:brief-next');
+    await until(() => at() !== before, `${label} #${i}`);
+  }
+}
+
 const until = async (fn, label = 'condition', ms = 4000) => {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
@@ -142,23 +156,30 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   const readyAll = () => ps.forEach(p => emit(roomId, p, 'sm:ready', { ready: true }));
   readyAll();
   await until(() => host.view.phase === 'act' && host.view.actIndex === 0, 'prologue');
-  assert.match(host.view.narration[0], /2016/);
-  readyAll();
-  await until(() => host.view.step === 'discuss', 'prologue discuss');
+  assert.match(host.view.narration[0], /2028/);
+  // 序幕：旁白後依角色順序輪流自我介紹，不是發言者按準備會被擋
+  assert.equal(host.view.brief.items[0].kind, 'narration');
+  await passBrief(roomId, ps, 'prologue brief');
+  assert.equal(host.view.step, 'discuss');
   readyAll();
   await until(() => host.view.actIndex === 1 && host.view.step === 'brief', 'act 1 brief');
-  readyAll();
-  await until(() => host.view.step === 'search', 'act 1 search');
+  // 第一幕：道具在旁白之後才一張一張公布，搜證卡要到搜證才列出
+  assert.equal(host.view.clues.find(c => c.id === 'P1'), undefined);
+  assert.equal(host.view.clues.filter(c => c.available).length, 0);
+  assert.equal(host.view.endsAt, null, '劇情與必說不倒數');
+  emit(roomId, host, 'sm:brief-next');
+  await until(() => host.view.brief.idx === 1, 'first prop');
+  assert.ok(host.view.clues.find(c => c.id === 'P1')?.public);
+  await passBrief(roomId, ps, 'act 1 brief');
+  assert.equal(host.view.step, 'search');
 
-  // 搜證：A 拿 L1；B 試著拿同一張被拒；A 公開；B 看得到內容
+  // 搜證：A 拿 L1；B 試著拿同一張被拒；沒有公開線索的指令
   emit(roomId, byRole.A, 'sm:search', { clueId: 'L1' });
   await until(() => byRole.A.view.clues.find(c => c.id === 'L1')?.text, 'A got L1');
   assert.equal(byRole.B.view.clues.find(c => c.id === 'L1').taken, true);
   emit(roomId, byRole.B, 'sm:search', { clueId: 'L1' });
   await until(() => byRole.B.errors.some(x => x.code === 'TAKEN'), 'taken');
-  emit(roomId, byRole.A, 'sm:reveal-clue', { clueId: 'L1' });
-  await until(() => byRole.B.view.clues.find(c => c.id === 'L1')?.text, 'L1 public');
-  assert.ok(byRole.B.notices.some(n => n.includes('公開了一張線索')));
+  assert.equal(byRole.B.view.clues.find(c => c.id === 'L1').text, undefined);
 
   // 房主延長、再強制下一步
   const endsAt = host.view.endsAt;
@@ -202,7 +223,7 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   await until(() => ps.every(p => p.view.phase === 'lobby'), 'back to lobby');
 });
 
-test('有人斷線：在線的人全員準備仍會推進，斷線者的必說公開', async () => {
+test('有人斷線：在線的人全員準備仍會推進，斷線者的必說不公開', async () => {
   const roomId = 'SM0002';
   const ps = await makeRoom(roomId, ['h', 'i', 'j', 'k', 'l']);
   const [host] = ps;
@@ -221,12 +242,14 @@ test('有人斷線：在線的人全員準備仍會推進，斷線者的必說�
   emit(roomId, host, 'sm:next');
   emit(roomId, host, 'sm:next');
   await until(() => host.view.actIndex === 1, 'act 1');
-  const off = host.view.offlineMustSay.find(x => x.playerId === gone.id);
-  assert.equal(off.roleId, goneRole);
-  assert.ok(off.lines.length > 0);
+  // 輪到斷線者時房主可換下一位；必說不會由系統公開
+  await passBrief(roomId, left, 'act 1 brief with offline speaker');
+  assert.equal(host.view.step, 'search');
+  assert.ok(host.view.seats.some(s => s.roleId === goneRole && !s.online));
+  assert.equal(host.view.offlineMustSay, undefined);
 });
 
-test('單人測試：大廳加電腦補滿，電腦會搜證公開、階段投票、最終投票', async () => {
+test('單人測試：大廳加電腦補滿，電腦會搜證（不公開）、階段投票、最終投票', async () => {
   const roomId = 'SM0003';
   const [solo] = await makeRoom(roomId, ['solo']);
   assert.equal(solo.view.devBots, true);
@@ -255,15 +278,17 @@ test('單人測試：大廳加電腦補滿，電腦會搜證公開、階段投�
   const ready = () => emit(roomId, solo, 'sm:ready', { ready: true });
   ready();
   await until(() => solo.view.phase === 'act', 'prologue');
-  ready(); await until(() => solo.view.step === 'discuss', 'prologue discuss');
+  await passBrief(roomId, [solo], 'solo prologue');
+  assert.equal(solo.view.step, 'discuss');
   ready(); await until(() => solo.view.actIndex === 1, 'act 1');
-  // 電腦的必說由系統公開
-  assert.ok(solo.view.offlineMustSay.every(o => o.bot));
-  assert.ok(solo.view.offlineMustSay.length >= 3);
-  ready(); await until(() => solo.view.step === 'search', 'search');
+  // 電腦的必說不會由系統公開
+  await passBrief(roomId, [solo], 'solo act 1 brief');
+  assert.equal(solo.view.step, 'search');
+  assert.equal(solo.view.offlineMustSay, undefined);
 
-  // 電腦翻卡並公開
-  await until(() => solo.view.clues.some(c => c.public && c.owner?.startsWith('bot-')), 'bot revealed a clue');
+  // 電腦會翻卡，但內容不會公開
+  await until(() => solo.view.clues.some(c => c.taken && c.owner?.startsWith('bot-')), 'bot took a clue');
+  assert.ok(solo.view.clues.filter(c => c.owner?.startsWith('bot-')).every(c => !c.text));
 
   ready(); await until(() => solo.view.step === 'discuss', 'discuss');
   ready(); await until(() => solo.view.step === 'poll', 'poll');

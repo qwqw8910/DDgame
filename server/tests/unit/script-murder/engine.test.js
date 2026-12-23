@@ -99,39 +99,41 @@ test('搜證：扣點、被拿走、點數用完、地點與幕次限制', () =>
   assert.throws(() => E.searchClue(g, a, 'L4'), { code: 'NO_POINTS' });
 });
 
-test('深入調查：要先看得到母卡；子卡的幕次沒到不能查；公開後別人也能深入', () => {
+test('深入調查：要先持有母卡；子卡的幕次沒到不能查', () => {
   const g = goto(started(), 1, 'search');
   const a = pidOf(g, 'A');
   const b = pidOf(g, 'B');
   E.searchClue(g, a, 'L5');
   assert.throws(() => E.deepClue(g, b, 'L5'), { code: 'NO_CLUE' });
   assert.throws(() => E.deepClue(g, a, 'L5'), { code: 'TOO_EARLY' });  // L5D 是第二幕
+  g.points[a] = 9; // 這裡只測深入規則，不測點數
   E.searchClue(g, a, 'L2');
-  E.revealClue(g, a, 'L2');
-  E.deepClue(g, b, 'L2');
-  assert.equal(g.clues.L3.owner, b);
-  assert.throws(() => E.deepClue(g, b, 'L2'), { code: 'TAKEN' });
+  assert.throws(() => E.deepClue(g, b, 'L2'), { code: 'NO_CLUE' }); // 別人手上的卡看不到，不能深入
+  E.deepClue(g, a, 'L2');
+  assert.equal(g.clues.L3.owner, a);
+  assert.throws(() => E.deepClue(g, a, 'L2'), { code: 'TAKEN' });
   goto(g, 2, 'search');
   E.deepClue(g, a, 'L5');
   assert.equal(g.clues.L5D.owner, a);
 });
 
-test('私發線索：第二幕開始時偵探拿到 D2；公開卡每幕自動公開', () => {
+test('私發線索：第二幕開始時偵探拿到 D2；公開卡在劇情與必說裡依序公布', () => {
   const g = goto(started(), 1, 'brief');
-  assert.equal(g.clues.P1.public, true);
+  assert.equal(g.clues.P1, undefined); // 旁白還沒念完，道具還沒公布
   assert.equal(g.clues.D2, undefined);
+  E.nextBriefItem(g, 0);
+  assert.equal(g.clues.P1.public, true);
+  assert.equal(g.clues.P2, undefined);
+  E.advance(g, 0); // 房主跳過整段：剩下的道具也要補公開
+  assert.equal(g.step, 'search');
+  assert.ok(g.clues.P2.public && g.clues.P3.public);
   goto(g, 2, 'brief');
   assert.equal(g.clues.D2.owner, pidOf(g, 'DET'));
   assert.equal(g.clues.D2.public, false);
 });
 
-test('公開線索：只有持有者能公開，且不可重複', () => {
-  const g = goto(started(), 1, 'search');
-  const a = pidOf(g, 'A');
-  E.searchClue(g, a, 'L1');
-  assert.throws(() => E.revealClue(g, pidOf(g, 'B'), 'L1'), { code: 'NOT_OWNER' });
-  E.revealClue(g, a, 'L1');
-  assert.throws(() => E.revealClue(g, a, 'L1'), { code: 'ALREADY_PUBLIC' });
+test('翻到的線索不能公開：沒有 revealClue，只能在討論時用說的', () => {
+  assert.equal(E.revealClue, undefined);
 });
 
 test('階段投票：只能投嫌疑人、只在 poll 步驟', () => {
@@ -188,4 +190,44 @@ test('回大廳會清掉這局的狀態但保留劇本選擇', () => {
   assert.deepEqual(g.roleOf, {});
   assert.equal(g.scriptId, 'office-murder');
   assert.throws(() => E.selectScript(g, 'nope'), { code: 'NO_SCRIPT' });
+});
+
+test('劇情與必說：旁白 → 逐一公布道具 → 依角色順序輪流發言', () => {
+  const g = goto(started(), 1, 'brief');
+  const kinds = g.brief.map(it => (it.kind === 'speak' ? it.roleId : it.kind === 'clue' ? it.clueId : it.kind));
+  assert.deepEqual(kinds, ['narration', 'P1', 'P2', 'P3', 'A', 'B', 'C', 'D', 'DET']);
+  assert.equal(g.endsAt, null, '劇情與必說不倒數');
+  for (let i = 0; i < 4; i++) E.nextBriefItem(g, 0); // 劇情、三個道具都由房主往下
+  assert.equal(E.briefItem(g).roleId, 'A');
+  assert.equal(g.endsAt, null);
+
+  // 不是發言者按準備：擋下；發言者按「我說完了」：換下一位
+  assert.throws(() => E.setReady(g, pidOf(g, 'B'), true, 0), { code: 'NOT_YOUR_TURN' });
+  E.setReady(g, pidOf(g, 'A'), true, 0);
+  assert.equal(E.briefItem(g).roleId, 'B');
+
+  // 房主換下一位
+  E.nextBriefItem(g, 0);
+  assert.equal(E.briefItem(g).roleId, 'C');
+
+  E.nextBriefItem(g, 0);
+  E.nextBriefItem(g, 0);
+  E.nextBriefItem(g, 0); // 最後一位說完 → 搜證
+  assert.equal(g.step, 'search');
+  assert.equal(E.briefItem(g), null);
+});
+
+test('劇情與必說：電腦發言也不倒數，由房主換下一位；序幕也輪流自我介紹', () => {
+  const g = E.createGame();
+  E.startGame(g, ['p1'], 0, () => 0.999, ['bot-1', 'bot-2', 'bot-3', 'bot-4']);
+  E.advance(g, 0);
+  assert.deepEqual([g.actIndex, g.step], [0, 'brief']);
+  assert.equal(g.brief.filter(it => it.kind === 'speak').length, 5);
+  E.nextBriefItem(g, 0); // 劇情 → 輪流發言
+  for (let i = 0; i < 5; i++) {
+    assert.equal(E.briefItem(g).kind, 'speak');
+    assert.equal(g.endsAt, null);
+    E.nextBriefItem(g, 0);
+  }
+  assert.equal(g.step, 'discuss');
 });

@@ -2,10 +2,21 @@
     <div class="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-canvas font-text text-ink pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
-        <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="headerProgress"
+        <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="desktopGame ? '' : headerProgress" :wide="desktopGame"
             @leave="goHome" @invite="handleCopyLink">
+            <!-- 電腦版：目前階段與提示放在左上角（手機版是內容區最上面那張卡） -->
+            <template v-if="desktopGame" #info>
+                <SmStageBar layout="info" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId" />
+            </template>
             <template #actions="{ btnClass }">
-                <SmVoiceButton :btn-class="btnClass" />
+                <button v-if="phase !== 'lobby' && isPlayer" type="button" :class="[btnClass, showNotes && 'bg-fill text-ink']"
+                    :aria-pressed="showNotes" aria-label="我的備註" title="我的備註" @click="showNotes = !showNotes">
+                    <RoomIcon name="pencil" />
+                </button>
+                <button v-if="phase !== 'lobby' && view?.script?.prologue?.length" type="button" :class="btnClass"
+                    aria-label="重看序章" title="重看序章" @click="showPrologue = true">
+                    <RoomIcon name="scroll" />
+                </button>
                 <button v-if="view" type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
                     <RoomIcon name="book" />
                 </button>
@@ -19,6 +30,12 @@
 
         <!-- 規則與共同背景 -->
         <SmGuideModal v-model="showGuide" :script="view?.script" />
+
+        <!-- 個人備註（可拖曳的浮動視窗，只存在自己的瀏覽器） -->
+        <SmNotes v-if="phase !== 'lobby' && isPlayer" v-model="showNotes" :storage-key="`sm-notes:${roomState.roomId}:${view?.gameNo ?? 0}`" />
+
+        <!-- 讀手冊前的故事前導（共同背景導讀） -->
+        <SmPrologue v-model="showPrologue" :script="view?.script" :role-id="view?.me?.roleId ?? ''" @done="markPrologueSeen" />
 
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -34,7 +51,8 @@
         <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
             title="劇本殺" :room-id="(route.query.id || '').toUpperCase()" @submit="joinWithNickname" />
 
-        <main v-else-if="roomState.room && view" class="relative z-10 mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 overflow-y-auto p-3">
+        <main v-else-if="roomState.room && view" :class="['relative z-10 mx-auto flex min-h-0 w-full flex-1 flex-col gap-3 p-3',
+            desktopGame ? 'overflow-hidden lg:px-4' : 'max-w-3xl overflow-y-auto']">
             <RoomSpectatorBar v-if="!isPlayer && phase !== 'lobby'"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin" @join="upgradeFromSpectator" />
 
@@ -57,7 +75,7 @@
                         </div>
                         <template v-if="view.devBots && roomState.isHost">
                             <button type="button" :class="primaryBtn + ' w-full'" @click="soloStart">
-                                🎮 單人試玩（電腦補滿，立刻開始）
+                                單人試玩（電腦補滿，立刻開始）
                             </button>
                             <div class="mt-2 flex flex-wrap items-center gap-2">
                                 <span class="text-base text-ink-muted">測試用電腦：</span>
@@ -66,7 +84,7 @@
                                 <button type="button" :class="ghostBtn" :disabled="!botTotal" @click="setBots(0)">移除</button>
                             </div>
                             <p class="m-0 mt-2 text-sm leading-relaxed text-ink-faint">
-                                電腦會自動搜證並公開找到的線索、自動投票，它們的必說由系統代為公開。僅限測試環境，正式環境不會出現。
+                                電腦會自動搜證、自動投票，但不會說出必說。僅限測試環境，正式環境不會出現。
                             </p>
                         </template>
                     </div>
@@ -79,32 +97,76 @@
 
             <!-- ═════════ 真相 ═════════ -->
             <SmReveal v-else-if="phase === 'reveal'" :view="view" :is-host="roomState.isHost"
-                @replay="speakNarration" @restart="restart" />
+                @restart="restart" />
 
             <!-- ═════════ 遊戲中 ═════════ -->
             <template v-else>
-                <SmStageBar :view="view" :now="now" :is-host="roomState.isHost"
-                    @ready="setReady" @next="next" @extend="extend" />
+                <!-- 手機：進度卡片；電腦：按鈕浮在畫面下方正中央 -->
+                <SmStageBar :layout="desktopGame ? 'actions' : 'tile'" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId"
+                    @ready="setReady" @next="next" @brief-next="briefNext" @extend="extend" />
 
+                <!-- 電腦版（≥1024px）：滿版三欄，左 劇情、中 搜證／線索、右 手冊；每欄各自捲動、位置固定（同甜點守衛戰） -->
+                <div v-if="desktopGame" class="grid min-h-0 flex-1 grid-cols-[minmax(300px,1fr)_minmax(380px,1.25fr)_minmax(320px,1fr)] gap-3">
+                    <section class="flex min-h-0 flex-col" aria-labelledby="sm-col-story">
+                        <h2 id="sm-col-story" :class="colTitle">流程</h2>
+                        <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 pb-24">
+                            <SmStory :view="view" :my-id="myId" :show-must-say="false" :show-poll="false" @poll="poll" />
+                            <div v-if="roomState.isHost" class="flex justify-center pt-2">
+                                <button type="button" :class="secondaryBtn" @click="confirmAbort">中止這一局</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <TabsRoot v-model="midTab" class="flex min-h-0 flex-col" aria-label="搜證與線索">
+                        <h2 :class="colTitle">現場</h2>
+                        <!-- 要操作的投票放在中間欄最上面 -->
+                        <div v-if="phase === 'vote' || (phase === 'act' && view.step === 'poll')" class="mb-3 max-h-[60%] shrink-0 overflow-y-auto">
+                            <SmVote v-if="phase === 'vote'" :view="view" mode="vote" @choose="vote" />
+                            <SmVote v-else :view="view" mode="poll" @choose="poll" />
+                        </div>
+                        <TabsList class="mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-full bg-raised p-1 shadow-(--shadow-tile)" aria-label="搜證與線索">
+                            <TabsTrigger v-for="t in MID_TABS" :key="t.id" :value="t.id" :class="tabTrigger">
+                                {{ t.label }}
+                                <span v-if="t.id === 'search' && searchOpen" class="absolute top-1.5 right-3 size-2 rounded-full bg-brand" aria-label="搜證中" />
+                            </TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="search" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+                            <SmSearch :view="view" :my-id="myId" @search="search" @deep="deep" />
+                        </TabsContent>
+                        <TabsContent value="clues" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+                            <SmClues :view="view" :my-id="myId" @deep="deep" />
+                        </TabsContent>
+                    </TabsRoot>
+
+                    <section class="flex min-h-0 flex-col" aria-labelledby="sm-col-book">
+                        <h2 id="sm-col-book" :class="colTitle">手冊</h2>
+                        <div class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+                            <SmBook :view="view" :my-id="myId" />
+                        </div>
+                    </section>
+                </div>
+
+                <!-- 手機／平板：四個分頁 -->
+                <template v-else>
                 <SmVote v-if="phase === 'vote'" :view="view" mode="vote" @choose="vote" />
 
                 <TabsRoot v-model="tab" class="flex flex-col gap-3">
                     <TabsList class="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-full bg-raised p-1 shadow-(--shadow-tile)" aria-label="遊戲內容">
-                        <TabsTrigger v-for="t in TABS" :key="t.id" :value="t.id"
-                            class="relative min-h-10 cursor-pointer rounded-full border-0 bg-transparent text-base text-ink-muted transition-colors duration-150 data-[state=active]:bg-ink data-[state=active]:text-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                        <TabsTrigger v-for="t in TABS" :key="t.id" :value="t.id" :class="tabTrigger">
                             {{ t.label }}
                             <span v-if="t.id === 'search' && searchOpen" class="absolute top-1.5 right-2 size-2 rounded-full bg-brand" aria-label="搜證中" />
                         </TabsTrigger>
                     </TabsList>
-                    <TabsContent value="story"><SmStory :view="view" :my-id="myId" @replay="speakNarration" @poll="poll" /></TabsContent>
-                    <TabsContent value="book"><SmBook :view="view" /></TabsContent>
-                    <TabsContent value="search"><SmSearch :view="view" :my-id="myId" @search="search" @deep="deep" @reveal="revealClue" /></TabsContent>
-                    <TabsContent value="clues"><SmClues :view="view" :my-id="myId" @deep="deep" @reveal="revealClue" /></TabsContent>
+                    <TabsContent value="story"><SmStory :view="view" :my-id="myId" @poll="poll" /></TabsContent>
+                    <TabsContent value="book"><SmBook :view="view" :my-id="myId" /></TabsContent>
+                    <TabsContent value="search"><SmSearch :view="view" :my-id="myId" @search="search" @deep="deep" /></TabsContent>
+                    <TabsContent value="clues"><SmClues :view="view" :my-id="myId" @deep="deep" /></TabsContent>
                 </TabsRoot>
 
                 <div v-if="roomState.isHost" class="flex justify-center pb-2">
                     <button type="button" :class="secondaryBtn" @click="confirmAbort">中止這一局</button>
                 </div>
+                </template>
             </template>
         </main>
 
@@ -115,11 +177,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from 'reka-ui'
 import { useScriptMurder } from '../composables/useScriptMurder.js'
-import { useScriptVoice } from '../composables/useScriptVoice.js'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
@@ -136,10 +197,12 @@ import SmSearch from '../components/SmSearch.vue'
 import SmClues from '../components/SmClues.vue'
 import SmVote from '../components/SmVote.vue'
 import SmReveal from '../components/SmReveal.vue'
-import SmVoiceButton from '../components/SmVoiceButton.vue'
 import SmGuideModal from '../components/SmGuideModal.vue'
+import SmPrologue from '../components/SmPrologue.vue'
+import SmNotes from '../components/SmNotes.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { STEP_LABELS } from '../data/constants.js'
+import { SM_NAMES, buildNameIndex } from '../data/roleColors.js'
 import { primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 
 const route = useRoute()
@@ -147,12 +210,11 @@ const router = useRouter()
 
 const {
     state, roomState, connect,
-    selectScript, setBots, start, setReady, next, extend, search, deep, revealClue, poll, vote, restart,
+    selectScript, setBots, start, setReady, next, briefNext, extend, search, deep, poll, vote, restart,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useScriptMurder()
 
-const { speak, stop: stopVoice } = useScriptVoice()
 
 const TABS = [
     { id: 'story', label: '劇情' },
@@ -161,6 +223,19 @@ const TABS = [
     { id: 'clues', label: '線索' },
 ]
 const tab = ref('story')
+
+// 電腦版三欄：中欄只切搜證／線索；自動切分頁時跟著切
+const MID_TABS = TABS.filter(t => t.id === 'search' || t.id === 'clues')
+const midTab = ref('search')
+watch(tab, (t) => { if (t === 'search' || t === 'clues') midTab.value = t })
+const tabTrigger = 'relative min-h-10 cursor-pointer rounded-full border-0 bg-transparent text-base text-ink-muted transition-colors duration-150 data-[state=active]:bg-ink data-[state=active]:text-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+const colTitle = 'm-0 mb-2 shrink-0 px-1 font-display text-lg font-normal text-ink-muted'
+
+const lgQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null
+const isDesktop = ref(!!lgQuery?.matches)
+const onLgChange = (e) => { isDesktop.value = e.matches }
+lgQuery?.addEventListener('change', onLgChange)
+onUnmounted(() => lgQuery?.removeEventListener('change', onLgChange))
 
 // ── Toast ─────────────────────────────────────────────────────────
 const toast = ref({ show: false, msg: '', type: '' })
@@ -185,7 +260,20 @@ function joinWithNickname(nickname) {
 
 // ── 視圖衍生資料 ──────────────────────────────────────────────────
 const view = computed(() => state.view)
+// 角色名稱固定顏色：所有子元件的 SmText 共用同一份名稱索引
+provide(SM_NAMES, computed(() => buildNameIndex(view.value?.script)))
 const showGuide = ref(false)
+
+// ── 故事前導：每局進入閱讀階段時跳一次；看過就記在 sessionStorage，重新整理不會再跳 ──
+const showPrologue = ref(false)
+const showNotes = ref(false)
+const prologueKey = () => `sm-prologue:${roomState.roomId}:${view.value?.gameNo}`
+function prologueSeen() {
+    try { return sessionStorage.getItem(prologueKey()) === '1' } catch { return false }
+}
+function markPrologueSeen() {
+    try { sessionStorage.setItem(prologueKey(), '1') } catch { /* 略過 */ }
+}
 const phase = computed(() => view.value?.phase ?? 'lobby')
 const myId = computed(() => roomState.myPlayerId)
 const isPlayer = computed(() => phase.value === 'lobby'
@@ -207,6 +295,7 @@ const startBlocker = computed(() => {
     if (n + botTotal.value > seatsNeeded.value) return `這本劇本是 ${seatsNeeded.value} 人本，多了 ${n + botTotal.value - seatsNeeded.value} 人，請移除電腦或有人改成觀戰`
     return ''
 })
+const desktopGame = computed(() => isDesktop.value && ['reading', 'act', 'vote'].includes(phase.value))
 const searchOpen = computed(() => phase.value === 'act' && view.value?.step === 'search')
 
 const headerProgress = computed(() => {
@@ -222,28 +311,26 @@ const headerProgress = computed(() => {
 const now = ref(Date.now())
 let _clock = null
 
-// ── 語音主持＋自動切分頁 ──────────────────────────────────────────
-function speakNarration() {
-    const lines = view.value?.narration ?? []
-    speak(lines.map((text, i) => ({ key: `n${i}`, text })), { force: true })
-}
-
-// 第一次收到狀態只記錄不出聲（重新整理、重連時不要突然開始念）
+// ── 自動切分頁 ──────────────────────────────────────────────────
+// 只在換步驟時自動切分頁（重新整理、重連時也照目前步驟切）
 let seenKey = null
-watch(() => view.value && `${view.value.gameNo}|${view.value.phase}|${view.value.actIndex}|${view.value.step}`, (key) => {
-    if (!key) { seenKey = null; return }
-    const first = seenKey === null
+let seenStep = null
+watch(() => view.value && `${view.value.gameNo}|${view.value.phase}|${view.value.actIndex}|${view.value.step}|${view.value.brief?.idx ?? ''}`, (key) => {
+    if (!key) { seenKey = null; seenStep = null; return }
     if (key === seenKey) return
     seenKey = key
     const v = view.value
-    if (v.phase === 'reading') tab.value = 'book'
-    else if (v.phase === 'act' && v.step === 'brief') tab.value = 'story'
-    else if (v.phase === 'act' && v.step === 'search' && v.me) tab.value = 'search'
-    else if ((v.phase === 'act' && v.step === 'poll') || v.phase === 'vote') tab.value = 'story'
-    if (first) return
-    const shouldSpeak = (v.phase === 'act' && v.step === 'brief') || v.phase === 'vote' || v.phase === 'reveal'
-    if (shouldSpeak) speak((v.narration ?? []).map((text, i) => ({ key: `n${i}`, text })))
-    else if (v.phase === 'lobby') stopVoice()
+    // 分頁只在換步驟時自動切；劇情與必說裡換下一項不切，免得打斷正在看手冊的人
+    const stepKey = key.slice(0, key.lastIndexOf('|'))
+    const stepChanged = stepKey !== seenStep
+    seenStep = stepKey
+    if (stepChanged) {
+        showPrologue.value = v.phase === 'reading' && !!v.script?.prologue?.length && !prologueSeen()
+        if (v.phase === 'reading') tab.value = 'book'
+        else if (v.phase === 'act' && v.step === 'brief') tab.value = 'story'
+        else if (v.phase === 'act' && v.step === 'search' && v.me) tab.value = 'search'
+        else if ((v.phase === 'act' && v.step === 'poll') || v.phase === 'vote') tab.value = 'story'
+    }
 }, { immediate: true })
 
 function confirmAbort() {
@@ -262,8 +349,7 @@ function goLobby() {
 }
 async function goHome() {
     if (['reading', 'act', 'vote'].includes(phase.value) && isPlayer.value
-        && !confirm('遊戲進行中離開，你的角色會變成離線，必說內容由系統代為公開。確定要離開嗎？')) return
-    stopVoice()
+        && !confirm('遊戲進行中離開，你的角色會變成離線，其他人聽不到你的必說。確定要離開嗎？')) return
     await leaveRoom()
     goLobby()
 }
@@ -288,7 +374,6 @@ onMounted(() => {
 onUnmounted(() => {
     clearInterval(_clock)
     clearTimeout(_toastTimer)
-    stopVoice()
     disconnect()
 })
 </script>

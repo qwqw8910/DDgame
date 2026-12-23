@@ -5,13 +5,13 @@
             <section v-if="script?.rules?.length">
                 <h3 class="m-0 mb-2 font-display text-lg font-normal text-ink">規則</h3>
                 <ol class="m-0 flex list-decimal flex-col gap-1.5 pl-5">
-                    <li v-for="(r, i) in script.rules" :key="i" class="text-base">{{ r }}</li>
+                    <li v-for="(r, i) in script.rules" :key="i" class="text-base"><SmText :text="r" /></li>
                 </ol>
             </section>
 
             <section v-if="script?.background">
                 <h3 class="m-0 mb-2 font-display text-lg font-normal text-ink">共同背景</h3>
-                <p class="m-0 text-base text-ink-muted">{{ script.background }}</p>
+                <p class="m-0 text-base text-ink-muted"><SmText :text="script.background" /></p>
             </section>
 
             <section>
@@ -29,6 +29,7 @@
 
 <script setup>
 import GameGuideModal from '@/shared/components/GameGuideModal.vue'
+import SmText from './SmText.vue'
 import { SAY_LEVELS, SAY_LEGEND } from '../data/bookHints.js'
 
 defineProps({

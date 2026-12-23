@@ -35,7 +35,8 @@ function buildClues(game, script, viewerId, reveal) {
         // 別人持有：只知道標題、地點、誰拿走了
         out.push({ id: c.id, title: c.title, location: c.location ?? null, deepOf: c.deepOf ?? null, owner: st.owner, taken: true });
       }
-    } else if (game.phase === 'act' && E.isSearchable(game, c)) {
+    } else if (game.phase === 'act' && game.step === 'search' && E.isSearchable(game, c)) {
+      // 還沒翻的卡只在搜證步驟列出（劇情與必說時先不擺出來）
       out.push({ id: c.id, title: c.title, location: c.location, available: true });
     }
   }
@@ -102,6 +103,19 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
 
   view.clues = buildClues(game, script, viewerId, reveal);
 
+  // 劇情與必說：整串項目和目前進行到哪（道具只給標題，內容在公布後從 clues 拿）
+  const inBrief = !!E.briefItem(game);
+  if (inBrief) {
+    view.brief = {
+      idx: game.briefIdx,
+      items: game.brief.map(it => (
+        it.kind === 'clue' ? { kind: 'clue', clueId: it.clueId, title: script.clues.find(c => c.id === it.clueId)?.title ?? '' }
+          : it.kind === 'speak' ? { kind: 'speak', playerId: it.playerId, roleId: it.roleId, bot: game.bots.includes(it.playerId) }
+            : { kind: it.kind }
+      )),
+    };
+  }
+
   // 階段投票：只公開票數，不公開誰投誰；投票進行中只給已投人數，結束後才公布分布
   const polling = game.phase === 'act' && game.step === 'poll';
   if (polling) view.poll = { voters: Object.keys(game.polls[game.actIndex] ?? {}).length, total: Object.keys(game.roleOf).length };
@@ -114,16 +128,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     view.vote = { voters: Object.keys(game.votes).length, total: Object.keys(game.roleOf).length };
   }
 
-  // 斷線玩家：本幕必說改由視圖公開，避免卡關
-  if (game.phase === 'act' && game.actIndex >= 1) {
-    view.offlineMustSay = Object.entries(game.roleOf)
-      .filter(([pid]) => !online.has(pid))
-      .map(([pid, roleId]) => ({
-        playerId: pid, roleId, bot: game.bots.includes(pid),
-        lines: E.roleDef(game, roleId).book.mustSay?.[game.actIndex] ?? [],
-      }))
-      .filter(x => x.lines.length);
-  }
+  // 必說只能由玩家本人口頭說出；電腦與斷線玩家的必說不會出現在任何人的視圖裡
 
   const myRole = viewerId ? E.roleOfPlayer(game, viewerId) : null;
   if (myRole) {

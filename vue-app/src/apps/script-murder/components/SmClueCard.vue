@@ -8,9 +8,8 @@
         <!-- 看得到內容 -->
         <template v-if="clue.text">
             <img v-if="clue.image" :src="assetUrl(scriptId, clue.image)" alt="" class="mt-2 w-full rounded-inset" loading="lazy" />
-            <p class="m-0 mt-2 text-base leading-relaxed text-ink">{{ clue.text }}</p>
+            <p class="m-0 mt-2 text-base leading-relaxed text-ink"><SmText :text="clue.text" /></p>
             <div v-if="mine" class="mt-3 flex flex-wrap gap-2">
-                <button v-if="!clue.public" type="button" :class="smallBtn + ' bg-brand text-on-brand'" @click="emit('reveal', clue.id)">公開到桌上</button>
                 <button v-if="clue.deep === 'available' && canSearch" type="button" :class="smallBtn + ' bg-fill text-ink hover:bg-hairline'"
                     :disabled="points <= 0" @click="emit('deep', clue.id)">深入調查（1 點）</button>
             </div>
@@ -35,6 +34,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import SmText from './SmText.vue'
 import { assetUrl } from '../data/constants.js'
 import { smallBtn } from '../data/ui.js'
 
@@ -46,7 +46,7 @@ const props = defineProps({
     canSearch: { type: Boolean, default: false },
     points: { type: Number, default: 0 },
 })
-const emit = defineEmits(['search', 'deep', 'reveal'])
+const emit = defineEmits(['search', 'deep'])
 
 const mine = computed(() => !!props.myId && props.clue.owner === props.myId)
 const ownerName = computed(() => props.names[props.clue.owner] ?? '某人')
