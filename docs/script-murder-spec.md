@@ -1,0 +1,158 @@
+# 劇本殺（script-murder）— 實作規格 v1
+
+> 設計背景：[script-murder/README.md](script-murder/README.md)。第一本劇本：[script-murder/office-murder.md](script-murder/office-murder.md)。
+> 本文件是**程式要照著做的規格**；設計理由不在這裡重複。
+
+---
+
+## 1. 範圍（v1）
+
+- 線上模式，每人一支手機。主持＝伺服器狀態機＋前端 TTS。
+- 劇本固定人數（`players.min === players.max === roles.length`），角色**隨機分配**。
+- 不做：私聊、內建語音、後台編輯、個人任務、AI 代念。
+
+## 2. 檔案配置
+
+| 位置 | 內容 |
+|---|---|
+| `server/script-murder/index.js` | `/script-murder` namespace（`lib/gameNamespace.js`），事件前綴 `sm`，appId `script-murder` |
+| `server/script-murder/engine.js` | 純邏輯狀態機：開局、推進、搜證、投票、結算。不碰 socket |
+| `server/script-murder/view.js` | 依玩家身分裁切出每人可見的視圖（隱藏資訊的唯一出口） |
+| `server/script-murder/scripts/index.js` | 劇本登記處：載入、驗證、產出公開目錄（catalog） |
+| `server/script-murder/scripts/<id>.json` | 劇本全文（含真相）。**只在後端** |
+| `server/protocol/script-murder.json` | 前後端共用常數：房間人數上限、階段名稱、預設秒數 |
+| `vue-app/src/apps/script-murder/` | 前端 App（manifest / pages / components / composables / data） |
+| `vue-app/public/script-murder/<id>/` | 劇本封面與地圖（WebP） |
+| `server/tests/unit/script-murder/`、`server/tests/integration/script-murder.test.js` | 測試 |
+
+## 3. 劇本 JSON 格式
+
+```jsonc
+{
+  "id": "office-murder",
+  "title": "辦公室謀殺案",
+  "summary": "一句話簡介",
+  "players": { "min": 5, "max": 5 },
+  "durationMin": 90,
+  "difficulty": "中等",
+  "tags": ["現代", "本格", "新手友善"],
+  "cover": "cover.webp",                       // 相對 public/script-murder/<id>/
+  "rules": ["開場四條規則…"],                    // 封面規則，所有手冊共用
+  "background": "共同背景（所有人看得到）",
+  "maps": [{ "id": "3f", "name": "3F 採購部", "image": "map-3f.webp" }],
+  "locations": [
+    { "id": "office", "name": "辦公室", "map": "3f", "x": 40, "y": 55, "fromAct": 1 }  // x/y：熱點在地圖上的百分比座標；沒有 map 的地點只出現在清單
+  ],
+  "roles": [{
+    "id": "A", "name": "陳志遠", "title": "死者的同事",
+    "faction": "innocent",                     // innocent | killer | detective
+    "suspect": true,                           // 能不能被投票
+    "voteWeight": 1,
+    "searchBonus": 0,                          // 每幕額外搜證點
+    "book": {
+      "intro": "你是誰…", "knowledge": ["…"], "memory": ["17:00 …"],
+      "mustSay": { "1": ["…"], "2": ["…"] },   // 第 N 幕開始時解鎖
+      "advice": ["…"],                         // 選填（兇手建議）
+      "goal": "…"
+    }
+  }],
+  "acts": [{
+    "id": 0, "title": "序幕", "narration": ["…"],
+    "search": false, "discussSec": 180, "poll": false
+  }, {
+    "id": 1, "title": "第一幕：命案現場", "narration": ["…"],
+    "search": true, "searchPoints": 2, "searchSec": 240, "discussSec": 600, "poll": true
+  }],
+  "clues": [{
+    "id": "L1", "title": "文件櫃上的牛皮紙袋", "text": "…",
+    "location": "office", "act": 1,
+    "deepOf": null,                             // 有值＝要在該卡上「深入調查」才拿得到
+    "public": false,                            // true＝幕開始時直接公開給全員
+    "privateTo": null                           // 角色 id：幕開始時直接發給該角色（偵探私密資訊）
+  }],
+  "finalVote": { "tie": "killer" },
+  "truth": { "narration": ["…"], "notes": ["記憶誤差的由來…"], "timeline": [{ "t": "17:35", "text": "…" }] }
+}
+```
+
+`scripts/index.js` 啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo` 參照存在、幕 id 連續。驗證失敗直接 throw（開發期就會發現）。
+
+## 4. 狀態機
+
+```
+lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0] … act[N] ──▶ vote ──(全員投完／房主)──▶ reveal ──restart──▶ lobby
+```
+
+每一幕依序經過下列步驟，劇本沒開的步驟自動跳過：
+
+| step | 內容 | 結束條件 |
+|---|---|---|
+| `brief` | 幕旁白（TTS）＋本幕必說解鎖，玩家輪流口頭發言 | 全員按「準備好了」或房主「下一步」 |
+| `search` | 有搜證點的人翻卡、深入調查、公開卡片 | 時間到、全員準備或點數用完、房主 |
+| `discuss` | 自由討論，倒數計時；房主可 +2 分鐘 | 時間到、全員準備、房主 |
+| `poll` | 階段投票（看風向） | 全員投完、時間到（60 秒）、房主 |
+
+- 「全員」只算**在線的玩家**，有人斷線不會卡住。
+- 計時：`game.endsAt`（毫秒時間戳），伺服器排 `setTimeout`，到點呼叫 `engine.advance`。
+- 階段投票結果只公開**票數分布**，不公開誰投誰。
+- 最終投票（`vote`）：每人 1 票、偵探 `voteWeight` 2 票，只能投 `suspect` 角色；可改票直到結束。得票最高者若是 killer → 好人勝；否則（含平票）→ 兇手勝。
+- `reveal`：公開所有人的角色、最終票型、真相旁白、時間線、記憶誤差說明；勝方玩家 `players.score +1`。
+
+## 5. 搜證規則
+
+- 每幕開始時重置點數：`act.searchPoints + role.searchBonus`。
+- 卡片可見性：
+  - `act` 未到 → 不存在。
+  - 已開放、尚未被翻 → 所有人看得到標題與地點（內容隱藏）。
+  - 被翻開 → 只有翻開者看得到內容；其他人看到「已被某某取得」。
+  - 翻開者按「公開」→ 全員看得到內容。不可撤回。
+- 深入調查：在**自己持有或已公開**的母卡上花 1 點，取得 `deepOf` 指向它的子卡（子卡的 `act` 也要到）。
+- 翻卡、深入各花 1 點；點數不夠或不是 `search` 步驟 → 拒絕。
+
+## 6. 視圖（`sm:state`）
+
+所有人都有：`phase`、`step`、`actIndex`、`endsAt`、`script`（公開目錄資料）、`seats`（玩家 id、暱稱、在線、準備）、`ready`、`narration`（目前幕旁白）、`clues`（依上表裁切）、`poll`（只有票數）、`hostId`、`catalog`（大廳用）。
+
+只有本人有：`me.roleId`、`me.book`（手冊，必說只到目前幕）、`me.points`、`me.myVote`。
+
+斷線玩家：其**本幕必說**改由視圖公開（`offlineMustSay`），避免卡關。
+
+`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`、`reveal.winner`。
+
+觀戰者：只看公開資訊（`me` 為 null）。
+
+## 7. 事件（Client → Server，前綴 `sm:`）
+
+| 事件 | payload | 誰 | 說明 |
+|---|---|---|---|
+| `sync` | — | 任何人 | 索取視圖 |
+| `select-script` | `{ scriptId }` | 房主，大廳 | 選劇本 |
+| `start` | — | 房主，大廳 | 人數必須等於劇本人數 |
+| `ready` | `{ ready }` | 玩家 | 準備／取消準備 |
+| `next` | — | 房主 | 強制進下一步 |
+| `extend` | — | 房主 | `discuss`／`search` +120 秒 |
+| `search` | `{ clueId }` | 玩家 | 翻卡 |
+| `deep` | `{ clueId }` | 玩家 | 在母卡上深入調查 |
+| `reveal-clue` | `{ clueId }` | 持有者 | 公開到桌上 |
+| `poll` | `{ roleId }` | 玩家 | 階段投票 |
+| `vote` | `{ roleId }` | 玩家 | 最終投票 |
+| `restart` | — | 房主 | 回大廳（遊戲中＝中止） |
+
+## 8. 前端
+
+- 入口頁：`RoomEntry`（同其他遊戲）。
+- 房間頁大廳：`RoomLobby`＋設定區放**劇本卡片**（封面、名稱、人數、時長、難度、標籤、簡介）；人數不符時 `startBlocker` 顯示「這本劇本需要 N 人，還差 M 人」。
+- 遊戲中：上方「幕次／步驟／倒數」列＋操作鈕（準備、房主下一步／延長），下方分頁：
+  - **劇情**：目前旁白、本幕我的必說、斷線者代念內容、階段投票。
+  - **手冊**：我的角色手冊（分段；可按段落 TTS 朗讀）。
+  - **搜證**：地圖＋熱點、地點清單、卡片。
+  - **線索**：公開的卡＋我持有的卡。
+- TTS：`useScriptVoice`（同狼人殺作法：`speechSynthesis`，挑繁中語音；可開關、調音量）。步驟變成 `brief` 時自動朗讀該幕旁白；`reveal` 時朗讀真相。手冊朗讀只在本機。
+
+## 9. 電腦玩家（單人測試用）
+
+- 開關：`DEV_BOTS = SM_DEV_BOTS === '1' || NODE_ENV !== 'production'`（同狼人殺）。正式環境預設看不到。
+- 大廳：房主勾「空位用電腦補滿」（事件 `sm:set-fill-bots { on }`），開局時補足 `劇本人數 − 真人數` 位電腦，暱稱「電腦 1、電腦 2…」，id `bot-<局數>-<序號>`。
+- 電腦不算在「全員準備」裡（不會擋推進）；**投票要等電腦也投完**才自動結束。
+- 電腦行為：搜證時翻一張還沒人拿的卡並**直接公開**（單人測試才看得到內容）；階段投票／最終投票隨機投給自己以外的嫌疑人。必說由視圖的 `offlineMustSay`（`bot: true`）公開。
+- 動作延遲：每個步驟排一次，約 0.8～3 秒；整合測試用 `SM_BOT_DELAY` 縮短。
