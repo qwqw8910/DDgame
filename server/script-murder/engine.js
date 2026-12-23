@@ -23,7 +23,7 @@ function createGame() {
   return {
     phase: 'lobby',
     scriptId: S.DEFAULT_SCRIPT_ID,
-    fillBots: false,   // 開局時空位用電腦補滿（測試用）
+    lobbyBots: [],     // 大廳裡已入座的電腦玩家 id（測試用），開局時跟真人一起分配角色
     gameNo: 0,
     ...emptyRound(),
   };
@@ -85,12 +85,18 @@ function startGame(game, playerIds, now = Date.now(), rng = Math.random, botIds 
   void now;
 }
 
-// 開局時要補幾個電腦（fillBots 關閉時為 0；真人太多時也是 0，交給 startGame 報錯）
-const botsNeeded = (game, humanCount) => (game.fillBots ? Math.max(0, scriptOf(game).roles.length - humanCount) : 0);
+// 大廳的電腦玩家：設成 count 位（上限 = 劇本人數 − 真人數）。id 固定 bot-1、bot-2…
+function setLobbyBots(game, count, humanCount) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲開始後不能改電腦玩家');
+  const max = Math.max(0, scriptOf(game).roles.length - humanCount);
+  const n = Math.min(max, Math.max(0, Math.floor(Number(count)) || 0));
+  game.lobbyBots = Array.from({ length: n }, (_, i) => `bot-${i + 1}`);
+  return game.lobbyBots;
+}
 
-function setFillBots(game, on) {
-  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲開始後不能改設定');
-  game.fillBots = !!on;
+// 換劇本或有人入座後，電腦超出空位就從後面拿掉
+function trimLobbyBots(game, humanCount) {
+  return setLobbyBots(game, game.lobbyBots.length, humanCount);
 }
 
 const roleDef = (game, roleId) => scriptOf(game).roles.find(r => r.id === roleId) ?? null;
@@ -297,5 +303,5 @@ function resetToLobby(game) {
 module.exports = {
   GameError, createGame, selectScript, startGame, advance, extend, setReady, allReady,
   searchClue, deepClue, revealClue, castPoll, castVote, allVoted, finish, winnerIds,
-  resetToLobby, botsNeeded, setFillBots, scriptOf, roleDef, roleOfPlayer, isPlayer, currentAct, stepsOf, isSearchable, canSee,
+  resetToLobby, setLobbyBots, trimLobbyBots, scriptOf, roleDef, roleOfPlayer, isPlayer, currentAct, stepsOf, isSearchable, canSee,
 };

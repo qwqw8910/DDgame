@@ -86,7 +86,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     script: S.publicScript(script),
     me: null,
     devBots,
-    fillBots: !!game.fillBots,
+    lobbyBots: (game.lobbyBots ?? []).map(id => ({ id, name: names[id] ?? id })),
   };
   if (game.phase === 'lobby') return view;
 
