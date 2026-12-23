@@ -93,6 +93,7 @@ const GAMES = [
       app.use('/api/gem-td', require('./gem-td/leaderboard').createRouter(db));
     } },
   { name: '分帳',           dir: './split-bill' },
+  { name: '劇本殺',         dir: './script-murder' },
 ];
 
 for (const game of GAMES) {

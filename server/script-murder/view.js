@@ -1,0 +1,151 @@
+'use strict';
+
+// ================================================================
+//  劇本殺 — 每人視圖（隱藏資訊的唯一出口）
+//
+//  原則：劇本全文只在後端。這裡依「看的人是誰、現在第幾幕」裁切：
+//    - 角色陣營、別人的手冊、還沒解鎖的必說、別人持有的線索內容、真相 → 不送
+//    - 誰扮演哪個角色是公開的（劇本殺本來就知道誰演誰），只有陣營是秘密
+// ================================================================
+
+const E = require('./engine');
+const S = require('./scripts');
+
+function clueCard(c) {
+  return { id: c.id, title: c.title, text: c.text, image: c.image ?? null, location: c.location ?? null, deepOf: c.deepOf ?? null };
+}
+
+// 這張卡的深入調查狀態：none（沒有）／available（可查）／taken（被查走）／later（之後的幕才查得到）
+function deepState(game, script, clueId) {
+  const child = script.clues.find(c => c.deepOf === clueId);
+  if (!child) return 'none';
+  if (game.clues[child.id]) return 'taken';
+  return child.act > game.actIndex ? 'later' : 'available';
+}
+
+function buildClues(game, script, viewerId, reveal) {
+  const out = [];
+  for (const c of script.clues) {
+    const st = game.clues[c.id];
+    if (st) {
+      const visible = reveal || st.public || (viewerId && st.owner === viewerId);
+      if (visible) {
+        out.push({ ...clueCard(c), owner: st.owner, public: st.public, act: st.act, deep: deepState(game, script, c.id) });
+      } else if (!c.privateTo) {
+        // 別人持有：只知道標題、地點、誰拿走了
+        out.push({ id: c.id, title: c.title, location: c.location ?? null, deepOf: c.deepOf ?? null, owner: st.owner, taken: true });
+      }
+    } else if (game.phase === 'act' && E.isSearchable(game, c)) {
+      out.push({ id: c.id, title: c.title, location: c.location, available: true });
+    }
+  }
+  return out;
+}
+
+function countBallots(ballots = {}) {
+  const counts = {};
+  for (const roleId of Object.values(ballots)) counts[roleId] = (counts[roleId] ?? 0) + 1;
+  return counts;
+}
+
+function bookFor(role, game) {
+  const b = role.book;
+  const upTo = Math.max(1, game.actIndex);
+  const mustSay = {};
+  for (const [k, lines] of Object.entries(b.mustSay ?? {})) if (Number(k) <= upTo) mustSay[k] = lines;
+  return {
+    intro: b.intro, knowledge: b.knowledge ?? [], memory: b.memory ?? [],
+    advice: b.advice ?? [], goal: b.goal ?? '', mustSay,
+  };
+}
+
+/**
+ * @param {object} game
+ * @param {object} ctx
+ * @param {string|null} ctx.viewerId   看的人（觀戰者傳 null）
+ * @param {object} ctx.names           playerId → 暱稱
+ * @param {string[]} ctx.onlineIds     在線的玩家 id
+ * @param {string|null} ctx.hostId
+ */
+function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId = null, devBots = false } = {}) {
+  const script = E.scriptOf(game);
+  const online = new Set(onlineIds);
+  const reveal = game.phase === 'reveal';
+  const act = E.currentAct(game);
+
+  const view = {
+    phase: game.phase,
+    step: game.step,
+    actIndex: game.actIndex,
+    endsAt: game.endsAt,
+    gameNo: game.gameNo,
+    scriptId: game.scriptId,
+    hostId,
+    names,
+    catalog: S.catalog(),
+    script: S.publicScript(script),
+    me: null,
+    devBots,
+    fillBots: !!game.fillBots,
+  };
+  if (game.phase === 'lobby') return view;
+
+  view.seats = Object.entries(game.roleOf).map(([pid, roleId]) => ({
+    playerId: pid, roleId, online: online.has(pid), ready: !!game.ready[pid], bot: game.bots.includes(pid),
+  }));
+
+  if (game.phase === 'act') view.narration = act.narration ?? [];
+  else if (game.phase === 'vote') view.narration = script.voteNarration ?? [];
+  else if (reveal) view.narration = script.truth?.narration ?? [];
+  else view.narration = [];
+
+  view.clues = buildClues(game, script, viewerId, reveal);
+
+  // 階段投票：只公開票數，不公開誰投誰；投票進行中只給已投人數，結束後才公布分布
+  const polling = game.phase === 'act' && game.step === 'poll';
+  if (polling) view.poll = { voters: Object.keys(game.polls[game.actIndex] ?? {}).length, total: Object.keys(game.roleOf).length };
+  view.pollHistory = Object.entries(game.polls)
+    .filter(([i]) => !(polling && Number(i) === game.actIndex))
+    .map(([i, ballots]) => ({ actIndex: Number(i), counts: countBallots(ballots), voters: Object.keys(ballots).length }))
+    .sort((a, b) => a.actIndex - b.actIndex);
+
+  if (game.phase === 'vote') {
+    view.vote = { voters: Object.keys(game.votes).length, total: Object.keys(game.roleOf).length };
+  }
+
+  // 斷線玩家：本幕必說改由視圖公開，避免卡關
+  if (game.phase === 'act' && game.actIndex >= 1) {
+    view.offlineMustSay = Object.entries(game.roleOf)
+      .filter(([pid]) => !online.has(pid))
+      .map(([pid, roleId]) => ({
+        playerId: pid, roleId, bot: game.bots.includes(pid),
+        lines: E.roleDef(game, roleId).book.mustSay?.[game.actIndex] ?? [],
+      }))
+      .filter(x => x.lines.length);
+  }
+
+  const myRole = viewerId ? E.roleOfPlayer(game, viewerId) : null;
+  if (myRole) {
+    view.me = {
+      roleId: myRole.id,
+      faction: myRole.faction,
+      book: bookFor(myRole, game),
+      points: game.points[viewerId] ?? 0,
+      ready: !!game.ready[viewerId],
+      poll: game.polls[game.actIndex]?.[viewerId] ?? null,
+      vote: game.votes[viewerId] ?? null,
+    };
+  }
+
+  if (reveal) {
+    view.reveal = {
+      ...game.result,
+      factions: Object.fromEntries(script.roles.map(r => [r.id, r.faction])),
+      votes: game.votes,
+      truth: { notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [] },
+    };
+  }
+  return view;
+}
+
+module.exports = { buildView };

@@ -1,0 +1,11 @@
+{
+  "appId": "script-murder",
+  "roomMaxPlayers": 8,
+  "minPlayers": 2,
+  "steps": ["brief", "search", "discuss", "poll"],
+  "stepLabels": { "brief": "劇情與必說", "search": "搜證", "discuss": "自由討論", "poll": "階段投票" },
+  "phaseLabels": { "lobby": "大廳", "reading": "閱讀手冊", "act": "進行中", "vote": "最終指認", "reveal": "真相" },
+  "pollSec": 60,
+  "voteSec": 180,
+  "extendSec": 120
+}

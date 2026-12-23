@@ -23,6 +23,7 @@ const PATHS = {
     'dots-boxes': '<circle cx="5" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="19" cy="5" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="19" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><circle cx="19" cy="19" r="1.2" fill="currentColor"/><path d="M5 5h7M12 5v7M5 12h7M5 5v7M12 12h7v7h-7z"/>',
     'webp-compress': '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 9 5.5 5.5M9 9V6M9 9H6M15 15l3.5 3.5M15 15v3M15 15h3"/>',
     'gravity-run': '<path d="M3 4h18M3 20h18"/><rect x="6" y="13" width="5" height="5" rx="1.2"/><path d="M15 8.5l2.5-2.5 2.5 2.5M17.5 6v8"/>',
+    'script-murder': '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><circle cx="11.5" cy="13" r="3"/><path d="m13.7 15.2 2.8 2.8"/>',
     fallback: '<path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
 }
 </script>

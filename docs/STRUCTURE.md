@@ -67,6 +67,7 @@ vue-app/src/
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
+│   ├── script-murder/             ← App: 劇本殺（後端：server/script-murder/，劇本 JSON 只在後端；素材 public/script-murder/<劇本>/；規格 docs/script-murder-spec.md）
 │   ├── gravity-run/               ← App: 重力跑者（單人無盡＋同機 2～4 人，全離線；模擬核心 server/gravity-run/sim 以 @gr-sim 讀取；規格 docs/gravity-run-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │

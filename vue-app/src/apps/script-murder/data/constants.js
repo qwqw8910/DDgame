@@ -1,0 +1,17 @@
+// 劇本殺 — 前端常數；與後端共用的部分來自 server/protocol/script-murder.json
+import P from '@protocol/script-murder.json'
+
+export const APP_ID = P.appId
+export const ROOM_MAX_PLAYERS = P.roomMaxPlayers
+export const STEP_LABELS = P.stepLabels
+export const PHASE_LABELS = P.phaseLabels
+export const EXTEND_MIN = Math.round(P.extendSec / 60)
+
+// 劇本素材放在 public/script-murder/<劇本 id>/
+export const assetUrl = (scriptId, file) => (file ? `${import.meta.env.BASE_URL}script-murder/${scriptId}/${file}` : '')
+
+export const FACTION_TEXT = {
+    killer: '兇手',
+    innocent: '好人',
+    detective: '偵探',
+}

@@ -1,0 +1,117 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../../../script-murder/engine');
+const { buildView } = require('../../../script-murder/view');
+
+const PIDS = ['p1', 'p2', 'p3', 'p4', 'p5'];
+
+function started() {
+  const g = E.createGame();
+  E.startGame(g, PIDS, 0, () => 0.999); // A, B, C, D, DET → p1..p5
+  return g;
+}
+function goto(g, act, step) {
+  if (g.phase === 'reading') E.advance(g, 0);
+  while (!(g.actIndex === act && g.step === step)) E.advance(g, 0);
+  return g;
+}
+const view = (g, viewerId, onlineIds = PIDS) => buildView(g, { viewerId, onlineIds, names: {}, hostId: 'p1' });
+
+test('大廳：只有目錄與公開劇本資料', () => {
+  const v = view(E.createGame(), 'p1');
+  assert.equal(v.phase, 'lobby');
+  assert.equal(v.me, null);
+  assert.equal(v.catalog[0].id, 'office-murder');
+  assert.equal(v.seats, undefined);
+});
+
+test('手冊只給本人；陣營不外流；必說只解鎖到目前幕', () => {
+  const g = started();
+  const vC = view(g, 'p3');
+  assert.equal(vC.me.roleId, 'C');
+  assert.equal(vC.me.faction, 'killer');
+  assert.deepEqual(Object.keys(vC.me.book.mustSay), ['1']);
+  const vA = view(g, 'p1');
+  assert.ok(!JSON.stringify(vA).includes('killer'), '別人的視圖不能出現兇手陣營');
+  assert.ok(!JSON.stringify(vA).includes('【你是兇手】'));
+  goto(g, 3, 'brief');
+  assert.deepEqual(Object.keys(view(g, 'p1').me.book.mustSay), ['1', '2', '3']);
+});
+
+test('觀戰者沒有 me，也看不到任何私有線索內容', () => {
+  const g = goto(started(), 1, 'search');
+  E.searchClue(g, 'p1', 'L1');
+  const v = view(g, null);
+  assert.equal(v.me, null);
+  const card = v.clues.find(c => c.id === 'L1');
+  assert.equal(card.taken, true);
+  assert.equal(card.text, undefined);
+});
+
+test('線索可見性：可翻的只有標題；被拿走只顯示持有者；公開後全員可見', () => {
+  const g = goto(started(), 1, 'search');
+  const before = view(g, 'p2').clues.find(c => c.id === 'L1');
+  assert.deepEqual(Object.keys(before).sort(), ['available', 'id', 'location', 'title']);
+  E.searchClue(g, 'p1', 'L1');
+  assert.ok(view(g, 'p1').clues.find(c => c.id === 'L1').text);
+  const other = view(g, 'p2').clues.find(c => c.id === 'L1');
+  assert.equal(other.owner, 'p1');
+  assert.equal(other.text, undefined);
+  E.revealClue(g, 'p1', 'L1');
+  assert.ok(view(g, 'p2').clues.find(c => c.id === 'L1').text);
+});
+
+test('偵探私密線索：別人連標題都看不到', () => {
+  const g = goto(started(), 2, 'brief');
+  assert.ok(view(g, 'p5').clues.find(c => c.id === 'D2')?.text);
+  assert.equal(view(g, 'p1').clues.find(c => c.id === 'D2'), undefined);
+});
+
+test('深入調查狀態：later／available／taken', () => {
+  const g = goto(started(), 1, 'search');
+  E.searchClue(g, 'p1', 'L5');
+  E.searchClue(g, 'p1', 'L2');
+  const mine = id => view(g, 'p1').clues.find(c => c.id === id);
+  assert.equal(mine('L5').deep, 'later');
+  assert.equal(mine('L2').deep, 'available');
+  E.revealClue(g, 'p1', 'L2');
+  E.deepClue(g, 'p2', 'L2');
+  assert.equal(mine('L2').deep, 'taken');
+});
+
+test('階段投票：進行中只給人數，結束後只公布票數分布', () => {
+  const g = goto(started(), 1, 'poll');
+  E.castPoll(g, 'p1', 'D');
+  E.castPoll(g, 'p2', 'D');
+  let v = view(g, 'p1');
+  assert.deepEqual(v.poll, { voters: 2, total: 5 });
+  assert.equal(v.pollHistory.length, 0);
+  assert.equal(v.me.poll, 'D');
+  E.advance(g, 0);
+  v = view(g, 'p3');
+  assert.deepEqual(v.pollHistory[0].counts, { D: 2 });
+  assert.ok(!JSON.stringify(v.pollHistory).includes('p1'), '不能看出誰投誰');
+});
+
+test('斷線玩家的本幕必說會公開', () => {
+  const g = goto(started(), 2, 'brief');
+  const v = view(g, 'p1', ['p1', 'p2', 'p3', 'p5']);
+  assert.equal(v.offlineMustSay.length, 1);
+  assert.equal(v.offlineMustSay[0].roleId, 'D');
+  assert.match(v.offlineMustSay[0].lines[0], /50 萬/);
+});
+
+test('真相公開：角色陣營、票型、時間線，所有線索內容都看得到', () => {
+  const g = started();
+  E.advance(g, 0);
+  while (g.phase !== 'vote') E.advance(g, 0);
+  E.castVote(g, 'p5', 'C');
+  E.advance(g, 0);
+  const v = view(g, null);
+  assert.equal(v.reveal.factions.C, 'killer');
+  assert.equal(v.reveal.winner, 'good');
+  assert.ok(v.reveal.truth.timeline.length > 5);
+  assert.ok(v.narration[0].includes('張浩然'));
+});
