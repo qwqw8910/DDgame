@@ -35,26 +35,39 @@
             <!-- ═════════ 大廳 ═════════ -->
             <RoomLobby v-if="phase === 'lobby'" class="flex-1" :room-id="roomState.roomId" :players="roomState.players"
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
-                :min-players="minHumans" :max-players="seatsNeeded" :start-blocker="startBlocker"
+                :min-players="minHumans" :max-players="Math.max(1, seatsNeeded - botTotal)" :start-blocker="startBlocker"
                 :players-count="playersCount"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
                 settings-title="選擇劇本" :settings-note="roomState.isHost ? '點選卡片換劇本' : '由房主選擇'"
                 @invite="handleCopyLink" @start="start" @join="upgradeFromSpectator">
+                <template #after-players>
+                    <div v-if="view.lobbyBots?.length || (view.devBots && roomState.isHost)"
+                        class="rounded-tile border border-dashed border-hairline p-4">
+                        <div v-if="view.lobbyBots?.length" class="mb-3 flex flex-wrap gap-2">
+                            <span v-for="b in view.lobbyBots" :key="b.id"
+                                class="inline-flex items-center gap-1.5 rounded-inset bg-fill px-3 py-2 text-base text-ink">
+                                <span class="rounded-full bg-raised px-1.5 text-xs text-ink-muted">電腦</span>{{ b.name }}
+                            </span>
+                        </div>
+                        <template v-if="view.devBots && roomState.isHost">
+                            <button type="button" :class="primaryBtn + ' w-full'" @click="soloStart">
+                                🎮 單人試玩（電腦補滿，立刻開始）
+                            </button>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <span class="text-base text-ink-muted">測試用電腦：</span>
+                                <button type="button" :class="ghostBtn" :disabled="openSeats <= 0" @click="setBots(botTotal + 1)">+1 位</button>
+                                <button type="button" :class="ghostBtn" :disabled="openSeats <= 0" @click="setBots('fill')">補滿</button>
+                                <button type="button" :class="ghostBtn" :disabled="!botTotal" @click="setBots(0)">移除</button>
+                            </div>
+                            <p class="m-0 mt-2 text-sm leading-relaxed text-ink-faint">
+                                電腦會自動搜證並公開找到的線索、自動投票，它們的必說由系統代為公開。僅限測試環境，正式環境不會出現。
+                            </p>
+                        </template>
+                    </div>
+                </template>
                 <template #settings>
                     <SmScriptPicker :catalog="view.catalog" :selected-id="view.scriptId" :is-host="roomState.isHost"
                         @select="selectScript" />
-                    <label v-if="view.devBots" class="mt-4 flex items-start gap-3 rounded-inset bg-fill p-3"
-                        :class="roomState.isHost ? 'cursor-pointer' : 'cursor-default'">
-                        <input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-(--color-brand)" :checked="view.fillBots"
-                            :disabled="!roomState.isHost" @change="e => setFillBots(e.target.checked)" />
-                        <span>
-                            <span class="block text-base text-ink">空位用電腦補滿（測試用）</span>
-                            <span class="block text-sm leading-snug text-ink-muted">
-                                電腦會自動搜證並公開找到的線索、自動投票，它們的必說由系統代為公開。一個人也能從頭玩到尾。
-                                <template v-if="view.fillBots && botCount > 0">開局時會補 {{ botCount }} 位電腦。</template>
-                            </span>
-                        </span>
-                    </label>
                 </template>
             </RoomLobby>
 
@@ -119,14 +132,14 @@ import SmVote from '../components/SmVote.vue'
 import SmReveal from '../components/SmReveal.vue'
 import SmVoiceButton from '../components/SmVoiceButton.vue'
 import { STEP_LABELS } from '../data/constants.js'
-import { secondaryBtn } from '../data/ui.js'
+import { primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 
 const route = useRoute()
 const router = useRouter()
 
 const {
     state, roomState, connect,
-    selectScript, setFillBots, start, setReady, next, extend, search, deep, revealClue, poll, vote, restart,
+    selectScript, setBots, start, setReady, next, extend, search, deep, revealClue, poll, vote, restart,
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useScriptMurder()
@@ -171,12 +184,18 @@ const isPlayer = computed(() => phase.value === 'lobby'
     : !!view.value?.me)
 const seatsNeeded = computed(() => view.value?.catalog?.find(s => s.id === view.value.scriptId)?.players ?? 5)
 // 補電腦時只要 1 位真人就能開
-const botCount = computed(() => (view.value?.fillBots ? Math.max(0, seatsNeeded.value - roomState.players.length) : 0))
-const minHumans = computed(() => (view.value?.fillBots ? 1 : seatsNeeded.value))
-const playersCount = computed(() => `${roomState.players.length}${botCount.value ? ` + 電腦 ${botCount.value}` : ''} / ${seatsNeeded.value}`)
+// 大廳的電腦玩家佔座位：真人只要補滿剩下的座位
+const botTotal = computed(() => view.value?.lobbyBots?.length ?? 0)
+const minHumans = computed(() => Math.max(1, seatsNeeded.value - botTotal.value))
+const openSeats = computed(() => seatsNeeded.value - botTotal.value - roomState.players.length)
+const playersCount = computed(() => `${roomState.players.length}${botTotal.value ? ` + 電腦 ${botTotal.value}` : ''} / ${seatsNeeded.value}`)
+function soloStart() {
+    setBots('fill')
+    start()
+}
 const startBlocker = computed(() => {
     const n = roomState.players.length
-    if (n > seatsNeeded.value) return `這本劇本是 ${seatsNeeded.value} 人本，多了 ${n - seatsNeeded.value} 人，請有人改成觀戰`
+    if (n + botTotal.value > seatsNeeded.value) return `這本劇本是 ${seatsNeeded.value} 人本，多了 ${n + botTotal.value - seatsNeeded.value} 人，請移除電腦或有人改成觀戰`
     return ''
 })
 const searchOpen = computed(() => phase.value === 'act' && view.value?.step === 'search')

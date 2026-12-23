@@ -226,7 +226,7 @@ test('有人斷線：在線的人全員準備仍會推進，斷線者的必說�
   assert.ok(off.lines.length > 0);
 });
 
-test('單人測試：空位用電腦補滿，電腦會搜證公開、階段投票、最終投票', async () => {
+test('單人測試：大廳加電腦補滿，電腦會搜證公開、階段投票、最終投票', async () => {
   const roomId = 'SM0003';
   const [solo] = await makeRoom(roomId, ['solo']);
   assert.equal(solo.view.devBots, true);
@@ -234,8 +234,18 @@ test('單人測試：空位用電腦補滿，電腦會搜證公開、階段投�
   emit(roomId, solo, 'sm:start');
   await until(() => solo.errors.some(e => e.code === 'PLAYER_COUNT'), '沒開補電腦不能開局');
 
-  emit(roomId, solo, 'sm:set-fill-bots', { on: true });
-  await until(() => solo.view.fillBots === true, 'fill bots on');
+  // 先加 2 位，再補滿；電腦在大廳就看得到
+  emit(roomId, solo, 'sm:bots', { count: 2 });
+  await until(() => solo.view.lobbyBots.length === 2, 'two bots');
+  emit(roomId, solo, 'sm:bots', { count: 'fill' });
+  await until(() => solo.view.lobbyBots.length === 4, 'filled bots');
+  assert.deepEqual(solo.view.lobbyBots.map(b => b.name), ['電腦 1', '電腦 2', '電腦 3', '電腦 4']);
+
+  // 座位滿了：再有人加入就變觀戰者
+  const late = await connect('late');
+  late.socket.emit('room:join', { roomId, nickname: 'late', playerId: late.id });
+  await until(() => late.ack, 'late ack');
+  assert.equal(late.ack.type, 'spectator');
   emit(roomId, solo, 'sm:start');
   await until(() => solo.view.phase === 'reading', 'reading');
   assert.equal(solo.view.seats.filter(x => x.bot).length, 4);
