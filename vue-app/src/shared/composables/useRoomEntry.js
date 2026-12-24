@@ -18,8 +18,10 @@ import { useToast } from '@/shared/composables/useToast.js'
  * @param {string} spec.lobbyRoute  入口頁的路由名稱
  * @param {string} spec.roomRoute   房間頁的路由名稱
  * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
+ * @param {(code: string, message: string) => boolean|void} [spec.onError]
+ *        進房後收到錯誤時先呼叫（例：播音效、顯示在輸入框下方）；回傳 true＝已自行顯示，不再跳 toast
  */
-export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true }) {
+export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, onError }) {
   const { state, roomState } = client
   const route = useRoute()
   const router = useRouter()
@@ -28,7 +30,11 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
   const roomCode = computed(() => (route.query.id || '').toUpperCase())
 
   // 進房後的錯誤與通知用 toast；進房前的錯誤留給 RoomBlocked／RoomNicknameGate 顯示
-  watch(() => state.error, (m) => { if (m && roomState.room) { showToast(m, 'error'); client.clearError() } })
+  watch(() => state.error, (m) => {
+    if (!m || !roomState.room) return
+    if (!onError?.(state.errorCode, m)) showToast(m, 'error')
+    client.clearError()
+  })
   watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); client.clearNotice() } })
 
   const askNickname = ref(false)
