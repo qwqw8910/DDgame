@@ -19,15 +19,17 @@ import { useToast } from '@/shared/composables/useToast.js'
  * @param {string} spec.roomRoute   房間頁的路由名稱
  * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
  * @param {boolean} [spec.maxFromUrl]  建房時採用網址的 max 當人數上限（入口頁可選人數的遊戲才開）；沒帶就用該遊戲的預設值
+ * @param {number} [spec.toastMs]  toast 預設顯示多久，沒給就用 useToast 的預設值
  * @param {number} [spec.noticeMs]  通知（state.notice）顯示多久，預設同一般 toast
  * @param {(code: string, message: string) => boolean|void} [spec.onError]
  *        進房後收到錯誤時先呼叫（例：播音效、顯示在輸入框下方）；回傳 true＝已自行顯示，不再跳 toast
+ * @param {(message: string) => void} [spec.onNotice]  收到通知時先呼叫（例：播音效），toast 照常顯示
  */
-export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, noticeMs, onError }) {
+export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, toastMs, noticeMs, onError, onNotice }) {
   const { state, roomState } = client
   const route = useRoute()
   const router = useRouter()
-  const { toast, showToast } = useToast()
+  const { toast, showToast } = useToast(toastMs)
 
   const roomCode = computed(() => (route.query.id || '').toUpperCase())
 
@@ -37,7 +39,12 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     if (!onError?.(state.errorCode, m)) showToast(m, 'error')
     client.clearError()
   })
-  watch(() => state.notice, (m) => { if (m) { showToast(m, 'info', noticeMs); client.clearNotice() } })
+  watch(() => state.notice, (m) => {
+    if (!m) return
+    onNotice?.(m)
+    showToast(m, 'info', noticeMs)
+    client.clearNotice()
+  })
 
   const askNickname = ref(false)
   const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
@@ -46,16 +53,25 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
   // 被踢出或無法加入時的訊息；空字串＝沒事
   const blocked = computed(() => state.kicked || (!roomState.room && !nicknameTaken.value && state.error) || '')
 
+  // 記住最後一次進房的方式：重試時要用同樣的方式（建房失敗就再建一次；房間其實已建好時伺服器會改成加入）
+  let retry = () => {}
+  function enter(nickname, isCreating, max) {
+    retry = () => enter(nickname, isCreating, max)
+    client.connect(roomCode.value, nickname, isCreating, max)
+  }
   function joinWithNickname(nickname) {
     client.clearError()
     saveNickname(nickname)
     askNickname.value = false
-    client.connect(roomCode.value, nickname, false)
+    enter(nickname, false)
   }
 
+  // 回傳是否複製成功，讓頁面可以另外顯示「已複製」狀態
   async function copyLink() {
-    if (await client.copyInviteLink()) showToast('邀請連結已複製', 'success')
+    const ok = await client.copyInviteLink()
+    if (ok) showToast('邀請連結已複製', 'success')
     else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
+    return ok
   }
 
   function goLobby() {
@@ -76,10 +92,10 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     if (!id) { router.push({ name: lobbyRoute }); return }
     if (!nickname) { askNickname.value = true; return }
     if (isCreating) router.replace({ name: roomRoute, query: { id, nickname } })
-    client.connect(id, nickname, isCreating, max)
+    enter(nickname, isCreating, max)
   })
   // 瀏覽器返回鍵離開也要斷線，避免留下幽靈在線玩家
   onUnmounted(() => client.disconnect())
 
-  return { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave }
+  return { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry: () => retry(), copyLink, goLobby, leave }
 }

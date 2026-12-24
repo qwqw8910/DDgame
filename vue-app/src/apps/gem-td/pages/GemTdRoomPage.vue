@@ -26,7 +26,7 @@
                 </span>
             </div>
             <div v-else class="flex min-w-0 items-center gap-2">
-                <button class="gt-chip" @click="goHome">離開</button>
+                <button class="gt-chip" @click="leave">離開</button>
                 <span class="truncate font-sans font-bold text-(--gt-ink) max-[400px]:hidden">甜點守衛戰</span>
                 <span class="hidden text-(--gt-muted) tabular-nums sm:inline">{{ roomState.roomId }}</span>
             </div>
@@ -71,7 +71,7 @@
                             <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(handleCopyLink)">複製邀請連結<span class="ml-2 font-normal text-(--gt-muted) tabular-nums">{{ roomState.roomId }}</span></button>
                             <button v-if="showGame && view.testLog" role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(() => showTestLog = true)">傷害測試紀錄</button>
                             <button v-if="inGame && roomState.isHost" role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(handleFinish)">提早結束這局</button>
-                            <button v-if="showGame" role="menuitem" class="gt-btn border-0 text-left text-(--gt-accent-ink)" @click="menuAction(goHome)">離開房間</button>
+                            <button v-if="showGame" role="menuitem" class="gt-btn border-0 text-left text-(--gt-accent-ink)" @click="menuAction(leave)">離開房間</button>
                         </div>
                     </template>
                 </div>
@@ -90,23 +90,25 @@
             <p class="text-base text-(--gt-muted)">{{ state.loadingText || '連線中…' }}</p>
         </div>
 
-        <div v-else-if="state.kicked || (state.error && !roomState.room)" class="overlay gt-modal">
+        <div v-else-if="blocked" class="overlay gt-modal">
             <div class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6 text-center" role="alertdialog" aria-modal="true" aria-labelledby="gt-error-title" aria-describedby="gt-error-text">
                 <h2 id="gt-error-title" class="m-0 font-sans text-xl font-bold text-(--gt-ink)">{{ state.kicked ? '你已離開房間' : '無法進入房間' }}</h2>
-                <p id="gt-error-text" class="m-0 text-(--gt-muted)">{{ state.kicked || state.error }}</p>
+                <p id="gt-error-text" class="m-0 text-(--gt-muted)">{{ blocked }}</p>
                 <div class="mt-1 flex flex-col gap-2">
                     <!-- 最常見的原因是伺服器冷啟動逾時：重試一次通常就進得去 -->
-                    <button v-if="!state.kicked" class="gt-btn gt-btn--lamp" @click="retryEnter">重試</button>
+                    <button v-if="!state.kicked" class="gt-btn gt-btn--lamp" @click="retry">重試</button>
                     <button class="gt-btn" :class="state.kicked && 'gt-btn--lamp'" @click="goLobby">回到入口</button>
                 </div>
             </div>
         </div>
 
-        <div v-else-if="showNickname" class="overlay gt-modal">
-            <form class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6" role="dialog" aria-modal="true" aria-labelledby="gt-nick-title" @submit.prevent="joinWithNickname">
+        <div v-else-if="needNickname" class="overlay gt-modal">
+            <form class="gt-dialog flex w-full max-w-[360px] flex-col gap-3 p-6" role="dialog" aria-modal="true" aria-labelledby="gt-nick-title" @submit.prevent="submitNickname">
                 <h2 id="gt-nick-title" class="m-0 font-sans text-xl font-bold text-(--gt-ink)">輸入暱稱</h2>
                 <input ref="nickEl" v-model="overlayNickname" class="gt-input" type="text" placeholder="你的暱稱" :maxlength="NICKNAME_MAX"
-                    aria-label="暱稱" autocomplete="nickname" enterkeyhint="go" />
+                    aria-label="暱稱" autocomplete="nickname" enterkeyhint="go"
+                    :aria-invalid="nicknameError ? 'true' : undefined" :aria-describedby="nicknameError ? 'gt-nick-error' : undefined" />
+                <p v-if="nicknameError" id="gt-nick-error" class="m-0 text-(--gt-accent-ink)" role="alert">{{ nicknameError }}</p>
                 <button type="submit" class="gt-btn gt-btn--lamp">加入房間</button>
             </form>
         </div>
@@ -120,7 +122,7 @@
         <main v-else-if="isCoop && isPhone && view?.board" class="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <h1 class="m-0 font-sans text-2xl font-bold text-(--gt-ink)">請用電腦遊玩</h1>
             <p class="m-0 text-(--gt-muted)">合作迷宮的共用大地圖還沒有手機版，請改用電腦（或較大的螢幕）加入這個房間。</p>
-            <button class="gt-btn" @click="goHome">離開房間</button>
+            <button class="gt-btn" @click="leave">離開房間</button>
         </main>
 
         <!-- 遊戲畫面：電腦三欄固定版面（左 波次預告與合成表、中 地圖、右 操作），窄螢幕由 CSS 改成上下堆疊 -->
@@ -271,7 +273,7 @@
                 <button ref="resumeEl" class="gt-btn gt-btn--lamp" @click="setPaused(false)">繼續遊戲<kbd v-if="hasKeyboard" class="gt-kbd ml-2" aria-hidden="true">P</kbd></button>
                 <div class="flex gap-2">
                     <button class="gt-btn min-w-0 flex-1" @click="guide.open">怎麼玩</button>
-                    <button class="gt-btn min-w-0 flex-1" @click="goHome">離開房間</button>
+                    <button class="gt-btn min-w-0 flex-1" @click="leave">離開房間</button>
                 </div>
             </div>
         </div>
@@ -279,19 +281,17 @@
         <!-- 結算 -->
         <GemResult v-if="view?.phase === 'finished' && view.result" :view="view" :catalog="state.catalog" :my-id="roomState.myPlayerId"
             :is-host="roomState.isHost" :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-            @restart="restart" @join="upgradeFromSpectator" @leave="goHome" />
+            @restart="restart" @join="upgradeFromSpectator" @leave="leave" />
 
         <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useGameGuide } from '@/shared/composables/useGameGuide.js'
 import { useConfirm, confirmState } from '@/shared/composables/useConfirm.js'
-import { useToast } from '@/shared/composables/useToast.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
@@ -328,20 +328,36 @@ import GemConfirm from '../components/GemConfirm.vue'
 import GemSection from '../components/GemSection.vue'
 import GemSyncSkeleton from '../components/GemSyncSkeleton.vue'
 
-const route = useRoute()
-const router = useRouter()
+const game = useGemTd()
 const {
-    state, frame, builders, pending: busyActions, dropped, requestSync, roomState, connect, setOptions, watch: watchMap, startGame, place, keep, merge, combine,
+    state, frame, builders, pending: busyActions, dropped, requestSync, roomState, setOptions, watch: watchMap, startGame, place, keep, merge, combine,
     moveBuilder, buildAt, demolish, cancelJob,
     upgradeQuality, buyLife, reroll, makeWish, upgradeResearch, removeStone, swap, undo, ready, setSpeed, setPaused, bossWave, finishNow, restart, castSkill,
-    clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
-} = useGemTd()
+    kickPlayer, transferHost, upgradeFromSpectator,
+} = game
 const { playSfx } = useGemTdSfx()
 const { isWide, isLg, isPhone } = useGemViewport() // 寬版／≥1024／手機：說明見 useGemViewport.js
 const isTray = isWide
 const confirm = useConfirm()
-const { toast, showToast } = useToast(2600)
+
+// ── 進出房間：流程共用，暱稱與「無法進入」的畫面是甜點主題自己的 ──────
+const { toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry, copyLink, goLobby, leave } = useRoomEntry(game, {
+    lobbyRoute: 'gem-td', roomRoute: 'gem-td-room', maxFromUrl: true, toastMs: 2600,
+    // 遊戲內的確認視窗走共用的 useConfirm（外觀是 <GemConfirm />）
+    confirmLeave: () => confirm({
+        title: '離開房間？',
+        message: showGame.value ? '離開後無法回到這局。' : '離開後要用房號重新加入。',
+        confirmText: '離開', cancelText: '留下來', danger: true,
+    }),
+    onError(code) {
+        boardRef.value?.stopPrediction?.() // 伺服器沒接受的指令：預測的建造者別再往前走
+        playSfx('error')
+        if (code !== 'CELL_TAKEN') return false
+        showToast('這格剛被隊友搶先放了，換一格吧', 'error')
+        return true
+    },
+    onNotice: () => playSfx('notice'),
+})
 
 const guide = useGameGuide('gem-td-guide-seen')
 const view = computed(() => state.view)
@@ -431,16 +447,20 @@ watch(() => [view.value?.testLog?.rounds?.length ?? 0, view.value?.phase], ([cou
     if (phase === 'build' || phase === 'finished') testLogSeen = Math.max(testLogSeen ?? 0, count)
 })
 
-const showNickname = ref(false)
 const overlayNickname = ref('')
 const nickEl = ref(null)
-watch(showNickname, (on) => { if (on) nextTick(() => nickEl.value?.focus()) })
+watch(needNickname, (on) => { if (on) nextTick(() => nickEl.value?.focus()) })
+function submitNickname() {
+    const nickname = overlayNickname.value.trim()
+    if (!nickname) { showToast('請輸入暱稱', 'error'); return }
+    joinWithNickname(nickname)
+}
 // 暫停視窗：開啟時焦點落在「繼續遊戲」
 const resumeEl = ref(null)
 watch(() => view.value?.paused, (on) => { if (on) nextTick(() => resumeEl.value?.focus()) })
 // 遊戲畫面（地圖）是否正在顯示；條件跟 template 的 <main class="gt-game"> 一致
-const showGame = computed(() => !state.loading && !state.kicked && !(state.error && !roomState.room)
-    && !showNickname.value && view.value?.phase !== 'waiting' && !!view.value?.board && !!state.catalog)
+const showGame = computed(() => !state.loading && !blocked.value
+    && !needNickname.value && view.value?.phase !== 'waiting' && !!view.value?.board && !!state.catalog)
 // 「更多」選單的鍵盤操作：打開時 focus 第一項、上下鍵移動、Esc 關閉並把焦點還給按鈕
 const menuBtnEl = ref(null)
 const menuEl = ref(null)
@@ -506,20 +526,6 @@ const {
 })
 useGemTdCues({ view: () => state.view, frame, myId: () => roomState.myPlayerId, secondsLeft })
 
-// ── 通知 ─────────────────────────────────────────────────────────
-watch(() => state.error, (message) => {
-    if (!message || !roomState.room) return
-    boardRef.value?.stopPrediction?.() // 伺服器沒接受的指令：預測的建造者別再往前走
-    showToast(state.errorCode === 'CELL_TAKEN' ? '這格剛被隊友搶先放了，換一格吧' : message, 'error')
-    playSfx('error')
-    clearError()
-})
-watch(() => state.notice, (message) => {
-    if (!message) return
-    showToast(message, 'info')
-    playSfx('notice')
-    clearNotice()
-})
 // 手機：點到塔就切到「塔」分頁，取消選取就回「放置」；挑選保留的甜點時留在「放置」
 watch(selectedId, (id) => {
     if (id !== null && relayPanelTab.value) relayTab.value = 'build' // 點了塔，回到「操作」頁才看得到它的資訊
@@ -566,47 +572,7 @@ const { hasKeyboard } = useGemTdKeys(handleKey, () => (
     !guide.show.value && !showTestLog.value && !confirmState.value.open && !!state.catalog && ['build', 'wave'].includes(view.value?.phase)
 ))
 
-// ── 進出房間 ─────────────────────────────────────────────────────
-let lastNickname = ''
-function enter(nickname) {
-    lastNickname = nickname
-    saveNickname(nickname)
-    connect(
-        String(route.query.id).toUpperCase(),
-        nickname,
-        route.query.create === '1',
-        Number(route.query.max) || 4,
-    )
-}
-
-// 「無法進入房間」的重試（最常見的原因是伺服器冷啟動逾時）
-function retryEnter() {
-    if (lastNickname) enter(lastNickname)
-    else showNickname.value = true
-}
-
-function joinWithNickname() {
-    const nickname = overlayNickname.value.trim()
-    if (!nickname) { showToast('請輸入暱稱', 'error'); return }
-    showNickname.value = false
-    enter(nickname)
-}
-
-function goLobby() {
-    disconnect()
-    router.push({ name: 'gem-td' })
-}
-
-// 遊戲內的確認視窗走共用的 useConfirm（外觀是 <GemConfirm />）
-async function goHome() {
-    const ok = await confirm({
-        title: '離開房間？',
-        message: showGame.value ? '離開後無法回到這局。' : '離開後要用房號重新加入。',
-        confirmText: '離開', cancelText: '留下來', danger: true,
-    })
-    if (ok) { await leaveRoom(); goLobby() }
-}
-
+// ── 提早結束、複製連結 ───────────────────────────────────────────
 async function handleFinish() {
     const ok = await confirm({
         title: '提早結束這局？', message: '所有玩家會直接進入結算畫面。',
@@ -618,13 +584,7 @@ async function handleFinish() {
 const copied = ref(false)
 let copiedTimer = null
 async function handleCopyLink() {
-    const ok = await copyInviteLink()
-    if (!ok) {
-        // 區網 http、iOS 權限被拒：不能假裝複製了，請玩家長按房號自己複製
-        showToast('瀏覽器不允許自動複製，請長按房號複製', 'error', 4000)
-        return
-    }
-    showToast('邀請連結已複製', 'success')
+    if (!await copyLink()) return
     copied.value = true
     clearTimeout(copiedTimer)
     copiedTimer = setTimeout(() => { copied.value = false }, 2000)
@@ -632,16 +592,8 @@ async function handleCopyLink() {
 
 // 等待大廳的設定摘要、快速設定、地圖選項在 components/GemLobby.vue
 
-onMounted(() => {
-    if (!route.query.id) { router.replace({ name: 'gem-td' }); return }
-    const nickname = route.query.nickname || getSavedNickname()
-    if (nickname) enter(String(nickname))
-    else showNickname.value = true
-})
-
 onUnmounted(() => {
     clearTimeout(copiedTimer)
     clearTimeout(offlineTimer)
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>

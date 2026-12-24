@@ -7,7 +7,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="月夜村莊" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="goHome" @invite="handleCopyLink">
+            @leave="leave" @invite="copyLink">
             <template #actions="{ btnClass }">
                 <WolfSoundPanel :btn-class="btnClass" />
                 <button type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
@@ -16,7 +16,7 @@
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
@@ -36,12 +36,11 @@
         </div>
 
         <!-- 被踢出 / 無法加入 -->
-        <RoomBlocked v-else-if="state.kicked || (state.error && !roomState.room && !nicknameTaken)" :kicked="!!state.kicked"
-            :message="state.kicked || state.error" @back="goLobby" />
+        <RoomBlocked v-else-if="blocked" :kicked="!!state.kicked" :message="blocked" @back="goLobby" />
 
         <!-- 暱稱遮罩 -->
-        <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
-            title="月夜村莊" :room-id="(route.query.id || '').toUpperCase()"
+        <RoomNicknameGate v-else-if="needNickname" :server-error="nicknameError"
+            title="月夜村莊" :room-id="roomCode"
             hint="請使用和 Discord 相同的暱稱，大家才認得出你。" @submit="joinWithNickname" />
 
         <main v-else-if="roomState.room && view" class="flex min-h-0 w-full flex-1 flex-col gap-2"
@@ -57,7 +56,7 @@
                 :min-players="1" :max-players="roomState.room.max_players" start-label="開始遊戲" :start-blocker="startBlocker"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
                 :players-count="`${totalPlayers} 人${view.bots.length ? `（含 ${view.bots.length} 個機器人）` : ''}`"
-                @invite="handleCopyLink" @start="startGame" @join="upgradeFromSpectator">
+                @invite="copyLink" @start="startGame" @join="upgradeFromSpectator">
                 <template #player-prefix="{ player }">
                     <span v-if="view.looks?.[player.id]" class="size-3 shrink-0 rounded-full ring-1 ring-black/30"
                         :style="{ background: COLOR_HEX[view.looks[player.id].color] }" aria-hidden="true"></span>
@@ -176,14 +175,13 @@
         <!-- 輪到我發言：畫面邊緣閃一下 -->
         <div v-if="edgeFlash" class="pointer-events-none fixed inset-0 z-[60] animate-pulse shadow-[inset_0_0_0_6px_var(--color-lemon),inset_0_0_80px_var(--color-lemon)] motion-reduce:animate-none" aria-hidden="true"></div>
 
+        <ConfirmDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { ref, computed, watch } from 'vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
@@ -207,6 +205,7 @@ import WolfLookPicker from '../components/WolfLookPicker.vue'
 import WolfPlayBar from '../components/WolfPlayBar.vue'
 import WolfGhostPanel from '../components/WolfGhostPanel.vue'
 import WolfResultBanner from '../components/WolfResultBanner.vue'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import WolfMyIdentity from '../components/WolfMyIdentity.vue'
@@ -216,12 +215,13 @@ import WolfNightPanel from '../components/WolfNightPanel.vue'
 import WolfDayPanel from '../components/WolfDayPanel.vue'
 import WolfVotePanel from '../components/WolfVotePanel.vue'
 import WolfPrankPanel from '../components/WolfPrankPanel.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import { useWerewolf } from '../composables/useWerewolf.js'
 import { useWerewolfDarkTheme } from '../composables/useWerewolfDarkTheme.js'
 import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
 import { useWwView } from '../composables/useWwView.js'
-import { useWwToast } from '../composables/useWwToast.js'
 import { useWwClock } from '../composables/useWwClock.js'
 import { useWwStatusText } from '../composables/useWwStatusText.js'
 import { useWwSeatPick } from '../composables/useWwSeatPick.js'
@@ -241,16 +241,14 @@ const DAY_PANEL_PHASES = ['dawn', 'lastwords', 'hunter', 'speak', 'pk']
 
 useWerewolfDarkTheme()
 
-const route = useRoute()
-const router = useRouter()
-
+const confirm = useConfirm()
+const api = useWerewolf()
 const {
-    state, roomState, connect,
+    state, roomState,
     setSettings, setLook, setBots, startGame, confirmRole, setPrank, nightAct, guess, prankVerdict, wolfChat, endSpeech, endLastWords, hunterShoot, vote, playAgain,
-    clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
+    kickPlayer, transferHost, upgradeFromSpectator,
     sendHead, sendEmote, sendThrow, sendFuel, sendGhostChat, onInteraction,
-} = useWerewolf()
+} = api
 
 const sound = useWwSound()
 const { play } = sound
@@ -259,17 +257,21 @@ const voice = useWwVoice()
 
 // 以下 composable 有先後依賴：watch 的來源在建立時就會執行，只能引用上面已宣告的值
 const { view, phase, me, myId, isNight, iWon, mateIds, votedIds, seatById, seatLabel, isSpeaker } = useWwView({ state, roomState })
-const { toast, showToast } = useWwToast({ state, roomState, me, clearNotice, clearError })
 
-// ── 暱稱遮罩 ──────────────────────────────────────────────────────
-const showNicknameOverlay = ref(false)
-const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
-function joinWithNickname(nickname) {
-    clearError()
-    saveNickname(nickname)
-    showNicknameOverlay.value = false
-    connect((route.query.id || '').toUpperCase(), nickname, false)
-}
+// ── 進房、離開 ────────────────────────────────────────────────────
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(api, {
+    lobbyRoute: 'werewolf', roomRoute: 'werewolf-room', maxFromUrl: true, noticeMs: 4500,
+    confirmLeave() {
+        const inGame = phase.value !== 'lobby' && phase.value !== 'finished' && !!me.value
+        return confirm(inGame
+            ? { title: '確定要離開嗎？', message: '離開房間後你的座位會視為出局。', confirmText: '離開', danger: true }
+            : { title: '確定要離開房間嗎？', message: '離開後再進來會是全新的人。', confirmText: '離開', danger: true })
+    },
+})
+// 夜間預測的結果
+watch(() => me.value?.guessLast, (g, old) => {
+    if (g && (!old || old.round !== g.round)) showToast(g.hit ? '🔮 你猜中了！' : '🔮 這次沒猜中', g.hit ? 'success' : 'info')
+})
 
 // ── 畫面開關與背景 ────────────────────────────────────────────────
 const showGuide = ref(false)
@@ -366,48 +368,5 @@ function guessSeat(id) {
 // ── 階段提示：環境音、音效、眼皮轉場、輪到我時閃爍與通知 ───────────────
 const { lidKey, lidText, banner, edgeFlash } = useWwPhaseCues({
     phase, view, me, myId, iWon, isNight, remaining, inPrelude, canVote, isSpeaker, sound, notify, voice,
-})
-
-function handleCopyLink() {
-    copyInviteLink()
-    showToast('邀請連結已複製 🔗', 'success')
-}
-
-// ── 離開 ──────────────────────────────────────────────────────────
-function goLobby() {
-    disconnect()
-    router.push({ name: 'werewolf' })
-}
-async function goHome() {
-    const inGame = phase.value !== 'lobby' && phase.value !== 'finished' && !!me.value
-    const msg = inGame ? '離開房間後你的座位會視為出局，確定要離開嗎？' : '確定要離開房間嗎？離開後再進來會是全新的人。'
-    if (!confirm(msg)) return
-    await leaveRoom()
-    goLobby()
-}
-
-// ── 初始化 ────────────────────────────────────────────────────────
-onMounted(() => {
-    const roomId = (route.query.id || '').toUpperCase()
-    const nickname = route.query.nickname?.trim() || getSavedNickname()
-    const isCreating = route.query.create === '1'
-    const maxPlayers = parseInt(route.query.max) || 9
-
-    if (!roomId) { router.push({ name: 'werewolf' }); return }
-
-    if (!nickname) {
-        showNicknameOverlay.value = true
-        return
-    }
-
-    // 建立房間後立刻把 create=1 從網址移除，避免 F5 重整時重建
-    if (isCreating) {
-        router.replace({ name: 'werewolf-room', query: { id: roomId, nickname } })
-    }
-    connect(roomId, nickname, isCreating, maxPlayers)
-})
-
-onUnmounted(() => {
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>
