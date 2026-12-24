@@ -23,7 +23,8 @@
   - [x] 點格棋（含原生 `confirm()` 換成 `ConfirmDialog`）
   - [x] 步步為營（`useRoomEntry` 加上 `onError`；棋盤快捷鍵在確認視窗開著時停用）
   - [x] 同詞相遇（`useRoomEntry` 加上選用的 `maxFromUrl`）
-  - [ ] 山中別館、狼人殺
+  - [x] 山中別館（`useRoomEntry` 加上選用的 `noticeMs`）
+  - [ ] 狼人殺
   - [ ] 甜點守衛戰
 - [ ] 階段 4：狼人殺音效、CSS 搬移
 - [ ] 階段 5：三個舊 App 接上共用框架、拆大檔
