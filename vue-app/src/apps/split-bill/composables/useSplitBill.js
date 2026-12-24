@@ -1,27 +1,12 @@
 // ================================================================
 //  分帳 — Socket.io Composable
-//  房間部分由 useRoom() 處理；本檔案只處理 bill:* 事件與帳務狀態。
+//  連線與房間由 createGameSocket() 處理；本檔案只處理 bill:* 事件與帳務狀態。
 //  金額一律為最小單位整數；分攤與「誰給誰」由後端計算，前端只顯示。
 // ================================================================
 import { reactive, readonly, computed } from 'vue'
-import { io } from 'socket.io-client'
 import { getOrCreatePlayerId } from '@/shared/data/identity.js'
-import { useRoom } from '@/shared/composables/useRoom.js'
-import { SERVER_URL } from '@/shared/api/config.js'
-
-let _socket = null
-function getSocket() {
-  if (!_socket) {
-    _socket = io(`${SERVER_URL}/split-bill`, {
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 10000,
-      timeout: 10000,
-      transports: ['websocket', 'polling'],
-      autoConnect: false,
-    })
-  }
-  return _socket
-}
+import { createGameSocket } from '@/shared/composables/createGameSocket.js'
+import { currencyOf } from '../data/money.js'
 
 const bill = reactive({
   roomName: '',
@@ -45,10 +30,6 @@ const bill = reactive({
   errorSeq: 0,    // 每次錯誤 +1，讓頁面能 watch 到相同訊息的重複錯誤
 })
 
-let _handlersRegistered = false
-let _currentRoom = null
-let _reconnectListenerAttached = false
-
 function upsert(list, item) {
   const i = list.findIndex(x => x.id === item.id)
   if (i === -1) list.push(item)
@@ -68,10 +49,14 @@ function applySettings({ baseCurrency, rates }) {
   bill.rates = rates ?? {}
 }
 
-function registerHandlers(socket) {
-  if (_handlersRegistered) return
-  _handlersRegistered = true
+function showError(code, message) {
+  bill.error = message
+  bill.errorCode = code
+  bill.errorSeq++
+  bill.loading = false
+}
 
+function registerHandlers(socket) {
   socket.on('bill:state', (s) => {
     bill.roomName = s.roomName ?? ''
     bill.meMemberId = s.meMemberId
@@ -89,37 +74,20 @@ function registerHandlers(socket) {
   socket.on('bill:transfers-updated', applyTransfers)
   socket.on('bill:activity', ({ activity }) => upsert(bill.activities, activity))
   socket.on('bill:room-deleted', () => { bill.roomDeleted = true })
-  socket.on('bill:error', ({ code, message }) => {
-    bill.error = message
-    bill.errorCode = code
-    bill.errorSeq++
-    bill.loading = false
-  })
+  socket.on('bill:error', ({ code, message }) => showError(code, message))
 }
 
-export function useSplitBill() {
-  const socket = getSocket()
-  registerHandlers(socket)
+const connection = createGameSocket({ namespace: '/split-bill', registerHandlers })
 
-  const room = useRoom(socket, {
+export function useSplitBill() {
+  const { socket, room, disconnect } = connection.use({
     onJoinAck() {
       bill.error = ''
       bill.errorCode = ''
     },
-    onRoomError(code, message) {
-      bill.error = message
-      bill.errorCode = code
-      bill.errorSeq++
-      bill.loading = false
-    },
+    onRoomError: showError,
     onKicked() { bill.kicked = true },
   })
-
-  _currentRoom = room
-  if (!_reconnectListenerAttached) {
-    _reconnectListenerAttached = true
-    socket.on('connect', () => _currentRoom?.rejoinOnReconnect())
-  }
 
   /** 進房。playerId 僅作初始值，後端會依「房號+名稱」覆寫，之後以 join-ack 的 myPlayerId 為準 */
   function connect(roomId, nickname, isCreating = false, maxPlayers = 20) {
@@ -136,23 +104,20 @@ export function useSplitBill() {
 
   const emit = (event, payload = {}) => socket.emit(event, payload)
 
-  function disconnect() {
-    socket.disconnect()
-    _socket = null
-    _handlersRegistered = false
-    _reconnectListenerAttached = false
-    _currentRoom = null
-  }
-
   // ── 派生資料 ────────────────────────────────────────────────
   const memberById = computed(() => Object.fromEntries(bill.members.map(m => [m.id, m])))
   const nameOf = (id) => memberById.value[id]?.name ?? '（未知）'
+  const rateOf = (currency) => bill.rates[currency]?.rate ?? null
+  // 只列出透過「新增幣別」設定過匯率的外幣
+  const foreignCurrencies = computed(() => Object.keys(bill.rates)
+    .filter(code => code !== bill.baseCurrency).sort().map(currencyOf))
 
   return {
     bill: readonly(bill),
     roomState: room.roomState,
-    memberById,
     nameOf,
+    rateOf,
+    foreignCurrencies,
     connect,
     disconnect,
     copyInviteLink: () => room.copyInviteLink('/split-bill'),
