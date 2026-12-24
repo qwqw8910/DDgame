@@ -27,7 +27,7 @@
 | B1 搜證地圖（剩餘卡數、可深入標記、底部面板、搜證點圓點、查完提示） | `SmSearch.vue`、`SmSearchCards.vue`、`SmPoints.vue`、`data/search.js` | #154 |
 | 證詞版型（線索 D2）已截圖確認 | `SmEvidenceBody.vue` | — |
 | B2 推理板（勾選表、釘線索、每人一句話，只存在本機） | `SmBoard.vue`、`SmNotebook.vue`、`SmNotes.vue`、`SmPinMenu.vue`、`composables/useSmBoard.js` | 分支 `feat/script-murder-deduction-board` |
-| 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | 未送 PR |
+| 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | #170 |
 
 ## 必守規則
 
