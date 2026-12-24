@@ -1,0 +1,68 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const S = require('../../../script-murder/scripts');
+const { loadAll } = require('../../../script-murder/scripts/load');
+
+// 最小可玩的劇本：驗證「第二本」不用改程式就能載入
+const role = (id, faction, extra = {}) => ({ id, name: `角色${id}`, title: '', faction, suspect: true, book: { intro: '你是…' }, ...extra });
+const PARTS = {
+  script: { id: 'mini', title: '迷你本', players: { min: 2, max: 2 }, roles: ['B', 'A'] },
+  acts: [{ id: 0, title: '序幕' }],
+  clues: [{ id: 'c1', title: '線索', text: '…', act: 0, public: true }],
+  truth: { narration: ['真相'] },
+};
+
+function withScripts(folders, run) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-scripts-'));
+  try {
+    for (const [folder, parts] of Object.entries(folders)) {
+      fs.mkdirSync(path.join(root, folder, 'roles'), { recursive: true });
+      for (const [name, data] of Object.entries(parts)) fs.writeFileSync(path.join(root, folder, `${name}.json`), JSON.stringify(data));
+      fs.writeFileSync(path.join(root, folder, 'roles', 'A.json'), JSON.stringify(role('A', 'killer')));
+      fs.writeFileSync(path.join(root, folder, 'roles', 'B.json'), JSON.stringify(role('B', 'innocent')));
+    }
+    return run(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('載入：資料夾組成一本劇本，角色照 script.json 的順序', () => {
+  withScripts({ mini: PARTS }, (root) => {
+    const [s] = loadAll(root);
+    assert.deepEqual(s.roles.map(r => r.id), ['B', 'A']);
+    assert.equal(s.truth.narration[0], '真相');
+    assert.doesNotThrow(() => S.validate(s));
+  });
+});
+
+test('載入：依 order 排序，_ 開頭的草稿略過，id 要和資料夾同名', () => {
+  const as = (id, order) => ({ ...PARTS, script: { ...PARTS.script, id, order } });
+  withScripts({ aa: as('aa', 20), bb: as('bb', 10), _draft: as('_draft') }, (root) => {
+    assert.deepEqual(loadAll(root).map(s => s.id), ['bb', 'aa']);
+  });
+  withScripts({ other: PARTS }, root => assert.throws(() => loadAll(root), /必須相同/));
+});
+
+test('驗證：環境音種類、平票規則寫錯會被擋', () => {
+  const s = S.getScript('office-murder');
+  assert.throws(() => S.validate({ ...s, ambient: 'nope' }), /ambient 不合法/);
+  assert.throws(() => S.validate({ ...s, finalVote: { tie: 'good' } }), /只支援 killer/);
+});
+
+test('手機紀錄都有螢幕日期（head），畫面不寫死日期', () => {
+  const phones = S.getScript('office-murder').clues.filter(c => c.kind === 'phone');
+  assert.ok(phones.length && phones.every(c => c.head));
+});
+
+test('公開資料：給環境音，不洩漏陣營與手冊', () => {
+  const pub = S.publicScript(S.getScript('office-murder'));
+  assert.equal(pub.ambient, 'office');
+  assert.ok(pub.roles.every(r => !('faction' in r) && !('book' in r)));
+  assert.ok(!('truth' in pub) && !('clues' in pub));
+});

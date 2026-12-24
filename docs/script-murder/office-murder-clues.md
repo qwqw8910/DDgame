@@ -1,6 +1,6 @@
 # 《辦公室謀殺案》主持旁白與物證卡（v2）
 
-> 由 `server/script-murder/scripts/office-murder.json` 產生，**以 JSON 為準**。標（手機畫面）（紀錄表）（手寫）的是 JSON 裡的 `rows`／`head`／`hand` 欄位，遊戲裡會排成對應的文件版型。搭配 [office-murder-books.md](office-murder-books.md) 使用。物證卡是**物證層**，內容絕對準確。
+> 由 `server/script-murder/scripts/office-murder/` 產生，**以 JSON 為準**。標（手機畫面）（紀錄表）（手寫）的是 JSON 裡的 `rows`／`head`／`hand` 欄位，遊戲裡會排成對應的文件版型。搭配 [office-murder-books.md](office-murder-books.md) 使用。物證卡是**物證層**，內容絕對準確。
 > ⚠️ 含真相，不要給玩家看。
 
 ---

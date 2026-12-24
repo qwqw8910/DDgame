@@ -16,16 +16,21 @@
 | 位置 | 內容 |
 |---|---|
 | `server/script-murder/index.js` | `/script-murder` namespace（`lib/gameNamespace.js`），事件前綴 `sm`，appId `script-murder` |
-| `server/script-murder/engine.js` | 純邏輯狀態機：開局、推進、搜證、投票、結算。不碰 socket |
+| `server/script-murder/engine/` | 純邏輯狀態機：開局、推進、搜證、投票、結算。不碰 socket |
 | `server/script-murder/view.js` | 依玩家身分裁切出每人可見的視圖（隱藏資訊的唯一出口） |
 | `server/script-murder/scripts/index.js` | 劇本登記處：載入、驗證、產出公開目錄（catalog） |
-| `server/script-murder/scripts/<id>.json` | 劇本全文（含真相）。**只在後端** |
+| `server/script-murder/scripts/<id>/` | 劇本全文（含真相），一本一個資料夾。**只在後端** |
+| `server/script-murder/bots.js` | 電腦玩家 |
 | `server/protocol/script-murder.json` | 前後端共用常數：房間人數上限、階段名稱、預設秒數 |
 | `vue-app/src/apps/script-murder/` | 前端 App（manifest / pages / components / composables / data） |
 | `vue-app/public/script-murder/<id>/` | 劇本封面與地圖（WebP） |
 | `server/tests/unit/script-murder/`、`server/tests/integration/script-murder.test.js` | 測試 |
 
+完整的檔案地圖見 [script-murder/code-map.md](script-murder/code-map.md)。
+
 ## 3. 劇本 JSON 格式
+
+下面是組合後的完整樣子。實際檔案拆成 `script.json`（基本資料；`roles` 只列角色 id）、`roles/<角色>.json`、`acts.json`、`clues.json`、`truth.json`，見 [script-murder/adding-a-script.md](script-murder/adding-a-script.md)。
 
 ```jsonc
 {
@@ -39,6 +44,8 @@
   "cover": "cover.webp",                       // 相對 public/script-murder/<id>/
   "rules": ["開場四條規則…"],                    // 封面規則，所有手冊共用
   "background": "共同背景（所有人看得到）",
+  "order": 10,                                 // 選填：大廳排序，小的在前（沒寫＝100）；第一本是預設劇本
+  "ambient": "office",                         // 選填：遊戲中的環境音，種類見 protocol 的 ambients；沒寫就沒有
   "maps": [{ "id": "3f", "name": "3F 採購部", "image": "map-3f.webp" }],
   "locations": [
     { "id": "office", "name": "辦公室", "map": "3f", "x": 40, "y": 55, "fromAct": 1 }  // x/y：熱點在地圖上的百分比座標；沒有 map 的地點只出現在清單
@@ -69,7 +76,7 @@
   "clues": [{
     "id": "L1", "title": "文件櫃上的牛皮紙袋", "text": "…",
     "kind": "object",                           // 文件種類，決定前端版型：object 物品／report 鑑定報告／phone 手機紀錄／log 紀錄表／note 手寫筆記／photo 照片／statement 證詞（不是物證）／map 平面圖
-    "head": null,                               // 選填：報告、紀錄表的抬頭
+    "head": null,                               // 選填：報告、紀錄表的抬頭；phone 是螢幕上的日期（例：04/12）
     "rows": null,                               // 選填：紀錄列 [{ "t": "17:50", "type": "call|missed|sms", "text": "…", "quote": "簡訊內容" }]（phone、log 用）
     "hand": null,                               // 選填：手寫字（筆記本、照片背面），用楷書顯示
     "location": "office", "act": 1,
@@ -82,7 +89,7 @@
 }
 ```
 
-`scripts/index.js` 啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續。
+`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續。
 
 物證內容只能有一個版本：`text`＋`head`／`rows`／`hand` 合起來才是一張卡的完整內容，不要在兩處重複寫同一件事。驗證失敗直接 throw（開發期就會發現）。
 

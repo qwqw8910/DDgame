@@ -1,0 +1,32 @@
+# 新增一本劇本
+
+不用改程式。放好檔案、重啟後端，大廳就會出現。
+
+## 步驟
+
+1. 複製 `server/script-murder/scripts/office-murder/`，資料夾改成新的 id（小寫英文加連字號）。還沒寫完時名稱前面加 `_`，伺服器會略過。
+2. 改內容：
+
+   | 檔案 | 內容 |
+   |---|---|
+   | `script.json` | 基本資料、規則、背景、序章、死者、地圖、地點。`id` 要和資料夾同名；`roles` 列出角色 id，順序決定顏色和發言順序；`order` 是大廳排序（小的在前，第一本是預設） |
+   | `roles/<角色 id>.json` | 一個角色一個檔，含手冊 |
+   | `acts.json` | 每一幕，`id` 從 0 連續編號 |
+   | `clues.json` | 線索 |
+   | `truth.json` | 真相旁白、時間線、記憶誤差 |
+
+   每個欄位的意思見 [../script-murder-spec.md](../script-murder-spec.md) 第 3 節。
+3. 圖片（WebP）放 `vue-app/public/script-murder/<id>/`，劇本裡只寫檔名。
+4. 檢查：在 `server/` 執行 `node -e "require('./script-murder/scripts')"`。沒有訊息就是通過；寫錯會指出哪本、哪個角色或線索有問題。
+5. 開發環境進大廳選這本，按「單人試玩」走一遍。
+
+## 目前的限制
+
+- 固定人數（角色數＝人數，最多 8 人）、恰好一名兇手。
+- 平票一律算兇手勝（`finalVote.tie` 只能是 `killer`）。
+- 序幕（第 0 幕）固定是自我介紹，必說從第 1 幕開始。
+
+## 需要改程式的情況
+
+- **新的環境音**：前端 `data/sounds.js` 的 `AMBIENTS` 加一種，再把名稱加進 `server/protocol/script-murder.json` 的 `ambients`。劇本不寫 `ambient` 就沒有環境音。
+- **新的物證版型**：後端 `scripts/validate.js` 的 `CLUE_KINDS`、前端 `components/clues/SmEvidenceBody.vue` 和 `SmClueCard.vue` 的 `KIND_LABEL`。

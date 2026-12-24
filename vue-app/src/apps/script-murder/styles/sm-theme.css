@@ -35,27 +35,6 @@ html[data-app="script-murder"] {
     background-attachment: fixed;
 }
 
-/* ── 物證卡（紙張） ── */
-.sm-paper {
-    /* 紙上改用淺色主題的角色名稱色（700 色階，對紙張皆 > 4.5:1） */
-    --sm-c0: #0369A1; --sm-c1: #A21CAF; --sm-c2: #92400E; --sm-c3: #047857;
-    --sm-c4: #6D28D9; --sm-c5: #C2410C; --sm-c6: #0F766E; --sm-c7: #3F6212;
-    --sm-victim: #B91C1C;
-    --sm-mark: #B91C1C; --sm-mark-bg: rgb(185 28 28 / 0.1);
-
-    position: relative;
-    overflow: hidden;
-    color: var(--sm-paper-ink);
-    background-color: var(--sm-paper);
-    background-image:
-        linear-gradient(transparent 0 calc(100% - 1px), rgb(42 33 27 / 0.06) 0),
-        radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.35), transparent 60%),
-        radial-gradient(ellipse at 90% 100%, rgb(120 90 50 / 0.12), transparent 55%);
-    background-size: 100% 1.75em, 100% 100%, 100% 100%;
-    box-shadow: 0 0 0 1px var(--sm-paper-edge), 0 6px 18px rgb(0 0 0 / 0.35);
-}
-.sm-paper-body { font-family: 'Noto Serif TC', 'Songti TC', serif; }
-
 /* 故事內文（旁白、序章、必說、手冊、真相）：襯線字、行距放寬、略拉字距，像在讀小說；
    系統提示維持無襯線字（--font-text），兩者一眼分開 */
 .sm-story {
@@ -63,157 +42,18 @@ html[data-app="script-murder"] {
     line-height: 1.85;
     letter-spacing: 0.02em;
 }
-.sm-paper-tag { font-family: 'Source Code Pro', 'SF Mono', ui-monospace, monospace; letter-spacing: 0.08em; }
 
-/* 印章：斜放、雙框、有點磨損 */
-.sm-stamp {
-    position: absolute;
-    top: 0.6rem;
-    right: 0.75rem;
-    transform: rotate(-9deg);
-    padding: 0.1rem 0.55rem;
-    border: 2px solid currentColor;
-    outline: 1px solid currentColor;
-    outline-offset: 2px;
-    border-radius: 0.25rem;
-    color: var(--sm-stamp);
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    opacity: 0.82;
-    mix-blend-mode: multiply;
-    pointer-events: none;
+/* 一段一段浮現（真相頁） */
+@keyframes sm-fade-up {
+    from { opacity: 0; transform: translateY(8px); filter: blur(3px); }
+    to { opacity: 1; transform: none; filter: none; }
 }
 
-/* 剛翻到：卡片翻面＋印章蓋下去 */
-.sm-flip { animation: sm-flip 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 50% 50%; }
-.sm-flip .sm-stamp { animation: sm-stamp 420ms cubic-bezier(0.3, 1.6, 0.5, 1) 520ms both; }
-@keyframes sm-flip {
-    0% { transform: perspective(900px) rotateY(-90deg); filter: brightness(1.6); }
-    60% { filter: brightness(1.15); }
-    100% { transform: perspective(900px) rotateY(0); filter: none; }
-}
-@keyframes sm-stamp {
-    from { transform: rotate(-9deg) scale(2.2); opacity: 0; }
-    to { transform: rotate(-9deg) scale(1); opacity: 0.82; }
-}
-
-/* 還沒調查的卡：封起來的證物袋 */
-.sm-sealed {
-    background-color: var(--color-fill);
-    background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgb(255 240 220 / 0.025) 10px 20px);
-    box-shadow: inset 0 0 0 1px var(--color-hairline);
-}
-
-/* ── 物證版型（SmEvidenceBody.vue，依 clue.kind） ── */
-
-/* 報告／紀錄表的抬頭：置中、上下雙線，像公文 */
-.sm-ev-letterhead {
-    padding: 0.35rem 0;
-    border-top: 3px double var(--sm-paper-ink);
-    border-bottom: 1px solid var(--sm-paper-ink);
-    text-align: center;
-    font-family: 'Noto Serif TC', 'Songti TC', serif;
-    font-size: 0.95rem;
-    font-weight: 700;
-    letter-spacing: 0.3em;
-}
-/* 報告：紙張左側加一條裝訂邊 */
-.sm-paper--report { border-left: 6px solid #B8AC96; }
-
-/* 手機：深色螢幕放在紙上，像證物照片裡的手機 */
-.sm-ev-phone {
-    padding: 0.5rem 0.85rem 0.85rem;
-    border-radius: 1.1rem;
-    background: #131416;
-    color: #E9E6E1;
-    box-shadow: 0 0 0 4px #2B2C30, 0 0 0 5px #0006, 0 8px 18px rgb(0 0 0 / 0.35);
-}
-.sm-ev-phone-bar {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 0.6rem;
-    font: 600 0.7rem/1 'Source Code Pro', ui-monospace, monospace;
-    letter-spacing: 0.1em;
-    opacity: 0.5;
-}
-.sm-ev-phone-ico {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-top: 0.05rem;
-    border-radius: 999px;
-    background: #2A2C31;
-    font-size: 0.8rem;
-}
-.sm-ev-phone-ico.is-missed { background: #5B1F1B; color: #FFB4AB; }
-.sm-ev-bubble {
-    padding: 0.5rem 0.75rem;
-    border-radius: 1rem 1rem 1rem 0.25rem;
-    background: #2D6A4F;
-    color: #F1FAF4;
-    font-family: var(--font-text);
-}
-
-/* 紀錄表：格線表格＋手寫感的空白列 */
-.sm-ev-table { border-collapse: collapse; font-size: 1rem; }
-.sm-ev-table td {
-    padding: 0.4rem 0.5rem;
-    border: 1px solid rgb(42 33 27 / 0.35);
-    vertical-align: top;
-}
-.sm-ev-table tr:last-child td { height: 1.8rem; }
-
-/* 照片：白邊相框、微微歪斜 */
-.sm-ev-photo {
-    padding: 0.6rem 0.6rem 0.9rem;
-    background: #FBF8F2;
-    box-shadow: 0 0 0 1px var(--sm-paper-edge), 0 4px 12px rgb(0 0 0 / 0.25);
-    transform: rotate(-1.2deg);
-}
-.sm-ev-photo-blank {
-    aspect-ratio: 16 / 9;
-    background:
-        radial-gradient(ellipse at 30% 35%, rgb(255 236 200 / 0.55), transparent 55%),
-        radial-gradient(ellipse at 70% 80%, rgb(60 40 20 / 0.5), transparent 60%),
-        linear-gradient(160deg, #A88E6A, #5E4A33);
-    filter: sepia(0.5) contrast(0.9);
-}
-
-/* 證詞：不是物證，用引號區塊和淡一點的紙色分開 */
-.sm-paper--statement { background-color: #DCD6CB; }
-.sm-ev-quote {
-    padding: 0.25rem 0 0.25rem 0.9rem;
-    border-left: 3px solid var(--sm-paper-muted);
-    font-style: italic;
-}
-
-/* 手寫字：楷書（各平台內建楷體），略歪、墨水色 */
-.sm-hand {
-    font-family: 'Kaiti TC', 'STKaiti', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', 'Noto Serif TC', serif;
-    font-size: 1.3rem;
-    line-height: 1.7;
-    color: #1F2A55;
-    transform: rotate(-1deg);
-    transform-origin: left center;
-}
-/* 筆記本：藍色橫線紙＋左邊紅線 */
-.sm-hand--lined {
-    padding: 0.2rem 0.75rem 0.2rem 1.5rem;
-    background-color: #F7F3E8;
-    background-image:
-        linear-gradient(90deg, transparent 0 1rem, rgb(200 60 60 / 0.45) 1rem calc(1rem + 1px), transparent 0),
-        linear-gradient(transparent 0 calc(1.7em - 1px), rgb(80 110 170 / 0.35) 0);
-    background-size: 100% 100%, 100% 1.7em;
-    box-shadow: 0 0 0 1px var(--sm-paper-edge);
-    transform: none;
-}
-
+/* 真相插畫：底部淡出，不和文字搶 */
+.sm-finale-bg { mask-image: linear-gradient(black 55%, transparent); animation: sm-finale-in 1600ms ease-out; }
+@keyframes sm-finale-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-    .sm-flip, .sm-flip .sm-stamp { animation: none; }
+    .sm-finale-bg { animation: none; }
 }
 
 /* ── 手機底部滑出面板（搜證卡片、我的推理） ── */

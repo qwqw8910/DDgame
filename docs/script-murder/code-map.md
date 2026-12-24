@@ -1,0 +1,57 @@
+# 劇本殺 — 檔案地圖
+
+要改東西時先看這裡，直接開對應的檔案。加檔案、搬檔案時一起更新本頁。
+
+路徑簡寫：**後端** `server/script-murder/`、**前端** `vue-app/src/apps/script-murder/`、**共用** `vue-app/src/shared/`。
+
+## 我想改……
+
+| 想改的東西 | 檔案 |
+|---|---|
+| 劇本內容 | 後端 `scripts/<劇本 id>/`（新增一本見 [adding-a-script.md](adding-a-script.md)） |
+| 劇本可以有哪些欄位、格式檢查 | 後端 `scripts/validate.js`、`scripts/load.js` |
+| 哪些劇本資料所有人都看得到 | 後端 `scripts/publicScript.js` |
+| 每個人各自看得到什麼（防爆雷） | 後端 `view.js`（唯一出口） |
+| 步驟順序、換幕、計時、準備 | 後端 `engine/flow.js`；劇情與必說的項目在 `engine/brief.js` |
+| 搜證規則、點數 | 後端 `engine/search.js`；每幕點數上限在 `engine/state.js` |
+| 投票、勝負判定 | 後端 `engine/vote.js` |
+| 選劇本、分配角色 | 後端 `engine/lobby.js` |
+| Socket 事件、自動推進 | 後端 `index.js` |
+| 電腦玩家 | 後端 `bots.js` |
+| 前後端共用常數（秒數、步驟名稱、環境音種類） | `server/protocol/script-murder.json` |
+| 送出的動作 | 前端 `composables/useScriptMurder.js` |
+| 步驟提示文字、有哪些按鈕 | 前端 `composables/useStageBar.js`（畫面 `components/room/SmStageBar.vue`） |
+| 換步驟時自動切到哪個分頁 | 前端 `composables/useSmTabs.js`；紅點與數字在 `useSmTabBadges.js` |
+| 什麼時候出聲 | 前端 `composables/useSmRoomSound.js`；音色在 `data/sounds.js` |
+| 從視圖取角色、嫌疑人、輪到誰 | 前端 `data/view.js`（不要在元件裡重寫） |
+| 角色顏色、文字裡的人名辨識 | 前端 `data/roleColors.js` |
+| 手冊每段「能不能說」 | 前端 `data/bookHints.js` |
+| 配色、房間底圖 | 前端 `styles/sm-theme.css`；物證紙張與版型在 `styles/sm-evidence.css` |
+
+## 前端元件
+
+`pages/ScriptMurderRoomPage.vue` 只負責組裝，畫面都在 `components/`：
+
+| 資料夾 | 內容 |
+|---|---|
+| `room/` | 房間外框：大廳、選劇本、進度列、電腦三欄／手機分頁、規則、序章、換幕過場、聲音 |
+| `story/` | 劇情分頁（聚光燈、旁白、風向紀錄、人物表）、手冊、投票 |
+| `clues/` | 搜證地圖、線索清單、線索卡、物證版型 |
+| `board/` | 我的推理：推理板、筆記、釘選 |
+| `reveal/` | 真相五段：開票、兇手、真相、時間線、結算 |
+| `common/` | 到處都會用的 `SmText`（人名上色）、`SmPortrait`（立繪） |
+
+## 其他遊戲也能用的
+
+| 檔案（`shared/composables/`） | 用途 |
+|---|---|
+| `useRoomEntry.js` | 從網址進房、補暱稱、toast、複製連結、離開 |
+| `createSoundscape.js` | 合成音效＋環境音，兩個頻道各自開關與音量 |
+| `createForcedTheme.js` | App 固定用自己的主題，離開時還原 |
+| `useMediaQuery.js`、`useNow.js` | 畫面寬度條件、倒數用的時鐘 |
+
+## 寫法約定
+
+- 一個檔案一個職責，盡量在 200 行以內；超過就先想能不能拆。
+- 引擎分檔的相依方向：`state` ← `lobby`／`brief`／`search`／`vote` ← `flow`，不要反過來。外面一律 `require('./engine')`。
+- 程式裡不寫死某一本劇本的內容（日期、地點、角色名、票數），一律從劇本資料來。

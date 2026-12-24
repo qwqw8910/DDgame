@@ -1,6 +1,6 @@
 # 《辦公室謀殺案》角色手冊（v2：全員可疑、兇手不知道自己是兇手）
 
-> 由 `server/script-murder/scripts/office-murder.json` 產生，**以 JSON 為準**；改劇本請改 JSON 再重新產生本檔。設計說明見 [office-murder.md](office-murder.md)，原文對照見 [office-murder-original.md](office-murder-original.md)。
+> 由 `server/script-murder/scripts/office-murder/` 產生，**以 JSON 為準**；改劇本請改 JSON 再重新產生本檔。設計說明見 [office-murder.md](office-murder.md)，原文對照見 [office-murder-original.md](office-murder-original.md)。
 > 遊戲中**每人只看得到自己那一本**。本檔集中 5 本給作者校對用，⚠️ 不要給玩家看。
 > **解鎖方式**：開局看得到封面規則、你是誰、你知道的事、你這天的記憶、建議、目標、第一幕必說；第二～四幕的必說在該幕開始時解鎖。
 
