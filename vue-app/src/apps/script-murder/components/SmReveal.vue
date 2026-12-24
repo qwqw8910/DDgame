@@ -60,7 +60,8 @@
         </section>
 
         <!-- ═══ 兇手 ═══ -->
-        <section v-else-if="stageId === 'killer'" :class="tile + ' overflow-hidden text-center lg:mx-auto lg:w-full lg:max-w-3xl lg:py-10'" aria-live="polite" :aria-labelledby="ids.killer">
+        <section v-else-if="stageId === 'killer'" :class="tile + ' overflow-hidden text-center lg:mx-auto lg:w-full lg:max-w-3xl lg:pb-10'" aria-live="polite" :aria-labelledby="ids.killer">
+            <img v-if="res.truth.images?.killer" :src="assetUrl(v.script.id, res.truth.images.killer)" alt="" class="sm-finale-bg -mx-4 -mt-4 mb-1 block aspect-video w-[calc(100%+2rem)] max-w-none object-cover lg:aspect-[5/2]" />
             <p class="m-0 text-base text-ink-muted">真正的兇手是</p>
             <div class="sm-dossier mx-auto mt-4 max-w-xs" :style="{ '--who': killerColor }">
                 <div class="sm-dossier-inner">
@@ -79,7 +80,8 @@
         </section>
 
         <!-- ═══ 真相 ═══ -->
-        <section v-else-if="stageId === 'truth'" :class="tile + ' lg:mx-auto lg:w-full lg:max-w-3xl lg:p-8'" :aria-labelledby="ids.truth">
+        <section v-else-if="stageId === 'truth'" :class="tile + ' overflow-hidden lg:mx-auto lg:w-full lg:max-w-3xl lg:p-8'" :aria-labelledby="ids.truth">
+            <img v-if="res.truth.images?.truth" :src="assetUrl(v.script.id, res.truth.images.truth)" alt="" class="sm-finale-bg -mx-4 -mt-4 mb-2 block aspect-video w-[calc(100%+2rem)] max-w-none object-cover lg:-mx-8 lg:-mt-8 lg:w-[calc(100%+4rem)]" />
             <h2 :id="ids.truth" class="m-0 mb-4 font-display text-3xl font-normal text-ink">真相</h2>
             <p v-for="(line, i) in v.narration" :key="i" class="sm-truth-line"
                 :class="[storyText, 'm-0 mb-4 text-lg last:mb-0']" :style="{ animationDelay: `${i * 700}ms` }"><SmText :text="line" /></p>
@@ -151,7 +153,7 @@ import SmText from './SmText.vue'
 import SmRevealTimeline from './SmRevealTimeline.vue'
 import SmSuspicionChart from './SmSuspicionChart.vue'
 import SmPortrait from './SmPortrait.vue'
-import { FACTION_TEXT } from '../data/constants.js'
+import { FACTION_TEXT, assetUrl } from '../data/constants.js'
 import { roleColorVar } from '../data/roleColors.js'
 import { tile, sectionTitle, storyText, primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 import { useSmSound } from '../composables/useSmSound.js'
@@ -273,6 +275,10 @@ const myOutcome = computed(() => {
 </script>
 
 <style scoped>
+/* 真相插畫：底部淡出，不和文字搶 */
+.sm-finale-bg { mask-image: linear-gradient(black 55%, transparent); animation: sm-finale-in 1600ms ease-out; }
+@keyframes sm-finale-in { from { opacity: 0; } }
+
 /* 開票：票從上面落下 */
 .sm-ballot { animation: sm-ballot-in 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes sm-ballot-in {
@@ -328,6 +334,6 @@ const myOutcome = computed(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sm-ballot, .sm-verdict, .sm-dossier-inner, .sm-dossier-stamp, .sm-truth-line { animation: none; }
+    .sm-ballot, .sm-verdict, .sm-dossier-inner, .sm-dossier-stamp, .sm-truth-line, .sm-finale-bg { animation: none; }
 }
 </style>

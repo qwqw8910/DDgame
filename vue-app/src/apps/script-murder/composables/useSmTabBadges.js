@@ -1,10 +1,11 @@
 // 劇本殺 — 分頁上的提醒標記
-//   action：現在要你動手（輪到你發言、要投票、搜證點還沒用完）→ 亮紅點
+//   action：現在要你動手（輪到你發言、要投票、搜證點還沒用完而且還有東西可查）→ 亮紅點
 //   count ：有新東西還沒看過（新拿到／新公布的線索）→ 顯示數字
 //   dot   ：有新內容（新一幕的必說解鎖）→ 小點
 // 「看過」＝那個分頁正在畫面上（手機是目前分頁；電腦版三欄同時看得到劇情和手冊）。
 // 剛進房、重新整理時把當下已有的內容都當成看過，不會一進來就滿屏標記。
 import { computed, reactive, watch } from 'vue'
+import { hasSearchLeft } from '../data/search.js'
 
 /**
  * @param {import('vue').Ref<object|null>} view  sm:state 視圖
@@ -50,7 +51,7 @@ export function useSmTabBadges(view, visibleTabs, myId) {
         const myTurn = item?.kind === 'speak' && item.playerId === myId.value
         const mustVote = !!me && ((v.phase === 'act' && v.step === 'poll' && !me.poll) || (v.phase === 'vote' && !me.vote))
         if (myTurn || mustVote) out.story = { kind: 'action', label: myTurn ? '輪到你發言' : '要投票' }
-        if (me && v.phase === 'act' && v.step === 'search' && me.points > 0) out.search = { kind: 'action', label: `搜證中，剩 ${me.points} 點` }
+        if (me && v.phase === 'act' && v.step === 'search' && me.points > 0 && hasSearchLeft(v, myId.value)) out.search = { kind: 'action', label: `搜證中，剩 ${me.points} 點` }
         const newClues = clueIds.value.filter(id => !seen.clues.has(id)).length
         if (newClues) out.clues = { kind: 'count', count: newClues, label: `${newClues} 張新線索` }
         if (mustActs.value.some(a => !seen.acts.has(a))) out.book = { kind: 'dot', label: '必說更新了' }

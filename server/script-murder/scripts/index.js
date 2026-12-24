@@ -42,6 +42,8 @@ function undeclaredNameForms(s) {
   return [...found].map(([form, person]) => ({ form, person }));
 }
 
+const IMAGE_FILE = /^[\w.-]+\.(webp|png|jpg)$/;
+
 function validate(s) {
   const id = s?.id ?? '(no id)';
   if (!s.id || !s.title) fail(id, '缺少 id 或 title');
@@ -55,7 +57,7 @@ function validate(s) {
     roleIds.add(r.id);
     if (!FACTIONS.has(r.faction)) fail(id, `角色 ${r.id} 的 faction 不合法`);
     if (!r.book?.intro) fail(id, `角色 ${r.id} 缺少 book.intro`);
-    if (r.portrait != null && !/^[\w.-]+\.(webp|png|jpg)$/.test(r.portrait)) fail(id, `角色 ${r.id} 的 portrait 要是圖檔名`);
+    if (r.portrait != null && !IMAGE_FILE.test(r.portrait)) fail(id, `角色 ${r.id} 的 portrait 要是圖檔名`);
     const g = r.book.goal;
     if (g != null && typeof g !== 'string' && (!Array.isArray(g) || g.some(t => typeof t !== 'string' || !t))) {
       fail(id, `角色 ${r.id} 的 goal 必須是字串或非空字串陣列`);
@@ -89,6 +91,10 @@ function validate(s) {
 
   if (!Array.isArray(s.acts) || !s.acts.length) fail(id, '沒有幕');
   s.acts.forEach((a, i) => { if (a.id !== i) fail(id, `幕 id 必須從 0 連續編號（第 ${i} 幕是 ${a.id}）`) });
+  for (const a of s.acts) if (a.image != null && !IMAGE_FILE.test(a.image)) fail(id, `第 ${a.id} 幕的 image 要是圖檔名`);
+  for (const [k, f] of Object.entries(s.truth?.images ?? {})) {
+    if (!['killer', 'truth'].includes(k) || !IMAGE_FILE.test(f)) fail(id, `truth.images.${k} 不合法（只能有 killer／truth，值要是圖檔名）`);
+  }
 
   const mapIds = new Set((s.maps ?? []).map(m => m.id));
   const locIds = new Set();

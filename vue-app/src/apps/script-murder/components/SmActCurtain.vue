@@ -5,7 +5,7 @@
         <Transition name="sm-curtain">
             <div v-if="card" class="sm-on-dark fixed inset-0 z-40 grid cursor-pointer place-items-center overflow-hidden bg-black px-6 text-white"
                 role="status" aria-live="assertive" @click="close">
-                <img v-if="cover" :src="cover" alt="" class="sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover opacity-15" />
+                <img v-if="cover" :src="cover" alt="" :class="['sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover', card.image ? 'opacity-45 max-sm:object-[35%_50%]' : 'opacity-15']" />
                 <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,black_85%)]" />
                 <div class="relative z-10 flex flex-col items-center text-center">
                     <p class="sm-curtain-in m-0 text-sm tracking-[0.5em] text-white/55" style="animation-delay: 150ms">{{ card.eyebrow }}</p>
@@ -32,7 +32,8 @@ const props = defineProps({
 
 const HOLD_MS = 2800
 const card = ref(null)
-const cover = computed(() => (props.view?.script?.cover ? assetUrl(props.view.script.id, props.view.script.cover) : ''))
+// 有本幕主視覺就用它，沒有（序幕、最終指認、真相）用封面墊底
+const cover = computed(() => assetUrl(props.view?.script?.id, card.value?.image || props.view?.script?.cover))
 
 // 目前所在的「段落」：序幕、第 N 幕、最終指認、真相
 const segment = computed(() => {
@@ -45,7 +46,7 @@ function cardFor(v) {
     const title = v.script?.title ?? ''
     if (v.phase === 'act') {
         const [head, sub] = (v.script?.acts?.[v.actIndex]?.title ?? '').split('：')
-        return { eyebrow: title, title: head, subtitle: sub ?? '' }
+        return { eyebrow: title, title: head, subtitle: sub ?? '', image: v.actImage ?? '' }
     }
     if (v.phase === 'vote') return { eyebrow: title, title: '最終指認', subtitle: '誰是兇手' }
     if (v.phase === 'reveal') return { eyebrow: title, title: '真相', subtitle: '' }

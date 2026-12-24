@@ -58,7 +58,8 @@
         </section>
 
         <!-- 本幕劇情 -->
-        <section v-if="v.narration?.length" :class="tile" :aria-labelledby="narrId">
+        <section v-if="v.narration?.length" :class="[tile, 'overflow-hidden']" :aria-labelledby="narrId">
+            <img v-if="v.actImage" :src="assetUrl(v.script.id, v.actImage)" alt="" class="sm-act-image -mx-4 -mt-4 mb-3 block aspect-[2/1] w-[calc(100%+2rem)] max-w-none object-cover" />
             <h3 :id="narrId" :class="sectionTitle">本幕劇情</h3>
             <!-- 以 ①②③… 開頭的行排成編號清單 -->
             <template v-for="(block, i) in narrationBlocks" :key="i">
@@ -125,6 +126,7 @@ import SmPortrait from './SmPortrait.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { tile, sectionTitle, labelTitle, storyText } from '../data/ui.js'
 import { roleColorVar } from '../data/roleColors.js'
+import { assetUrl } from '../data/constants.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -188,6 +190,8 @@ const barWidth = (p, roleId) => {
 </script>
 
 <style scoped>
+/* 本幕主視覺：底部淡出，接到下面的文字 */
+.sm-act-image { mask-image: linear-gradient(black 65%, transparent); }
 /* 聚光燈卡：角色色的光暈從左上打下來，外框用角色色 */
 .sm-spot {
     --spot: var(--color-brand);

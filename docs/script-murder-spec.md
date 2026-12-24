@@ -63,6 +63,7 @@
     "search": false, "discussSec": 180, "poll": false
   }, {
     "id": 1, "title": "第一幕：命案現場", "narration": ["…"],
+    "image": "act-1.webp",                     // 選填：本幕主視覺（換幕過場、本幕劇情卡片）；只能畫這一幕開場時已公開的資訊
     "search": true, "searchPoints": 2, "searchSec": 240, "discussSec": 600, "poll": true
   }],
   "clues": [{
@@ -77,7 +78,7 @@
     "privateTo": null                           // 角色 id：幕開始時直接發給該角色（偵探私密資訊）
   }],
   "finalVote": { "tie": "killer" },
-  "truth": { "narration": ["…"], "notes": ["記憶誤差的由來…"], "timeline": [{ "t": "17:35", "text": "…", "loc": "desk" }] }  // loc：選填，真相重演時平面圖上亮起的地點
+  "truth": { "images": { "killer": "finale-1.webp", "truth": "finale-2.webp" }, "narration": ["…"], "notes": ["記憶誤差的由來…"], "timeline": [{ "t": "17:35", "text": "…", "loc": "desk" }] }  // loc：選填，真相重演時平面圖上亮起的地點
 }
 ```
 
@@ -119,13 +120,13 @@ lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0]
 
 ## 6. 視圖（`sm:state`）
 
-所有人都有：`phase`、`step`、`actIndex`、`endsAt`、`script`（公開目錄資料）、`seats`（玩家 id、暱稱、在線、準備）、`ready`、`narration`（目前幕旁白）、`clues`（依上表裁切）、`poll`（只有票數）、`hostId`、`catalog`（大廳用）。
+所有人都有：`phase`、`step`、`actIndex`、`endsAt`、`script`（公開目錄資料）、`seats`（玩家 id、暱稱、在線、準備）、`ready`、`narration`（目前幕旁白）、`actImage`（只有目前這一幕的主視覺檔名）、`clues`（依上表裁切）、`poll`（只有票數）、`hostId`、`catalog`（大廳用）。
 
-只有本人有：`me.roleId`、`me.book`（手冊，必說只到目前幕）、`me.points`、`me.myVote`。
+只有本人有：`me.roleId`、`me.book`（手冊，必說只到目前幕）、`me.points`、`me.pointsMax`（本幕搜證點上限）、`me.myVote`。
 
 斷線玩家：必說不由系統公開（只能本人口頭說）；輪到他時房主按「換下一位」即可，不會卡關。
 
-`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`、`reveal.winner`。
+`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`（含插畫檔名 `images`）、`reveal.winner`。
 
 觀戰者：只看公開資訊（`me` 為 null）。
 
@@ -154,7 +155,7 @@ lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0]
   - **劇情**：發言聚光燈（輪到別人：角色頭像＋發言中；輪到我：必說放大成提詞卡，並響提示音、手機震動）、目前旁白、本幕我的必說、階段投票。
   - **手冊**：我的角色手冊（分段；可按段落 TTS 朗讀）。每段標題旁有「能不能說」標籤與一行註解：必說＝一定要說（用自己的話講）、你是誰＝身分可以說、你知道的事／記憶＝自己決定（兇手的記憶註解改為可以說謊）、建議／目標＝不能說。定義在 `data/bookHints.js`，所有劇本共用。
   - **規則**：頂部列右上角 📖 按鈕開彈窗（同月夜村莊），內容為規則、共同背景、手冊標籤說明；大廳與觀戰也看得到。
-  - **搜證**：地圖＋熱點、地點清單、卡片。
+  - **搜證**：地圖＋編號圖釘、樓層與地點清單、卡片。圖釘標剩餘卡數，＋＝自己可以深入調查，打勾＝沒東西可查；搜證點用圓點表示。開始搜證時自動選第一個有卡可翻的地點。手機點圖釘從底部滑出卡片面板，電腦版列在地圖下方。沒有卡可翻也不能深入時顯示「這一幕能查的都查完了」，分頁紅點熄掉（`data/search.js`）。
   - **線索**：公開的卡＋我持有的卡。
 - TTS：`useScriptVoice`（同狼人殺作法：`speechSynthesis`，挑繁中語音；可開關、調音量）。步驟變成 `brief` 時自動朗讀該幕旁白；`reveal` 時朗讀真相。手冊朗讀只在本機。
 
