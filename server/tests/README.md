@@ -30,6 +30,7 @@ node --test --test-force-exit tests/integration/room.test.js
   - Socket 事件流程 → `tests/integration/<模組>.test.js`，參考 `integration/same-word.test.js` 的寫法（`listen(0)` 取隨機 port，DB 用假的物件）
 - 被測模組的路徑：單元測試用 `require('../../../<模組>/gameLogic')`，整合測試用 `require('../../<模組>/index')`。
 - 放進對應資料夾就會自動被 `npm test` 跑到，不需要改 `package.json`。
+- 新的整合測試檔要加進 `.github/workflows/test.yml` 的其中一組，PR 才會跑到；漏加時「整合測試分組檢查」會失敗。
 - 不要依賴真的 Supabase 或 `.env`。需要真環境的流程放 `manual/`。
 
 ## 已知問題
