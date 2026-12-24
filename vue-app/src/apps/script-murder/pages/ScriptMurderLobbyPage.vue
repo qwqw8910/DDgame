@@ -9,8 +9,10 @@
 import { useRouter } from 'vue-router'
 import RoomEntry from '@/shared/components/room/RoomEntry.vue'
 import { getOrCreatePlayerId, generateRoomId } from '@/shared/data/identity.js'
+import { useSmTheme } from '../composables/useSmTheme.js'
 
 const router = useRouter()
+useSmTheme()
 
 const RULES = [
     '每人隨機拿到一個角色，手冊是你的記憶，記憶可能有誤差。',

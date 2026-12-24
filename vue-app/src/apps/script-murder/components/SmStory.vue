@@ -17,7 +17,7 @@
         <!-- 正在公布的道具 -->
         <section v-if="currentClue" :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="clueId" aria-live="polite">
             <h3 :id="clueId" :class="sectionTitle">公布道具</h3>
-            <SmClueCard :clue="currentClue" :script-id="v.script.id" :my-id="myId" :names="v.names ?? {}" />
+            <SmClueCard :key="currentClue.id" :clue="currentClue" :script-id="v.script.id" :my-id="myId" :names="v.names ?? {}" animate-in />
         </section>
 
         <!-- 本幕劇情 -->
