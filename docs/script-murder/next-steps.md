@@ -1,0 +1,70 @@
+# 《辦公室謀殺案》後續優化交接
+
+> 給接手繼續優化劇本殺的人或 AI。做完一項就更新本文件（移到「已完成」、補上 PR 編號）。
+> 最後更新：2026-12-24。
+
+## 專案位置
+
+- Repo：DDgame（前端 Vue 3 + Vite 在 `vue-app/`，後端 Node + Socket.io 在 `server/`）
+- 劇本殺後端：`server/script-murder/`（`engine.js` 狀態機、`view.js` 每人視圖裁切、`scripts/office-murder.json` 劇本全文）
+- 劇本殺前端：`vue-app/src/apps/script-murder/`
+- 先讀：[../script-murder-spec.md](../script-murder-spec.md)（實作規格）、[README.md](README.md)（設計）、[office-murder-portrait-prompts.md](office-murder-portrait-prompts.md)（出圖畫風與禁止清單）
+- `office-murder*.md` 含真相與線索全文
+
+## 已完成（不要重做）
+
+| 項目 | 位置 | PR |
+|---|---|---|
+| 手機底部固定操作列（倒數＋主要按鈕＋房主「⋯」選單） | `SmStageBar.vue` | #152 |
+| 分頁提醒（要動手紅點、新線索張數、新必說小點） | `composables/useSmTabBadges.js` | #152 |
+| 發言聚光燈與提詞卡 | `SmStory.vue` | #152 |
+| 物證文件版型（線索的 `kind`／`head`／`rows`／`hand`） | `SmEvidenceBody.vue` | #152 |
+| 真相分段演出（開票 → 兇手 → 真相 → 時間線重演 → 結算），電腦版寬螢幕排版 | `SmReveal.vue`、`SmRevealTimeline.vue`、`SmSuspicionChart.vue` | #152 |
+| 6 張角色立繪＋立繪元件（`roles[].portrait`、`victim.portrait`） | `SmPortrait.vue` | #153 |
+| A1 真相插畫 2 張（`truth.images`，揭曉後才送到前端） | `SmReveal.vue` | 分支 `feat/script-murder-act-art-search-map` |
+| A2 每一幕主視覺 4 張（`acts[].image`，只送目前這一幕的 `actImage`） | `SmActCurtain.vue`、`SmStory.vue` | 分支 `feat/script-murder-act-art-search-map` |
+| B1 搜證地圖（剩餘卡數、可深入標記、底部面板、搜證點圓點、查完提示） | `SmSearch.vue`、`SmSearchCards.vue`、`SmPoints.vue`、`data/search.js` | 分支 `feat/script-murder-act-art-search-map` |
+| 證詞版型（線索 D2）已截圖確認 | `SmEvidenceBody.vue` | — |
+
+## 必守規則
+
+1. **不能爆雷**：這本是 `hiddenKiller`，連兇手都不知道自己是兇手。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。
+2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。
+3. 字體分工：故事內容用襯線字（`font-display`、`.sm-story`），系統提示與按鈕用無襯線字。
+4. 圖片裡不放任何文字；中文由程式疊上去。
+5. **Figma AI 點數很有限**（Starter 方案）：
+   - 生圖前先列出要生什麼、要用幾次，經使用者同意才生。
+   - 盡量一次生成合照或多格分鏡，再裁成多張。
+   - 先用 `gemini-3.1-flash-lite-image` 試稿，確定再用 `gpt-image-2.5-flare`。
+   - 畫風沿用 [office-murder-portrait-prompts.md](office-murder-portrait-prompts.md) 第 1 節的共用前綴。
+   - Figma 檔：https://www.figma.com/design/YzeTNPUEK6tKdQb6tzEwG2
+   - 生成的原圖存到 `docs/assets/script-murder/office-murder/`，裁好的圖轉成 WebP 放 `vue-app/public/script-murder/office-murder/`。
+6. Git：送出時用 repo 的 `/pr-commit-push` skill。新功能從最新的 `origin/main` 開新分支，不在已合併的分支上疊 commit。
+7. 驗證：
+   - 後端：`cd server && npm run test:unit`，以及 `node --test --test-force-exit tests/integration/script-murder.test.js`
+   - 前端：`cd vue-app && npx vite build`
+   - 實際在瀏覽器玩：開發環境大廳有「單人試玩（電腦補滿）」。手機 390px 和電腦 1440px 都要看。
+   - 不要動使用者自己開的 dev server，另開 port。例如後端用 `PORT=5599 CORS_ORIGIN=http://localhost:5181 node server.js`，前端用 `VITE_SOCKET_URL=http://localhost:5599 npx vite --port 5181`。
+
+## 優化方向（建議順序）
+
+### A. 需要出圖（會花點數，每項先經使用者同意）
+
+- **A3（選做）重生合照二**：讓王建德站在中間。他目前在合照最左邊，裁切後頭看起來比其他人稍大。
+- **A4（謹慎）公開物證照片**：例如 P2 碎掉的石頭擺件。圖必須和文字完全一致，否則不做。
+
+### B. 不需要出圖
+
+- **B2 推理板**：把 `SmNotes.vue` 升級成「嫌疑人 × 動機／時機／手段」勾選表，並能把線索釘到某個嫌疑人底下。只存在本機。
+- **B3 討論引導**：劇本 JSON 加 `acts[].questions`，在討論步驟顯示本幕的關鍵問題。
+- **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine.js` 和 `view.js`，要補測試。
+- **B5 出示證據**：會改變玩法（目前規格刻意不讓玩家公開線索），**動工前先問使用者要不要做、規則怎麼定**。
+
+### C. 已知尚未驗證
+
+- 真人多人連線沒有測過，目前只用電腦補滿試玩。
+- 搜證點數比線索多：全桌每幕 11 點，但各幕新開放的卡（含深入調查）只有 6、6、5、4 張，常有人沒卡可翻。要不要調整平衡還沒決定。
+
+## 工作方式
+
+每一項先讀相關檔案，提出計畫並等使用者確認後再做。做完要回報改了什麼、怎麼驗證的；沒做到或沒驗證的地方照實說，並更新本文件。

@@ -128,6 +128,12 @@ function enterStep(game, step, now) {
   game.endsAt = sec ? now + sec * 1000 : null;
 }
 
+// 這一幕的搜證點上限（每幕重置成這個數）
+function pointsMax(game, pid) {
+  const act = currentAct(game);
+  return act?.search ? (act.searchPoints ?? 2) + (roleOfPlayer(game, pid)?.searchBonus ?? 0) : 0;
+}
+
 function enterAct(game, index, now) {
   const script = scriptOf(game);
   game.phase = 'act';
@@ -135,7 +141,7 @@ function enterAct(game, index, now) {
   const act = script.acts[index];
   // 搜證點每幕重置
   for (const pid of Object.keys(game.roleOf)) {
-    game.points[pid] = act.search ? (act.searchPoints ?? 2) + (roleOfPlayer(game, pid).searchBonus ?? 0) : 0;
+    game.points[pid] = pointsMax(game, pid);
   }
   // 本幕直接私發的線索（公開的道具改在 brief 裡逐一公布）
   for (const c of script.clues) {
@@ -356,5 +362,5 @@ function resetToLobby(game) {
 module.exports = {
   GameError, createGame, selectScript, startGame, advance, tick, nextBriefItem, briefItem, extend, setReady, allReady,
   searchClue, deepClue, castPoll, castVote, allVoted, finish, winnerIds,
-  resetToLobby, setLobbyBots, trimLobbyBots, scriptOf, roleDef, roleOfPlayer, isPlayer, currentAct, stepsOf, isSearchable, canSee,
+  resetToLobby, setLobbyBots, trimLobbyBots, scriptOf, roleDef, roleOfPlayer, isPlayer, currentAct, stepsOf, pointsMax, isSearchable, canSee,
 };

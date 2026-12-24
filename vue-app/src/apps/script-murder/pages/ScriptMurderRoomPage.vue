@@ -171,7 +171,7 @@
                     </TabsList>
                     <TabsContent value="story"><SmStory :view="view" :my-id="myId" @poll="poll" /></TabsContent>
                     <TabsContent value="book"><SmBook :view="view" :my-id="myId" /></TabsContent>
-                    <TabsContent value="search"><SmSearch :view="view" :my-id="myId" @search="search" @deep="deep" /></TabsContent>
+                    <TabsContent value="search"><SmSearch sheet :view="view" :my-id="myId" @search="search" @deep="deep" /></TabsContent>
                     <TabsContent value="clues"><SmClues :view="view" :my-id="myId" @deep="deep" /></TabsContent>
                 </TabsRoot>
 

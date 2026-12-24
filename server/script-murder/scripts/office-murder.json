@@ -337,7 +337,7 @@
       "search": false, "discussSec": 180, "poll": false
     },
     {
-      "id": 1, "title": "第一幕：命案現場",
+      "id": 1, "title": "第一幕：命案現場", "image": "act-1.webp",
       "narration": [
         "第一幕，命案現場。",
         "警方已經封鎖現場。死者臉朝下趴在辦公桌旁的地上，口鼻周圍有嘔吐物，額頭有一處重擊傷。辦公桌上有一個碎成好幾塊的石頭擺件。",
@@ -347,7 +347,7 @@
       "search": true, "searchPoints": 2, "searchSec": 300, "discussSec": 600, "poll": true
     },
     {
-      "id": 2, "title": "第二幕：咖啡裡的東西",
+      "id": 2, "title": "第二幕：咖啡裡的東西", "image": "act-2.webp",
       "narration": [
         "第二幕，咖啡裡的東西。",
         "毒物報告送來了：死者的血液裡，驗出了不該出現的東西。",
@@ -358,7 +358,7 @@
       "search": true, "searchPoints": 2, "searchSec": 300, "discussSec": 720, "poll": true
     },
     {
-      "id": 3, "title": "第三幕：兩處傷",
+      "id": 3, "title": "第三幕：兩處傷", "image": "act-3.webp",
       "narration": [
         "第三幕，兩處傷。",
         "頭部傷的鑑定報告出來了。死者頭上有兩處傷，來自兩次不同的撞擊。",
@@ -369,7 +369,7 @@
       "search": true, "searchPoints": 2, "searchSec": 300, "discussSec": 720, "poll": true
     },
     {
-      "id": 4, "title": "第四幕：致命的一下",
+      "id": 4, "title": "第四幕：致命的一下", "image": "act-4.webp",
       "narration": [
         "第四幕，致命的一下。",
         "完整的解剖報告終於出來了。藥、擺件、桌角，到底哪一個奪走了他的命？",
@@ -413,6 +413,7 @@
   ],
   "finalVote": { "tie": "killer" },
   "truth": {
+    "images": { "killer": "finale-1.webp", "truth": "finale-2.webp" },
     "narration": [
       "害死李無義的人是，採購專員，陳志遠。",
       "下午四點五十分，林雅雯在丈夫的咖啡裡放了六顆安眠藥。她只是不想再被打。藥沒有毒死他，卻讓他失去了保護自己呼吸的反射。",

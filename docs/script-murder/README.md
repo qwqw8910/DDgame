@@ -3,6 +3,7 @@
 > 狀態：**v1 已實作**（2026-12-23，分支 `feat/script-murder`）。實作規格見 [../script-murder-spec.md](../script-murder-spec.md)。
 > 第一個劇本：《辦公室謀殺案》，改編說明見 [office-murder.md](office-murder.md)。
 > 原始手冊 5 本（4 位嫌疑人＋偵探，簡體 docx 原檔已刪除），繁體轉寫版見 [office-murder-original.md](office-murder-original.md)。
+> 後續優化方向與交接規則見 [next-steps.md](next-steps.md)。
 
 ---
 

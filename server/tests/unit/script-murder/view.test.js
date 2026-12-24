@@ -126,3 +126,33 @@ test('還沒翻的卡只在搜證步驟列出', () => {
   goto(g, 1, 'search');
   assert.ok(view(g, 'p1').clues.filter(c => c.available).length > 0);
 });
+
+test('搜證點上限：每幕依角色給自己的上限，用掉點數不影響上限', () => {
+  const g = goto(started(), 1, 'search');
+  assert.equal(view(g, 'p1').me.pointsMax, 2);
+  assert.equal(view(g, 'p5').me.pointsMax, 3, '偵探多 1 點');
+  E.searchClue(g, 'p1', 'L1');
+  assert.deepEqual([view(g, 'p1').me.points, view(g, 'p1').me.pointsMax], [1, 2]);
+  assert.equal(view(goto(started(), 0, 'brief'), 'p1').me.pointsMax, 0, '序幕沒有搜證');
+});
+
+test('插畫：只給目前這一幕的圖，真相插畫揭曉後才送', () => {
+  const g = goto(started(), 1, 'brief');
+  const early = JSON.stringify(view(g, 'p1'));
+  assert.equal(view(g, 'p1').actImage, 'act-1.webp');
+  assert.ok(!early.includes('act-2.webp') && !early.includes('finale-'));
+  while (g.phase !== 'vote') { assert.ok(!JSON.stringify(view(g, 'p1')).includes('finale-')); E.advance(g, 0); }
+  assert.ok(!JSON.stringify(view(g, 'p1')).includes('finale-'));
+  E.advance(g, 0);
+  assert.equal(view(g, 'p1').reveal.truth.images.killer, 'finale-1.webp');
+});
+
+test('插畫檔名要是圖檔名', () => {
+  const S = require('../../../script-murder/scripts');
+  const bad = JSON.parse(JSON.stringify(S.getScript('office-murder')));
+  bad.acts[1].image = '../x.json';
+  assert.throws(() => S.validate(bad), /image 要是圖檔名/);
+  const bad2 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
+  bad2.truth.images = { other: 'a.webp' };
+  assert.throws(() => S.validate(bad2), /truth\.images\.other 不合法/);
+});

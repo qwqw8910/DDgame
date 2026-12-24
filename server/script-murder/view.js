@@ -104,6 +104,8 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
   else if (game.phase === 'vote') view.narration = script.voteNarration ?? [];
   else if (reveal) view.narration = script.truth?.narration ?? [];
   else view.narration = [];
+  // 本幕主視覺：只給目前這一幕的，之後幕次的圖不先送
+  view.actImage = game.phase === 'act' ? act.image ?? null : null;
 
   view.clues = buildClues(game, script, viewerId, reveal);
 
@@ -143,6 +145,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
       faction: hideFaction ? 'suspect' : myRole.faction,
       book: bookFor(myRole, game),
       points: game.points[viewerId] ?? 0,
+      pointsMax: E.pointsMax(game, viewerId),
       ready: !!game.ready[viewerId],
       poll: game.polls[game.actIndex]?.[viewerId] ?? null,
       vote: game.votes[viewerId] ?? null,
@@ -154,7 +157,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
       ...game.result,
       factions: Object.fromEntries(script.roles.map(r => [r.id, r.faction])),
       votes: game.votes,
-      truth: { notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [] },
+      truth: { notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [], images: script.truth?.images ?? {} },
     };
   }
   return view;
