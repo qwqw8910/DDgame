@@ -1,16 +1,16 @@
 <template>
     <!-- 看得到內容：物證紙張（和手冊的「證詞」用深色卡片分開，一眼看出這是絕對可信的物證） -->
-    <article v-if="clue.text" :class="['sm-paper rounded-inset px-4 pt-3 pb-4', flipping && 'sm-flip']">
+    <article v-if="clue.text" :class="['sm-paper rounded-inset px-4 pt-3 pb-4', `sm-paper--${clue.kind ?? 'object'}`, flipping && 'sm-flip']">
         <p class="sm-paper-tag m-0 flex flex-wrap gap-x-3 gap-y-0.5 pr-24 text-xs text-(--sm-paper-muted)">
-            <span>EVIDENCE No.{{ clue.id }}</span>
-            <span v-if="meta">{{ meta }}</span>
+            <span>{{ clue.kind === 'statement' ? 'STATEMENT' : 'EVIDENCE' }} No.{{ clue.id }}</span>
+            <span class="flex flex-wrap">
+                <span v-for="(seg, i) in metaParts" :key="i" class="whitespace-nowrap">{{ seg }}<template v-if="i < metaParts.length - 1">・</template></span>
+            </span>
         </p>
         <h4 class="m-0 mt-1.5 pr-20 font-display text-lg font-semibold">{{ clue.title }}</h4>
         <span v-if="stamp" class="sm-stamp">{{ stamp }}</span>
 
-        <img v-if="clue.image" :src="assetUrl(scriptId, clue.image)" alt="" loading="lazy"
-            class="mt-3 block w-full rounded-sm shadow-[0_0_0_1px_var(--sm-paper-edge),0_2px_6px_rgb(0_0_0/0.2)]" />
-        <p class="sm-paper-body m-0 mt-2 text-base leading-relaxed"><SmText :text="clue.text" /></p>
+        <SmEvidenceBody :clue="clue" :script-id="scriptId" />
 
         <button v-if="canDeep" type="button" :class="smallBtn + ' mt-3 bg-(--sm-paper-ink) text-(--sm-paper) enabled:hover:opacity-85'"
             :disabled="points <= 0" @click="emit('deep', clue.id)">
@@ -36,8 +36,8 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, inject } from 'vue'
-import SmText from './SmText.vue'
-import { assetUrl, SM_SCRIPT } from '../data/constants.js'
+import SmEvidenceBody from './SmEvidenceBody.vue'
+import { SM_SCRIPT } from '../data/constants.js'
 import { smallBtn } from '../data/ui.js'
 import { useSmSound } from '../composables/useSmSound.js'
 
@@ -53,6 +53,13 @@ const props = defineProps({
 const emit = defineEmits(['search', 'deep'])
 const script = inject(SM_SCRIPT, null)
 
+// 文件種類的標籤（物證卡左上角那一列）
+const KIND_LABEL = {
+    object: '現場物證', report: '鑑定報告', phone: '通訊紀錄', log: '紀錄表',
+    note: '手寫筆記', photo: '照片', statement: '證詞', map: '平面圖',
+}
+
+const kindLabel = computed(() => KIND_LABEL[props.clue.kind] ?? KIND_LABEL.object)
 const mine = computed(() => !!props.myId && props.clue.owner === props.myId)
 const ownerName = computed(() => props.names[props.clue.owner] ?? '某人')
 const canDeep = computed(() => props.clue.deep === 'available' && props.canSearch && (mine.value || props.clue.public))
@@ -72,6 +79,8 @@ const meta = computed(() => {
     const act = Number.isInteger(c.act) ? s?.acts?.[c.act]?.title.split('：')[0] : ''
     return [loc, act, c.deepOf && '深入調查'].filter(Boolean).join('・')
 })
+// 標籤列第二行：文件種類・地點・幕次，每段不拆行
+const metaParts = computed(() => [kindLabel.value, ...meta.value.split('・')].filter(Boolean))
 
 // 剛翻到時播翻面＋蓋章：從「沒有內容」變成「有內容」的那一下
 // 同時配上翻紙聲（只有自己看得到內容時才會發生，不會洩漏別人翻了什麼）

@@ -11,8 +11,12 @@
 const E = require('./engine');
 const S = require('./scripts');
 
+// kind：文件種類（決定前端用哪種版型），head／rows／hand：版型用的結構化內容（見 docs/script-murder-spec.md 第 3 節）
 function clueCard(c) {
-  return { id: c.id, title: c.title, text: c.text, image: c.image ?? null, location: c.location ?? null, deepOf: c.deepOf ?? null };
+  return {
+    id: c.id, title: c.title, kind: c.kind ?? 'object', head: c.head ?? null, text: c.text,
+    rows: c.rows ?? null, hand: c.hand ?? null, image: c.image ?? null, location: c.location ?? null, deepOf: c.deepOf ?? null,
+  };
 }
 
 // 這張卡的深入調查狀態：none（沒有）／available（可查）／taken（被查走）／later（之後的幕才查得到）

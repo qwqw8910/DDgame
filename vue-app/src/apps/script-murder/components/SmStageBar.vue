@@ -4,6 +4,7 @@
         tile    手機／平板：一張卡片，資訊＋按鈕
         info    電腦版：放進頂列左上角的一行資訊（劇本・階段、提示、倒數）
         actions 電腦版：浮在畫面下方正中央的按鈕列
+        dock    手機／平板：固定在畫面底部的操作列（倒數＋主要按鈕＋房主選單），往下捲也按得到
     -->
     <section v-if="layout === 'tile'" :class="[tile, 'flex flex-col gap-3']" aria-label="目前進度">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -11,18 +12,35 @@
                 <p class="m-0 text-sm text-ink-muted">{{ eyebrow }}</p>
                 <h2 :class="['m-0 text-2xl text-ink', titleFont]">{{ title }}</h2>
             </div>
-            <p v-if="remaining !== null" class="m-0 font-text text-3xl font-medium tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
-                role="timer" :aria-label="`剩餘 ${remainingText}`">{{ remainingText }}</p>
         </div>
         <p v-if="hint" class="m-0 text-base leading-relaxed text-ink-muted" aria-live="polite"><SmText :text="hint" /></p>
-        <div v-if="hasActions" class="flex flex-wrap items-center gap-2">
-            <template v-for="b in buttons" :key="b.key">
-                <span v-if="b.key === 'gap'" class="flex-1" />
-                <span v-else-if="b.text" class="text-base text-ink-muted">{{ b.text }}</span>
-                <button v-else type="button" :class="b.cls" :aria-pressed="b.pressed" @click="b.run">{{ b.label }}</button>
-            </template>
-        </div>
     </section>
+
+    <!-- 手機底部操作列：倒數／準備人數在左，主要按鈕在右，房主的其他操作收進「⋯」 -->
+    <div v-else-if="layout === 'dock' && (hasActions || remaining !== null)"
+        class="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+        <div role="toolbar" aria-label="進度操作"
+            class="pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 rounded-full bg-raised/95 py-2 pr-2 pl-4 shadow-[0_8px_30px_rgb(0_0_0/0.35)] ring-1 ring-hairline backdrop-blur-md">
+            <p v-if="remaining !== null" class="m-0 shrink-0 font-text text-xl font-medium tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
+                role="timer" :aria-label="`剩餘 ${remainingText}`">{{ remainingText }}</p>
+            <p class="m-0 min-w-0 flex-1 truncate text-sm text-ink-muted">{{ dockStatus }}</p>
+            <button v-for="b in primaryButtons" :key="b.key" type="button" :class="[b.cls, 'shrink-0 whitespace-nowrap']" :aria-pressed="b.pressed" @click="b.run">{{ b.label }}</button>
+            <DropdownMenuRoot v-if="menuItems.length" :modal="false">
+                <DropdownMenuTrigger aria-label="房主操作"
+                    class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-fill text-xl leading-none text-ink transition-colors hover:bg-hairline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-[state=open]:bg-hairline">
+                    ⋯
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                    <DropdownMenuContent side="top" align="end" :side-offset="10" :collision-padding="12"
+                        class="z-50 flex min-w-44 flex-col gap-1 rounded-tile bg-raised p-1.5 shadow-[0_8px_30px_rgb(0_0_0/0.45)] ring-1 ring-hairline">
+                        <DropdownMenuItem v-for="b in menuItems" :key="b.key"
+                            :class="['flex min-h-11 cursor-pointer items-center rounded-inset px-3 text-base outline-none data-[highlighted]:bg-fill', b.danger ? 'text-brand-ink' : 'text-ink']"
+                            @select="b.run">{{ b.label }}</DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenuPortal>
+            </DropdownMenuRoot>
+        </div>
+    </div>
 
     <div v-else-if="layout === 'info'" class="flex min-w-0 flex-1 items-center gap-4" aria-label="目前進度">
         <div class="min-w-0 flex-1">
@@ -48,6 +66,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem } from 'reka-ui'
 import SmText from './SmText.vue'
 import { STEP_LABELS, EXTEND_MIN } from '../data/constants.js'
 import { tile, primaryBtn, ghostBtn, smallBtn } from '../data/ui.js'
@@ -59,7 +78,7 @@ const props = defineProps({
     myId: { type: String, default: '' },
     layout: { type: String, default: 'tile' }, // tile | info | actions（見上方說明）
 })
-const emit = defineEmits(['ready', 'next', 'briefNext', 'extend'])
+const emit = defineEmits(['ready', 'next', 'briefNext', 'extend', 'abort'])
 
 const v = computed(() => props.view)
 const act = computed(() => v.value.script.acts[v.value.actIndex] ?? null)
@@ -142,8 +161,8 @@ const nextLabel = computed(() => (v.value.phase === 'vote' ? '結束投票' : br
 const buttons = computed(() => {
     const list = []
     if (showReady.value) {
-        if (briefItem.value?.kind === 'speak') list.push({ key: 'say', label: '我說完了', cls: primaryBtn, run: () => emit('ready', true) })
-        else list.push({ key: 'ready', label: meReady.value ? '取消' : readyLabel.value, cls: meReady.value ? ghostBtn : primaryBtn, pressed: meReady.value, run: () => emit('ready', !meReady.value) })
+        if (briefItem.value?.kind === 'speak') list.push({ key: 'say', label: '我說完了', cls: primaryBtn, primary: true, run: () => emit('ready', true) })
+        else list.push({ key: 'ready', label: meReady.value ? '取消' : readyLabel.value, cls: meReady.value ? ghostBtn : primaryBtn, primary: true, pressed: meReady.value, run: () => emit('ready', !meReady.value) })
         if (!briefItem.value) list.push({ key: 'count', text: `${readyCount.value} / ${onlineCount.value} 人準備好` })
     }
     if (props.isHost) {
@@ -152,11 +171,33 @@ const buttons = computed(() => {
         if (canExtend.value) list.push({ key: 'extend', label: `+${EXTEND_MIN} 分鐘`, cls: small, run: () => emit('extend') })
         // 劇情與必說的主要按鈕；輪到房主自己發言時用「我說完了」就好
         if (briefItem.value && !myTurn.value) {
-            list.push({ key: 'brief', label: briefItem.value.kind === 'speak' ? '換下一位' : '下一個', cls: briefItem.value.kind === 'speak' && !briefItem.value.bot ? small : primaryBtn, run: () => emit('briefNext') })
+            list.push({ key: 'brief', label: briefItem.value.kind === 'speak' ? '換下一位' : '下一個', cls: briefItem.value.kind === 'speak' && !briefItem.value.bot ? small : primaryBtn, primary: true, run: () => emit('briefNext') })
         }
         list.push({ key: 'next', label: nextLabel.value, cls: small, run: () => emit('next') })
     }
     return list
 })
 const hasActions = computed(() => buttons.value.length > 0)
+
+// 手機底部列：主要按鈕直接放；延長、下一步、中止收進房主選單
+const primaryButtons = computed(() => buttons.value.filter(b => b.primary).map(b => ({ ...b, cls: b.cls === primaryBtn || b.cls === ghostBtn ? b.cls : ghostBtn })))
+const menuItems = computed(() => {
+    if (!props.isHost) return []
+    const items = buttons.value.filter(b => !b.primary && b.run)
+    items.push({ key: 'abort', label: '中止這一局', danger: true, run: () => emit('abort') })
+    return items
+})
+// 底部列左側的狀態：準備人數或現在輪到誰
+const dockStatus = computed(() => {
+    const it = briefItem.value
+    if (it?.kind === 'speak') {
+        if (myTurn.value) return '輪到你發言'
+        const nick = it.bot ? '' : v.value.names?.[it.playerId]
+        return `${roleName(it.roleId)}${nick ? `（${nick}）` : ''} 發言中`
+    }
+    if (it) return it.kind === 'clue' ? '公布道具' : '本幕劇情'
+    if (v.value.phase === 'vote') return `已投 ${v.value.vote?.voters ?? 0} / ${v.value.vote?.total ?? 0}`
+    if (v.value.phase === 'act' && v.value.step === 'poll') return `已投 ${v.value.poll?.voters ?? 0} / ${v.value.poll?.total ?? 0}`
+    return `${readyCount.value} / ${onlineCount.value} 準備好`
+})
 </script>

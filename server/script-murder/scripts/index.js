@@ -12,6 +12,8 @@
 const FILES = ['office-murder'];
 
 const FACTIONS = new Set(['innocent', 'killer', 'detective']);
+// 線索的文件種類（前端版型）：物品、報告、手機、紀錄表、手寫、照片、證詞、平面圖
+const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map']);
 
 function fail(id, msg) {
   throw new Error(`[script-murder] 劇本 ${id} 格式錯誤：${msg}`);
@@ -108,6 +110,11 @@ function validate(s) {
     }
     if (c.privateTo && !roleIds.has(c.privateTo)) fail(id, `線索 ${c.id} 的 privateTo 參照不存在的角色`);
     if (!c.public && !c.privateTo && !c.location && !c.deepOf) fail(id, `線索 ${c.id} 沒有取得方式（地點／公開／私發／深入）`);
+    if (c.kind && !CLUE_KINDS.has(c.kind)) fail(id, `線索 ${c.id} 的 kind 不合法：${c.kind}`);
+    if (c.rows && (!Array.isArray(c.rows) || c.rows.some(r => !r?.text))) fail(id, `線索 ${c.id} 的 rows 每列都要有 text`);
+  }
+  for (const t of s.truth?.timeline ?? []) {
+    if (t.loc && !locIds.has(t.loc)) fail(id, `時間線 ${t.t} 參照不存在的地點 ${t.loc}`);
   }
   return s;
 }
