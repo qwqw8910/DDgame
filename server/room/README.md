@@ -95,7 +95,8 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | Hook | 型別 | 何時呼叫 | 說明 |
 |------|------|----------|------|
 | `maxPlayers` | `number` | 建立房間時 | 房間人數上限的最大值，前端帶更大的值會被壓回此數；未設定則不限制 |
-| `minPlayers` | `number` | 踢人時 | 踢出後若低於此數則阻止，預設 `2` |
+| `minPlayers` | `number` | 踢人時 | 遊戲開始後，踢出後若低於此數則阻止，預設 `2`；等待室不限制 |
+| `isWaiting(roomId)` | `boolean` | 踢人時 | 是否還在等待室。未設定則看 `room.status === 'waiting'`；進度不寫回 `room.status` 的遊戲才需要 |
 | `canJoinAsPlayer(roomId)` | `boolean` | 新玩家嘗試加入時 | `false` → 進入觀戰席 |
 | `spectatorCanUpgrade(roomId)` | `boolean` | 觀戰者送出 `room:spectator-join` 時 | `false` → 拒絕升格 |
 | `buildGameState(roomId)` | `object \| null` | 建構 `room:join-ack` 時 | 回傳值放入 `payload.gameState` |
@@ -186,7 +187,7 @@ roomCache.getGameData(roomId);
 | `NICKNAME_TAKEN` | 暱稱重複 |
 | `FORBIDDEN` | 無權限（非房主操作） |
 | `CANNOT_KICK_SELF` | 不能踢自己 |
-| `KICK_BELOW_MIN` | 踢出後低於最少人數 |
+| `KICK_BELOW_MIN` | 遊戲進行中，踢出後低於最少人數 |
 | `CREATE_FAILED` | 建立房間失敗 |
 | `JOIN_FAILED` | 加入失敗 |
 | `RATE_LIMITED` | 事件送太快，被連線防護丟掉 |

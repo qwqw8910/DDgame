@@ -9,7 +9,8 @@
 //
 //  hooks（全部可選）：
 //    hooks.appId               {string}   app 識別字串，設定後拒絕跨遊戲房間（未設則不驗證）
-//    hooks.minPlayers          {number}   最低玩家數，預設 2
+//    hooks.minPlayers          {number}   最低玩家數，預設 2（遊戲開始後，踢人不能讓人數低於這個數字）
+//    hooks.isWaiting           {fn}       (roomId) => boolean  是否還在等待室；未設則看 room.status === 'waiting'
 //    hooks.canJoinAsPlayer      {fn}       (roomId) => boolean
 //    hooks.spectatorCanUpgrade  {fn}       (roomId) => boolean
 //    hooks.buildGameState       {fn}       (roomId) => object|null
@@ -297,11 +298,13 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
           return sendError(socket, EV.ERR_CANNOT_KICK_SELF, '不能踢自己！');
         }
 
+        // 等待室可以自由踢人（本來就還在等人）；遊戲開始後才要留住最低人數
+        const waiting = hooks.isWaiting ? hooks.isWaiting(roomId) : entry.room.status === 'waiting';
         const minPlayers = hooks.minPlayers ?? 2;
-        const onlinePlayers = entry.players.filter(p => p.id !== targetPlayerId);
-        if (onlinePlayers.length < minPlayers) {
+        const remaining = entry.players.filter(p => p.id !== targetPlayerId).length;
+        if (!waiting && remaining < minPlayers) {
           return sendError(socket, EV.ERR_KICK_BELOW_MIN,
-            `踢出後只剩 ${onlinePlayers.length} 人，本遊戲至少需要 ${minPlayers} 人！`);
+            `踢出後只剩 ${remaining} 人，本遊戲至少需要 ${minPlayers} 人！`);
         }
 
         // 同一人可能開了多個分頁：本房間內他的每條連線都要踢
