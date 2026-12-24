@@ -18,10 +18,11 @@ import { useToast } from '@/shared/composables/useToast.js'
  * @param {string} spec.lobbyRoute  入口頁的路由名稱
  * @param {string} spec.roomRoute   房間頁的路由名稱
  * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
+ * @param {boolean} [spec.maxFromUrl]  建房時採用網址的 max 當人數上限（入口頁可選人數的遊戲才開）；沒帶就用該遊戲的預設值
  * @param {(code: string, message: string) => boolean|void} [spec.onError]
  *        進房後收到錯誤時先呼叫（例：播音效、顯示在輸入框下方）；回傳 true＝已自行顯示，不再跳 toast
  */
-export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, onError }) {
+export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, onError }) {
   const { state, roomState } = client
   const route = useRoute()
   const router = useRouter()
@@ -70,10 +71,11 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     const id = roomCode.value
     const nickname = route.query.nickname?.trim() || getSavedNickname()
     const isCreating = route.query.create === '1'
+    const max = (maxFromUrl && parseInt(route.query.max)) || undefined
     if (!id) { router.push({ name: lobbyRoute }); return }
     if (!nickname) { askNickname.value = true; return }
     if (isCreating) router.replace({ name: roomRoute, query: { id, nickname } })
-    client.connect(id, nickname, isCreating)
+    client.connect(id, nickname, isCreating, max)
   })
   // 瀏覽器返回鍵離開也要斷線，避免留下幽靈在線玩家
   onUnmounted(() => client.disconnect())
