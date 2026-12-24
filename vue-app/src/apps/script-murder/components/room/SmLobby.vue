@@ -1,5 +1,5 @@
 <template>
-    <RoomLobby :room-id="room.roomId" :players="room.players"
+    <RoomLobby :room-id="room.roomId" :players="seated"
         :my-id="myId" :host-id="view.hostId" :is-host="room.isHost"
         :min-players="minHumans" :max-players="Math.max(1, seatsNeeded - botTotal)" :start-blocker="startBlocker"
         :players-count="playersCount"
@@ -7,6 +7,7 @@
         settings-title="選擇劇本" :settings-note="room.isHost ? '點選卡片換劇本' : '由房主選擇'"
         @invite="emit('invite')" @start="game.start" @join="game.upgradeFromSpectator">
         <template #after-players>
+            <SmGmSetting :is-host="room.isHost" :gm-id="view.gmId" :gm-name="gmName" @change="game.setHostGm" />
             <div v-if="view.lobbyBots?.length || (view.devBots && room.isHost)"
                 class="rounded-tile border border-dashed border-hairline p-4">
                 <div v-if="view.lobbyBots?.length" class="mb-3 flex flex-wrap gap-2">
@@ -39,10 +40,11 @@
 </template>
 
 <script setup>
-// 大廳：玩家、選劇本、測試用電腦玩家
+// 大廳：玩家、主持人、選劇本、測試用電腦玩家
 import { computed } from 'vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import SmScriptPicker from './SmScriptPicker.vue'
+import SmGmSetting from './SmGmSetting.vue'
 import { primaryBtn, ghostBtn } from '../../data/ui.js'
 
 const props = defineProps({
@@ -54,17 +56,20 @@ const props = defineProps({
 const emit = defineEmits(['invite'])
 
 const seatsNeeded = computed(() => props.view?.catalog?.find(s => s.id === props.view.scriptId)?.players ?? 5)
+// 佔座位的真人：主持人不算
+const seated = computed(() => props.room.players.filter(p => p.id !== props.view.gmId))
+const gmName = computed(() => props.room.players.find(p => p.id === props.view.gmId)?.nickname ?? '')
 // 大廳的電腦玩家佔座位：真人只要補滿剩下的座位
 const botTotal = computed(() => props.view?.lobbyBots?.length ?? 0)
 const minHumans = computed(() => Math.max(1, seatsNeeded.value - botTotal.value))
-const openSeats = computed(() => seatsNeeded.value - botTotal.value - props.room.players.length)
-const playersCount = computed(() => `${props.room.players.length}${botTotal.value ? ` + 電腦 ${botTotal.value}` : ''} / ${seatsNeeded.value}`)
+const openSeats = computed(() => seatsNeeded.value - botTotal.value - seated.value.length)
+const playersCount = computed(() => `${seated.value.length}${botTotal.value ? ` + 電腦 ${botTotal.value}` : ''} / ${seatsNeeded.value}`)
 function soloStart() {
     props.game.setBots('fill')
     props.game.start()
 }
 const startBlocker = computed(() => {
-    const n = props.room.players.length
+    const n = seated.value.length
     if (n + botTotal.value > seatsNeeded.value) return `這本劇本是 ${seatsNeeded.value} 人本，多了 ${n + botTotal.value - seatsNeeded.value} 人，請移除電腦或有人改成觀戰`
     return ''
 })

@@ -12,10 +12,12 @@
 | 劇本可以有哪些欄位、格式檢查 | 後端 `scripts/validate.js`、`scripts/load.js` |
 | 哪些劇本資料所有人都看得到 | 後端 `scripts/publicScript.js` |
 | 每個人各自看得到什麼（防爆雷） | 後端 `view.js`（唯一出口） |
+| 主持人看得到什麼 | 後端 `gmPanel.js`（只由 `view.js` 放進主持人的視圖）；線索卡、手冊要送哪些欄位在 `viewParts.js` |
+| 主持人的畫面 | 前端 `components/gm/`；大廳開關在 `components/room/SmGmSetting.vue` |
 | 步驟順序、換幕、計時、準備 | 後端 `engine/flow.js`；劇情與必說的項目在 `engine/brief.js` |
 | 搜證規則、點數 | 後端 `engine/search.js`；每幕點數上限在 `engine/state.js` |
 | 投票、勝負判定 | 後端 `engine/vote.js` |
-| 選劇本、分配角色 | 後端 `engine/lobby.js` |
+| 選劇本、分配角色、設定主持人 | 後端 `engine/lobby.js` |
 | Socket 事件、自動推進 | 後端 `index.js` |
 | 電腦玩家 | 後端 `bots.js` |
 | 前後端共用常數（秒數、步驟名稱、環境音種類） | `server/protocol/script-murder.json` |
@@ -39,6 +41,7 @@
 | `story/` | 劇情分頁（聚光燈、旁白、風向紀錄、人物表）、手冊、投票 |
 | `clues/` | 搜證地圖、線索清單、線索卡、物證版型 |
 | `board/` | 我的推理：推理板、筆記、釘選 |
+| `gm/` | 主持人畫面：電腦三欄／手機分頁、角色與手冊、全部線索、真相 |
 | `reveal/` | 真相五段：開票、兇手、真相、時間線、結算 |
 | `common/` | 到處都會用的 `SmText`（人名上色）、`SmPortrait`（立繪） |
 

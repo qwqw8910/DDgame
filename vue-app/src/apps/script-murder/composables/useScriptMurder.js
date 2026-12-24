@@ -19,6 +19,7 @@ export function useScriptMurder() {
         connect: (roomId, nickname, isCreating = false) => api.connect(roomId, nickname, isCreating, ROOM_MAX_PLAYERS),
         selectScript: (scriptId) => emit('select-script', { scriptId }),
         setBots: (count) => emit('bots', { count }),   // 測試用電腦：人數、'fill'（補滿）或 0（移除）
+        setHostGm: (on) => emit('host-gm', { on }),    // 房主當主持人（不參加遊戲）
         start: () => emit('start'),
         setReady: (ready) => emit('ready', { ready }),
         next: () => emit('next'),

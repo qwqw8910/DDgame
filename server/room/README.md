@@ -103,6 +103,7 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `onPlayerJoined(socket, roomId, playerId, isReconnect)` | `async fn` | 玩家加入/重連後 | 補發遊戲特定事件 |
 | `onPlayerLeft(roomId, playerId, reason)` | `async fn` | 踢出 / 主動離開 / 斷線後 | 處理遊戲邏輯 |
 | `onSpectatorUpgraded(socket, roomId, playerId)` | `async fn` | 觀戰者升格後 | 初始化玩家遊戲狀態 |
+| `onHostChanged(roomId, newHostId)` | `fn` | 房主轉移後（主動移交 / 離開 / 斷線逾時） | 更新跟房主身分有關的遊戲設定 |
 
 ---
 

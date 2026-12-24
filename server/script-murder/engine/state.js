@@ -11,6 +11,7 @@ function createGame() {
     scriptId: S.DEFAULT_SCRIPT_ID,
     lobbyBots: [],     // 大廳裡已入座的電腦玩家 id（測試用），開局時跟真人一起分配角色
     gameNo: 0,
+    gmId: null,        // 主持人（房主選擇不參加時）的 playerId：不佔座位、沒有角色；換局保留
     ...emptyRound(),
   };
 }

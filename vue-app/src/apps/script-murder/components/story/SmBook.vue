@@ -7,18 +7,18 @@
             <header :class="tile + ' flex items-center justify-between gap-3'">
                 <SmPortrait shape="card" :role-id="view.me?.roleId ?? ''" :size="4.5" />
                 <div class="min-w-0 flex-1">
-                    <p class="m-0 text-sm text-ink-muted">你的角色</p>
+                    <p class="m-0 text-sm text-ink-muted">{{ gm ? '角色手冊' : '你的角色' }}</p>
                     <h3 class="m-0 font-display text-2xl font-normal text-ink"><SmText :text="role?.name" :nick="false" /></h3>
                     <p class="m-0 text-base text-ink-muted">{{ role?.title }}</p>
                 </div>
-                <span v-if="faction === 'killer'" class="shrink-0 rounded-full bg-brand px-3 py-1 text-base font-medium text-on-brand">你是兇手</span>
+                <span v-if="faction === 'killer' && !gm" class="shrink-0 rounded-full bg-brand px-3 py-1 text-base font-medium text-on-brand">你是兇手</span>
             </header>
 
             <!-- 這一幕要做的事：依幕次切換（序幕、第一幕、第二幕…，只列已解鎖的） -->
             <section :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="`${uid}-act`">
                 <div class="mb-3 flex items-center justify-between gap-2">
                     <h3 :id="`${uid}-act`" :class="labelTitle">這一幕要做的事</h3>
-                    <span v-if="myTurn && selected === currentAct" class="shrink-0 rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">輪到你了</span>
+                    <span v-if="myTurn && selected === currentAct" class="shrink-0 rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">{{ gm ? '正在發言' : '輪到你了' }}</span>
                 </div>
                 <div class="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="幕次">
                     <button v-for="a in actTabs" :key="a" type="button" role="tab" :aria-selected="selected === a"
@@ -72,6 +72,7 @@ import { sectionHint } from '../../data/bookHints.js'
 const props = defineProps({
     view: { type: Object, required: true },
     myId: { type: String, default: '' },
+    gm: { type: Boolean, default: false }, // 主持人在看別人的手冊（SmGmRoles）：只換標示，內容相同
 })
 
 const uid = useId()

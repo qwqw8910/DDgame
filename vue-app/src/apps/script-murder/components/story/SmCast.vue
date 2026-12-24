@@ -13,6 +13,7 @@
                 </span>
             </li>
         </ul>
+        <p v-if="view.gmId" class="m-0 mt-3 text-base text-ink-muted">主持人：{{ view.names?.[view.gmId] }}（不參加遊戲）</p>
     </section>
 </template>
 

@@ -29,11 +29,12 @@
 | B2 推理板（勾選表、釘線索、每人一句話，只存在本機） | `SmBoard.vue`、`SmNotebook.vue`、`SmNotes.vue`、`SmPinMenu.vue`、`composables/useSmBoard.js` | 分支 `feat/script-murder-deduction-board` |
 | 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | #170 |
 | 開場順序：序章 → 序幕旁白 → 手冊 → 自我介紹（`script.opening`） | `SmPrologue.vue`、`data/narration.js`、`engine/brief.js` | #171 |
+| 房主可以當主持人：不參加遊戲、看得到全部、帶流程（2026-12-24 使用者決定主持人看得到全部） | `gmPanel.js`、`components/gm/`、`SmGmSetting.vue` | 分支 `feat/script-murder-host-gm` |
 
 ## 必守規則
 
 1. **不能爆雷**：這本是 `hiddenKiller`，連兇手都不知道自己是兇手。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。
-2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。
+2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。主持人的全部內容（`view.gm`）也只能從這裡給，條件是「看的人就是 `game.gmId`」。
 3. 字體分工：故事內容用襯線字（`font-display`、`.sm-story`），系統提示與按鈕用無襯線字。
 4. 圖片裡不放任何文字；中文由程式疊上去。
 5. **Figma AI 點數很有限**（Starter 方案）：

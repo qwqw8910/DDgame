@@ -21,7 +21,7 @@ export function useStageBar(props, emit) {
         return '遊戲結束'
     })
     const title = computed(() => {
-        if (v.value.phase === 'reading') return '閱讀你的角色手冊'
+        if (v.value.phase === 'reading') return v.value.gm ? '玩家閱讀手冊' : '閱讀你的角色手冊'
         if (v.value.phase === 'act') return act.value?.title ?? ''
         if (v.value.phase === 'vote') return '最終指認'
         return '真相'
@@ -35,6 +35,14 @@ export function useStageBar(props, emit) {
         search: '用搜證點翻開線索卡。翻到的卡只有你看得到，要不要說、說多少，等討論時自己決定。',
         discuss: '自由討論，質問可疑的人。時間到或全員準備就進下一步。',
         poll: '看看大家目前懷疑誰。只公布票數，不會公開誰投誰，也不影響勝負。',
+    }
+    // 主持人（沒有角色的房主）看到的說法
+    const GM_HINTS = {
+        reading: '玩家正在讀手冊。全員按「讀完了」，就開始自我介紹。',
+        search: '玩家正在搜證。誰拿到什麼，看「線索」。',
+        discuss: '玩家自由討論。時間到或全員準備就進下一步。',
+        poll: '玩家正在投票。只公布票數，不會公開誰投誰，也不影響勝負。',
+        vote: '玩家正在指認兇手。全員投完就公布真相。',
     }
     // 劇情與必說：目前進行到的項目（旁白／公布道具／某人發言）
     const briefItem = computed(() => briefItemOf(v.value))
@@ -60,6 +68,7 @@ export function useStageBar(props, emit) {
     const extraVotes = computed(() => v.value.script.roles.filter(r => r.voteWeight > 1)
         .map(r => `${r.detective ? FACTION_TEXT.detective : r.name}有 ${r.voteWeight} 票。`).join(''))
     const hint = computed(() => {
+        if (v.value.gm && !briefItem.value) return GM_HINTS[v.value.phase === 'act' ? v.value.step : v.value.phase] ?? ''
         if (v.value.phase === 'reading') return '慢慢讀，記住你這天做了什麼。全員按「讀完了」，就開始自我介紹。'
         if (briefItem.value) return briefHint.value
         if (v.value.phase === 'act') return HINTS[v.value.step] ?? ''
@@ -97,7 +106,7 @@ export function useStageBar(props, emit) {
             if (briefItem.value?.kind === 'speak') list.push({ key: 'say', label: '我說完了', cls: primaryBtn, primary: true, run: () => emit('ready', true) })
             else list.push({ key: 'ready', label: meReady.value ? '取消' : readyLabel.value, cls: meReady.value ? ghostBtn : primaryBtn, primary: true, pressed: meReady.value, run: () => emit('ready', !meReady.value) })
             if (!briefItem.value) list.push({ key: 'count', text: `${readyCount.value} / ${onlineCount.value} 人準備好` })
-        }
+        } else if (v.value.gm && !briefItem.value) list.push({ key: 'count', text: dockStatus.value })
         if (props.isHost) {
             if (list.length) list.push({ key: 'gap' })
             const small = smallBtn + ' bg-fill text-ink hover:bg-hairline'

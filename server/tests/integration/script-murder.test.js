@@ -276,3 +276,108 @@ test('單人測試：大廳加電腦補滿，電腦會搜證（不公開）、�
   await until(() => solo.view.phase === 'reveal', 'reveal after bots voted');
   assert.equal(Object.keys(solo.view.reveal.votes).length, 5);
 });
+
+test('房主當主持人：不佔座位、看得到全部、控制流程；5 位玩家照常玩完一局', async () => {
+  const roomId = 'SM0004';
+  const ps = await makeRoom(roomId, ['gm', 'q1', 'q2', 'q3', 'q4']);
+  const [gm] = ps;
+
+  // 非房主不能設定；開啟後 4 位玩家還差 1 位，第 6 人進來是玩家不是觀戰
+  emit(roomId, ps[1], 'sm:host-gm', { on: true });
+  await until(() => ps[1].errors.some(e => e.code === 'FORBIDDEN'), 'non-host rejected');
+  emit(roomId, gm, 'sm:host-gm', { on: true });
+  await until(() => ps.every(p => p.view.gmId === gm.id), 'gm on');
+  emit(roomId, gm, 'sm:start');
+  await until(() => gm.errors.some(e => e.code === 'PLAYER_COUNT'), '主持人不算人數');
+  const last = await connect('q5');
+  last.socket.emit('room:join', { roomId, nickname: 'q5', playerId: last.id });
+  await until(() => last.ack, 'q5 ack');
+  assert.equal(last.ack.type, 'player');
+  ps.push(last);
+  const late = await connect('q6');
+  late.socket.emit('room:join', { roomId, nickname: 'q6', playerId: late.id });
+  await until(() => late.ack, 'q6 ack');
+  assert.equal(late.ack.type, 'spectator', '5 位玩家滿了');
+
+  emit(roomId, gm, 'sm:start');
+  await until(() => ps.every(p => p.view?.phase === 'reading'), 'reading');
+  const players = ps.slice(1);
+  assert.equal(gm.view.me, null);
+  assert.equal(gm.view.seats.length, 5);
+  assert.equal(gm.view.gm.roles.find(r => r.faction === 'killer').roleId, 'A');
+  late.socket.emit('sm:sync', { roomId });
+  await until(() => late.view?.phase === 'reading', 'spectator view');
+  for (const p of [...players, late]) assert.ok(!('gm' in p.view) && !JSON.stringify(p.view).includes('killer'));
+
+  // 玩家全員準備就推進，不等主持人
+  players.forEach(p => emit(roomId, p, 'sm:ready', { ready: true }));
+  await until(() => gm.view.phase === 'act', 'advance without gm ready');
+
+  // 主持人控制流程；自己不能搜證、投票
+  for (let i = 0; i < 30 && !(gm.view.actIndex === 1 && gm.view.step === 'poll'); i++) {
+    const before = `${gm.view.actIndex}-${gm.view.step}`;
+    if (gm.view.step === 'search') {
+      emit(roomId, gm, 'sm:search', { clueId: 'L1' });
+      await until(() => gm.errors.some(e => e.code === 'NOT_PLAYER'), 'gm cannot search');
+    }
+    emit(roomId, gm, 'sm:next');
+    await until(() => `${gm.view.actIndex}-${gm.view.step}` !== before, 'gm next');
+  }
+  players.forEach(p => emit(roomId, p, 'sm:poll', { roleId: 'D' }));
+  await until(() => gm.view.actIndex === 2, 'poll done without gm');
+  assert.deepEqual(gm.view.pollHistory[0].counts, { D: 5 });
+
+  // 主持人重新連線仍是主持人
+  gm.socket.close();
+  await until(() => players[0].view.hostId === gm.id, 'still host');
+  const back = await connect('gm');
+  back.socket.emit('room:join', { roomId, nickname: 'gm', playerId: gm.id });
+  await until(() => back.view?.gm, 'gm view after reconnect');
+  assert.equal(back.ack.type, 'reconnect');
+
+  while (back.view.phase !== 'vote') {
+    const before = `${back.view.actIndex}-${back.view.step}`;
+    emit(roomId, back, 'sm:next');
+    await until(() => back.view.phase === 'vote' || `${back.view.actIndex}-${back.view.step}` !== before, 'advance');
+  }
+  players.forEach(p => emit(roomId, p, 'sm:vote', { roleId: p.view.me.roleId === 'A' ? 'B' : 'A' }));
+  await until(() => back.view.phase === 'reveal', 'reveal');
+  assert.equal(Object.keys(back.view.reveal.votes).length, 5);
+
+  // 回大廳：設定保留
+  emit(roomId, back, 'sm:restart');
+  await until(() => back.view.phase === 'lobby', 'lobby');
+  assert.equal(back.view.gmId, gm.id);
+});
+
+test('主持人換房主：大廳時設定取消；遊戲中控制權交給新房主，角色不變', async () => {
+  const roomId = 'SM0005';
+  const ps = await makeRoom(roomId, ['r0', 'r1', 'r2']);
+  const [a, b] = ps;
+  emit(roomId, a, 'sm:host-gm', { on: true });
+  await until(() => b.view.gmId === a.id, 'gm on');
+  a.socket.emit('room:transfer-host', { targetPlayerId: b.id });
+  await until(() => b.view.hostId === b.id && b.view.gmId === null, 'gm cleared');
+
+  emit(roomId, b, 'sm:host-gm', { on: true });
+  emit(roomId, b, 'sm:bots', { count: 'fill' });
+  await until(() => a.view.lobbyBots.length === 3, '2 位玩家＋3 位電腦');
+  // 關掉主持人：房主要座位，多出來的電腦拿掉
+  emit(roomId, b, 'sm:host-gm', { on: false });
+  await until(() => a.view.lobbyBots.length === 2, 'bot trimmed');
+  emit(roomId, b, 'sm:host-gm', { on: true });
+  emit(roomId, b, 'sm:bots', { count: 'fill' });
+  emit(roomId, b, 'sm:start');
+  await until(() => b.view.gm, 'started');
+
+  // 主持人離開：房主轉給玩家，新房主沒有主持人視角，但能推進
+  await new Promise(r => b.socket.emit('room:leave', r));
+  await until(() => a.view.hostId === a.id || ps[2].view.hostId === ps[2].id, 'host moved');
+  const host = [a, ps[2]].find(p => p.view.hostId === p.id);
+  assert.ok(!('gm' in host.view) && host.view.me);
+  emit(roomId, host, 'sm:next');
+  await until(() => host.view.phase === 'act', 'new host can advance');
+  emit(roomId, host, 'sm:restart');
+  await until(() => host.view.phase === 'lobby', 'lobby');
+  assert.equal(host.view.gmId, null);
+});

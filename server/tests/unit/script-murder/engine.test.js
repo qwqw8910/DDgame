@@ -273,3 +273,26 @@ test('劇情與必說：電腦發言也不倒數，由房主換下一位；序�
   }
   assert.equal(g.step, 'discuss');
 });
+
+test('主持人：不佔座位、不分配角色；遊戲開始後不能改，換局保留', () => {
+  const g = E.createGame();
+  E.setGm(g, 'gm');
+  const seated = E.seatedIds(g, ['gm', ...PIDS]);
+  assert.deepEqual(seated, PIDS);
+  E.startGame(g, seated, 0);
+  assert.equal(E.isPlayer(g, 'gm'), false);
+  assert.equal(Object.keys(g.roleOf).length, 5);
+  assert.throws(() => E.setGm(g, null), /遊戲開始後不能改主持人/);
+
+  // 不會卡住推進：準備與投票都只看有角色的人
+  PIDS.forEach(id => E.setReady(g, id, true));
+  assert.equal(E.allReady(g, ['gm', ...PIDS]), true);
+  assert.throws(() => E.setReady(g, 'gm', true), /只有玩家/);
+  goto(g, 1, 'search');
+  assert.throws(() => E.searchClue(g, 'gm', 'L1'), /只有玩家/);
+  while (g.phase !== 'vote') E.advance(g, 0);
+  assert.throws(() => E.castVote(g, 'gm', 'A'), /只有玩家/);
+
+  E.resetToLobby(g);
+  assert.equal(g.gmId, 'gm');
+});

@@ -41,13 +41,15 @@ function registerNamespace(io, db) {
   const driveBots = createBotDriver({ getGame, onActed: afterChange });
 
   const seatsNeeded = game => E.scriptOf(game).roles.length;
+  // 佔座位的真人（房主當主持人時不算他）
+  const seatedPlayers = (roomId, game) => E.seatedIds(game, roomPlayers(roomId).map(p => p.id));
 
   // 大廳且座位未滿才能入座
   const seatOpen = (roomId) => {
     const game = getGame(roomId);
     if (game && game.phase !== 'lobby') return false;
-    const need = game ? seatsNeeded(game) - game.lobbyBots.length : P.roomMaxPlayers;
-    return roomPlayers(roomId).length < need;
+    if (!game) return roomPlayers(roomId).length < P.roomMaxPlayers;
+    return seatedPlayers(roomId, game).length < seatsNeeded(game) - game.lobbyBots.length;
   };
 
   // 自動推進：在線玩家全員準備（閱讀／各步驟）、全員投完（階段投票／最終投票）
@@ -89,9 +91,17 @@ function registerNamespace(io, db) {
     afterChange(roomId, game);
   }
 
+  // 大廳座位有變動（換劇本、開關主持人、換房主）：拿掉多出來的電腦，有空位就通知觀戰者
+  function reseat(roomId, game) {
+    E.trimLobbyBots(game, seatedPlayers(roomId, game).length);
+    pushState(roomId);
+    if (seatOpen(roomId)) kit.offerSeatToSpectators(roomId);
+  }
+
   function backToLobby(roomId, game, message) {
     clearTimer(game);
     E.resetToLobby(game);
+    if (game.gmId !== kit.hostOf(roomId)) E.setGm(game, null); // 這局中途換過房主：由新房主重新決定
     game._scored = false;
     game._botKey = null;
     kit.setRoomStatus(roomId, 'waiting');
@@ -112,7 +122,7 @@ function registerNamespace(io, db) {
       },
       onPlayerJoined(socket, roomId) {
         const game = kit.ensureGame(roomId);
-        if (game.phase === 'lobby') E.trimLobbyBots(game, roomPlayers(roomId).length);
+        if (game.phase === 'lobby') E.trimLobbyBots(game, seatedPlayers(roomId, game).length);
         afterChange(roomId, game);
       },
       onPlayerLeft(roomId) {
@@ -122,6 +132,13 @@ function registerNamespace(io, db) {
         afterChange(roomId, game);
         if (seatOpen(roomId)) kit.offerSeatToSpectators(roomId);
       },
+      onHostChanged(roomId, newHostId) {
+        const game = getGame(roomId);
+        if (!game) return;
+        if (game.phase !== 'lobby') return pushState(roomId); // 遊戲中：主持人仍是主持人，流程按鈕交給新房主
+        if (game.gmId && game.gmId !== newHostId) E.setGm(game, null);
+        reseat(roomId, game);
+      },
     },
 
     actions: {
@@ -129,19 +146,23 @@ function registerNamespace(io, db) {
 
       'select-script': { host: true, run({ roomId, game }, { scriptId }) {
         E.selectScript(game, scriptId);
-        E.trimLobbyBots(game, roomPlayers(roomId).length);
         const need = seatsNeeded(game);
-        if (roomPlayers(roomId).length > need) {
+        if (seatedPlayers(roomId, game).length > need) {
           kit.notice(roomId, `這本劇本是 ${need} 人本，目前人數超過了，請有人改成觀戰再開始。`);
         }
-        pushState(roomId);
-        if (seatOpen(roomId)) kit.offerSeatToSpectators(roomId);
+        reseat(roomId, game);
+      } },
+
+      // 房主當主持人：不佔座位、沒有角色，看得到全部（見 view.js 的 gm）
+      'host-gm': { host: true, run({ roomId, game, playerId }, { on }) {
+        E.setGm(game, on ? playerId : null);
+        reseat(roomId, game);
       } },
 
       // 測試用電腦玩家（僅開發環境）：count 為 'fill' 補滿空位，或指定人數（0 = 全部移除）
       bots: { host: true, run({ roomId, game }, { count }) {
         if (!DEV_BOTS) throw new E.GameError('FORBIDDEN', '這個環境沒有開放電腦玩家');
-        const humans = roomPlayers(roomId).length;
+        const humans = seatedPlayers(roomId, game).length;
         const ids = E.setLobbyBots(game, count === 'fill' ? Infinity : count, humans);
         ids.forEach((id, i) => { game.names[id] = `電腦 ${i + 1}`; });
         pushState(roomId);
@@ -149,7 +170,7 @@ function registerNamespace(io, db) {
       } },
 
       start: { host: true, run({ roomId, game }) {
-        const humans = roomPlayers(roomId).map(p => p.id);
+        const humans = seatedPlayers(roomId, game);
         const botIds = DEV_BOTS ? [...game.lobbyBots] : [];
         E.startGame(game, humans, Date.now(), Math.random, botIds);
         game._botKey = null;
