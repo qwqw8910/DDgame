@@ -12,10 +12,16 @@
 
         <SmEvidenceBody :clue="clue" :script-id="scriptId" />
 
-        <button v-if="canDeep" type="button" :class="smallBtn + ' mt-3 bg-(--sm-paper-ink) text-(--sm-paper) enabled:hover:opacity-85'"
-            :disabled="points <= 0" @click="emit('deep', clue.id)">
-            深入調查（1 點）
-        </button>
+        <div v-if="canDeep || canPin" class="mt-3 flex flex-wrap gap-2">
+            <button v-if="canDeep" type="button" :class="smallBtn + ' bg-(--sm-paper-ink) text-(--sm-paper) enabled:hover:opacity-85'"
+                :disabled="points <= 0" @click="emit('deep', clue.id)">
+                深入調查（1 點）
+            </button>
+            <!-- 釘到自己的推理板（只存在本機，別人看不到） -->
+            <SmPinMenu v-if="canPin" label="釘給哪位嫌疑人" :items="pinItems" @toggle="id => board.togglePin(id, clue.id)">
+                <button type="button" :class="smallBtn + ' bg-transparent text-(--sm-paper-ink) ring-1 ring-(--sm-paper-muted) hover:bg-black/5'">{{ pinLabel }}</button>
+            </SmPinMenu>
+        </div>
         <p v-if="clue.deep === 'later'" class="m-0 mt-2 text-sm text-(--sm-paper-muted)">好像還能查得更深，但現在查不出來，之後的幕次再試試。</p>
         <p v-else-if="clue.deep === 'taken'" class="m-0 mt-2 text-sm text-(--sm-paper-muted)">已經有人深入調查過了。</p>
     </article>
@@ -37,8 +43,10 @@
 <script setup>
 import { ref, computed, watch, onMounted, inject } from 'vue'
 import SmEvidenceBody from './SmEvidenceBody.vue'
+import SmPinMenu from './SmPinMenu.vue'
 import { SM_SCRIPT } from '../data/constants.js'
 import { smallBtn } from '../data/ui.js'
+import { SM_BOARD } from '../composables/useSmBoard.js'
 import { useSmSound } from '../composables/useSmSound.js'
 
 const props = defineProps({
@@ -49,9 +57,20 @@ const props = defineProps({
     canSearch: { type: Boolean, default: false },
     points: { type: Number, default: 0 },
     animateIn: { type: Boolean, default: false }, // 一出現就播翻面（主持公布道具時）
+    pinnable: { type: Boolean, default: true },   // 推理板裡展開的卡不用再放釘選按鈕
 })
 const emit = defineEmits(['search', 'deep'])
 const script = inject(SM_SCRIPT, null)
+
+// 推理板（觀戰者沒有）
+const board = inject(SM_BOARD, null)
+const canPin = computed(() => props.pinnable && !!board?.value)
+const pinItems = computed(() => (script?.value?.roles ?? []).filter(r => r.suspect)
+    .map(r => ({ id: r.id, label: r.name, checked: board.value.isPinned(r.id, props.clue.id) })))
+const pinLabel = computed(() => {
+    const names = pinItems.value.filter(i => i.checked).map(i => i.label)
+    return names.length ? `已釘：${names.join('、')}` : '釘到推理板'
+})
 
 // 文件種類的標籤（物證卡左上角那一列）
 const KIND_LABEL = {
