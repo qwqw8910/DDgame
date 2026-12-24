@@ -13,7 +13,7 @@
    | `roles/<角色 id>.json` | 一個角色一個檔，含手冊 |
    | `acts.json` | 每一幕，`id` 從 0 連續編號 |
    | `clues.json` | 線索 |
-   | `truth.json` | 真相旁白、時間線、記憶誤差 |
+   | `truth.json` | 真相旁白、時間線、記憶誤差、結局短片（`film`，選填；沒寫就沒有「重演」這一段） |
 
    每個欄位的意思見 [../script-murder-spec.md](../script-murder-spec.md) 第 3 節。
 3. 圖片（WebP）放 `vue-app/public/script-murder/<id>/`，劇本裡只寫檔名。

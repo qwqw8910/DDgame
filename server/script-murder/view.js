@@ -144,7 +144,10 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
       ...game.result,
       factions: Object.fromEntries(script.roles.map(r => [r.id, r.faction])),
       votes: game.votes,
-      truth: { notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [], images: script.truth?.images ?? {} },
+      truth: {
+        notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [],
+        images: script.truth?.images ?? {}, film: script.truth?.film ?? [],
+      },
     };
   }
   return view;

@@ -92,9 +92,28 @@
 }
 ```
 
-`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續。
+`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續、結局短片的角色與地點存在。
 
 物證內容只能有一個版本：`text`＋`head`／`rows`／`hand` 合起來才是一張卡的完整內容，不要在兩處重複寫同一件事。驗證失敗直接 throw（開發期就會發現）。
+
+### 結局短片（`truth.film`，選填）
+
+一個鏡頭一項，照順序自動播。每句字幕停留多久由字數決定，不用自己寫秒數。
+
+```jsonc
+{ "t": "17:35", "role": "C", "loc": "desk", "from": [56, 20], "victimAt": "desk", "fx": "hit", "lines": ["第一句", "最後一句"] }
+{ "t": "18:40", "role": "A", "image": "finale-2.webp", "lines": ["…"] }   // 用整張插畫代替平面圖
+{ "lineup": true, "lines": ["…", "…"] }                                   // 收尾：嫌疑人並排，最後一句時只剩兇手亮著
+```
+
+| 欄位 | 意思 |
+|---|---|
+| `t` | 時鐘顯示的時間，會從上一個鏡頭的時間跳過來 |
+| `role` | 主角的角色 id，死者寫 `"victim"` |
+| `loc` | 事情發生的地點，要在平面圖上；有 `image` 時不用寫 |
+| `from` | 選填，頭像從平面圖的哪裡走過來，`[x, y]` 百分比 |
+| `victimAt` | 選填，死者頭像在哪個地點（要和 `loc` 同一張圖） |
+| `fx` | 選填，**最後一句字幕出現時**的特效：`hit` 重擊、`blackout` 關燈、`drain` 失去顏色 |
 
 ## 4. 狀態機
 
@@ -138,7 +157,7 @@ lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0]
 
 斷線玩家：必說不由系統公開（只能本人口頭說）；輪到他時房主按「換下一位」即可，不會卡關。
 
-`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`（含插畫檔名 `images`）、`reveal.winner`。
+`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`（含插畫檔名 `images`、結局短片 `film`）、`reveal.winner`。
 
 觀戰者：只看公開資訊（`me` 為 null）。
 

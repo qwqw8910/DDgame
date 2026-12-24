@@ -29,7 +29,8 @@
 | B2 推理板（勾選表、釘線索、每人一句話，只存在本機） | `SmBoard.vue`、`SmNotebook.vue`、`SmNotes.vue`、`SmPinMenu.vue`、`composables/useSmBoard.js` | 分支 `feat/script-murder-deduction-board` |
 | 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | #170 |
 | 開場順序：序章 → 序幕旁白 → 手冊 → 自我介紹（`script.opening`） | `SmPrologue.vue`、`data/narration.js`、`engine/brief.js` | #171 |
-| 房主可以當主持人：不參加遊戲、看得到全部、帶流程（2026-12-24 使用者決定主持人看得到全部） | `gmPanel.js`、`components/gm/`、`SmGmSetting.vue` | 分支 `feat/script-murder-host-gm` |
+| 房主可以當主持人：不參加遊戲、看得到全部、帶流程（2026-12-24 使用者決定主持人看得到全部） | `gmPanel.js`、`components/gm/`、`SmGmSetting.vue` | #173 |
+| 結局短片「重演」：7 個鏡頭約 69 秒，用現有立繪、平面圖和真相插畫，沒有另外生圖（`truth.film`，揭曉後才送到前端） | `SmFilm*.vue`、`SmRevealFilm.vue`、`useFilmPlayer.js`、`data/film.js` | 分支 `feat/script-murder-finale-film` |
 
 ## 必守規則
 
@@ -57,6 +58,8 @@
 
 - **A3（選做）重生合照二**：讓王建德站在中間。他目前在合照最左邊，裁切後頭看起來比其他人稍大。
 - **A4（謹慎）公開物證照片**：例如 P2 碎掉的石頭擺件。圖必須和文字完全一致，否則不做。
+
+- **A5（選做）結局短片的動作插畫**：下藥、砸石頭、甩開手等 3～4 張，放進 `truth.film[].image` 就會取代那個鏡頭的平面圖。目前平面圖上一開始就有屍體輪廓和碎石頭，換成插畫也能避開這點。
 
 ### B. 不需要出圖
 

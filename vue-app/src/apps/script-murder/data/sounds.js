@@ -33,6 +33,25 @@ export const SOUNDS = {
         burst({ dur: 0.06, vol: 0.16, filter: ['bandpass', 2400], q: 2 })
         tone({ freq: [520, 440], dur: 0.12, vol: 0.06, type: 'triangle', attack: 0.002 })
     },
+    // 結局短片・重擊：悶響＋碎裂
+    impact: ({ tone, burst }) => {
+        burst({ dur: 0.35, vol: 0.55, attack: 0.002, filter: ['lowpass', 900, 80] })
+        tone({ freq: [120, 36], dur: 0.5, vol: 0.5, attack: 0.002 })
+        burst({ t0: 0.03, dur: 0.18, vol: 0.14, filter: ['highpass', 3200], q: 1.5 })
+    },
+    // 結局短片・關燈：開關彈片，等畫面暗下來（SmFilmScene 的 .sm-film-black）時響
+    switch: ({ tone, burst }) => {
+        burst({ t0: 1.2, dur: 0.03, vol: 0.35, attack: 0.001, filter: ['bandpass', 2600], q: 3 })
+        tone({ freq: [220, 60], t0: 1.25, dur: 0.9, vol: 0.1, type: 'triangle' })
+    },
+    // 結局短片・斷氣：心跳越來越慢、越來越輕，然後沒有了
+    heartbeat: ({ tone }) => {
+        ;[0, 0.95, 2.1, 3.6].forEach((t0, i) => {
+            const vol = 0.42 - i * 0.1
+            tone({ freq: [70, 42], t0, dur: 0.18, vol, attack: 0.005 })
+            tone({ freq: [60, 38], t0: t0 + 0.22, dur: 0.2, vol: vol * 0.7, attack: 0.005 })
+        })
+    },
     // 打開聲音時的確認音
     click: ({ tone }) => tone({ freq: [900, 600], dur: 0.06, vol: 0.12, type: 'triangle' }),
 }
