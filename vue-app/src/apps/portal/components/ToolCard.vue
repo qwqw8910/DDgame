@@ -1,5 +1,5 @@
 <template>
-    <!-- 固定結構：封面 → 名稱 → 一行說明 → 小標籤。遊戲用封面插畫；沒有封面的（生活小工具）在同位置放放大的線稿圖示，
+    <!-- 固定結構：封面 → 名稱 → 一行說明 → 小標籤。每張卡片都有封面插畫；沒有專屬封面或載入失敗時改用預設封面，
          讓同一列的卡片高度與結構一致 -->
     <component :is="tag" v-bind="linkProps"
         class="group flex h-full flex-col overflow-hidden rounded-tile bg-raised text-inherit no-underline shadow-(--shadow-tile) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
@@ -7,12 +7,10 @@
             ? 'cursor-pointer transition-[translate,box-shadow] duration-200 ease-soft hover:-translate-y-0.5 hover:shadow-(--shadow-tile-hover) active:translate-y-0 active:duration-75 motion-reduce:transition-none motion-reduce:hover:translate-y-0'
             : 'opacity-60'"
         :aria-disabled="isClickable ? undefined : 'true'">
-        <div aria-hidden="true" class="grid aspect-[3/2] place-items-center overflow-hidden bg-fill">
+        <div aria-hidden="true" class="aspect-[3/2] overflow-hidden bg-fill">
             <img v-if="cover" :src="cover" alt="" width="768" height="512" :loading="eager ? 'eager' : 'lazy'" decoding="async"
-                class="block size-full object-cover transition-[scale] duration-300 ease-soft group-hover:scale-[1.03] motion-reduce:transition-none" />
-            <span v-else class="block size-16 text-ink-faint transition-[scale,color] duration-300 ease-soft group-hover:scale-105 group-hover:text-ink-muted motion-reduce:transition-none">
-                <ToolIcon :id="tool.id" />
-            </span>
+                class="block size-full object-cover transition-[scale] duration-300 ease-soft group-hover:scale-[1.03] motion-reduce:transition-none"
+                @error="onCoverError" />
         </div>
 
         <div class="flex flex-1 flex-col px-5 pt-4 pb-5">
@@ -40,9 +38,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import ToolIcon from './ToolIcon.vue'
 
 const props = defineProps({
     tool: { type: Object, required: true },
@@ -50,12 +47,22 @@ const props = defineProps({
     eager: { type: Boolean, default: false },
 })
 
-// 遊戲封面插畫（貼紙風，768×512 webp），檔名 = App id；沒有封面的改顯示放大的線稿圖示
+// 封面插畫（貼紙風，768×512 webp），檔名 = App id；沒有專屬封面的用 default.webp
 const COVERS = Object.fromEntries(
     Object.entries(import.meta.glob('../../../assets/portal-covers/*.webp', { eager: true, import: 'default' }))
         .map(([path, url]) => [path.split('/').pop().replace('.webp', ''), url])
 )
-const cover = computed(() => COVERS[props.tool.id] ?? null)
+const DEFAULT_COVER = COVERS.default
+// 載入失敗（例如離線且沒快取過）時換成預設封面；預設封面也失敗就收起圖片，只留底色
+const failed = ref(new Set())
+const cover = computed(() => {
+    const own = COVERS[props.tool.id]
+    if (own && !failed.value.has(own)) return own
+    return failed.value.has(DEFAULT_COVER) ? null : DEFAULT_COVER
+})
+function onCoverError() {
+    failed.value = new Set(failed.value).add(cover.value)
+}
 
 const isClickable = computed(() =>
     props.tool.status !== 'coming-soon' &&
