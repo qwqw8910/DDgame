@@ -4,7 +4,7 @@
 
         <!-- 共用房間頂列；別館專屬按鈕（音效、故事、角色、備忘）放在 #actions -->
         <RoomHeader title="山中別館" :room-id="roomState.roomId" :progress="inGame ? phaseLabel : ''"
-            @leave="goHome" @invite="handleCopyLink">
+            @leave="leave" @invite="copyLink">
             <template #actions="{ btnClass }">
                 <LodgeSoundPanel :btn-class="btnClass" />
                 <button type="button" :class="btnClass" title="故事背景" aria-label="故事背景" @click="openGuide('story')">📜</button>
@@ -33,13 +33,11 @@
         </div>
 
         <!-- 被踢出 / 無法加入（暱稱重複不算，留在暱稱遮罩上改名） -->
-        <RoomBlocked v-else-if="state.kicked || (state.error && !roomState.room && !nicknameTaken)" :kicked="!!state.kicked"
-            :message="state.kicked || state.error" @back="goLobby" />
+        <RoomBlocked v-else-if="blocked" :kicked="!!state.kicked" :message="blocked" @back="goLobby" />
 
         <!-- 暱稱遮罩 -->
-        <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
-            title="山中別館" :room-id="(route.query.id || '').toUpperCase()" :max-length="NICKNAME_MAX"
-            @submit="joinWithNickname" />
+        <RoomNicknameGate v-else-if="needNickname" :server-error="nicknameError"
+            title="山中別館" :room-id="roomCode" :max-length="NICKNAME_MAX" @submit="joinWithNickname" />
 
         <main v-else-if="roomState.room && view"
             :class="inGame
@@ -59,7 +57,7 @@
             <!-- ═════════════ 大廳 ═════════════ -->
             <LodgeLobbyPanel v-if="phase === 'lobby'" :view="view" :room-state="roomState"
                 :need-players="needPlayers" :player-limit="playerLimit" :pending="pending"
-                @copy-link="handleCopyLink" @settings="setSettings" @start="guard(startGame)" />
+                @copy-link="copyLink" @settings="setSettings" @start="guard(startGame)" />
 
             <!-- ═════════════ 牌局進行中 / 結算 ═════════════ -->
             <template v-else>
@@ -168,9 +166,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { ref, computed, watch } from 'vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
@@ -181,7 +177,7 @@ import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
-import { useToast } from '@/shared/composables/useToast.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import { useMountainLodge } from '../composables/useMountainLodge.js'
 import { useLodgeDarkTheme } from '../composables/useLodgeDarkTheme.js'
 import { useLodgeRoom } from '../composables/useLodgeRoom.js'
@@ -203,16 +199,20 @@ import LodgeReplayModal from '../components/LodgeReplayModal.vue'
 import LodgeNotes from '../components/LodgeNotes.vue'
 import { PATTERN_BG_IMG, ROLES, LODGE_ROOM, LODGE_ROOM_ID, NICKNAME_MAX } from '../data/constants.js'
 
-const route = useRoute()
-const router = useRouter()
 const confirm = useConfirm()
-const { toast, showToast } = useToast()
-
 const api = useMountainLodge()
-const {
-    state, roomState, connect, setSettings, startGame, clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
-} = api
+const { state, roomState, setSettings, startGame, kickPlayer, transferHost, upgradeFromSpectator } = api
+
+// ── 進房、離開 ────────────────────────────────────────────────────
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(api, {
+    lobbyRoute: 'mountain-lodge', roomRoute: 'mountain-lodge-room', maxFromUrl: true, noticeMs: 4500,
+    confirmLeave() {
+        const playing = phase.value !== 'lobby' && phase.value !== 'result' && !!view.value?.me
+        return confirm(playing
+            ? { title: '要離開牌局嗎？', message: '離開後你的位置會由系統代傳／棄票，其他人可以繼續（在線玩家剩不到 2 位才會中止），你無法再回到這一局。', confirmText: '離開', danger: true }
+            : { title: '確定要離開房間嗎？', message: '離開後再進來會是全新的人。', confirmText: '離開', danger: true })
+    },
+})
 
 // ── 主題（固定深色）──────────────────────────────────────────────
 useLodgeDarkTheme()
@@ -243,71 +243,7 @@ const canTakeNotes = computed(() => phase.value !== 'lobby' && !!view.value?.me)
 const kickLockedIds = computed(() =>
     phase.value !== 'lobby' && phase.value !== 'result' ? (view.value?.order ?? []) : [])
 
-// ── 暱稱遮罩 ──────────────────────────────────────────────────────
-const showNicknameOverlay = ref(false)
-// 進房時暱稱被用走了：留在遮罩上換一個，而不是丟到「無法進入」
-const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
-function joinWithNickname(nickname) {
-    clearError()
-    saveNickname(nickname)
-    showNicknameOverlay.value = false
-    connect((route.query.id || '').toUpperCase(), nickname, false)
-}
-
 // ── 眼皮轉場：只在第一次進入牌局（開局）時播放 ──────────────────
 const blinkKey = ref(0)
 watch(phase, (p, old) => { if (old === 'lobby' && p === 'passing') blinkKey.value++ })
-
-// ── 通知 / 錯誤 ───────────────────────────────────────────────────
-watch(() => state.notice, (msg) => {
-    if (msg) { showToast(msg, 'info', 4500); clearNotice() }
-})
-watch(() => state.error, (msg) => {
-    if (msg && roomState.room) { showToast(msg, 'error'); clearError() }
-})
-
-async function handleCopyLink() {
-    if (await copyInviteLink()) showToast('邀請連結已複製', 'success')
-    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
-}
-
-// ── 離開 ──────────────────────────────────────────────────────────
-function goLobby() {
-    disconnect()
-    router.push({ name: 'mountain-lodge' })
-}
-async function goHome() {
-    const playing = phase.value !== 'lobby' && phase.value !== 'result' && !!view.value?.me
-    const ok = await confirm(playing
-        ? { title: '要離開牌局嗎？', message: '離開後你的位置會由系統代傳／棄票，其他人可以繼續（在線玩家剩不到 2 位才會中止），你無法再回到這一局。', confirmText: '離開', danger: true }
-        : { title: '確定要離開房間嗎？', message: '離開後再進來會是全新的人。', confirmText: '離開', danger: true })
-    if (!ok) return
-    await leaveRoom()
-    goLobby()
-}
-
-// ── 初始化 ────────────────────────────────────────────────────────
-onMounted(() => {
-    const roomId = (route.query.id || '').toUpperCase()
-    const nickname = route.query.nickname?.trim() || getSavedNickname()
-    const isCreating = route.query.create === '1'
-    const maxPlayers = parseInt(route.query.max) || 4
-
-    if (!roomId) { router.push({ name: 'mountain-lodge' }); return }
-
-    if (!nickname) {
-        showNicknameOverlay.value = true
-        return
-    }
-
-    // 建立房間後立刻把 create=1 從網址移除，避免 F5 重整時重建
-    if (isCreating) {
-        router.replace({ name: 'mountain-lodge-room', query: { id: roomId, nickname } })
-    }
-    connect(roomId, nickname, isCreating, maxPlayers)
-})
-
-onUnmounted(() => {
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
-})
 </script>

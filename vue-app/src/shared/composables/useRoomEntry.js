@@ -19,10 +19,11 @@ import { useToast } from '@/shared/composables/useToast.js'
  * @param {string} spec.roomRoute   房間頁的路由名稱
  * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
  * @param {boolean} [spec.maxFromUrl]  建房時採用網址的 max 當人數上限（入口頁可選人數的遊戲才開）；沒帶就用該遊戲的預設值
+ * @param {number} [spec.noticeMs]  通知（state.notice）顯示多久，預設同一般 toast
  * @param {(code: string, message: string) => boolean|void} [spec.onError]
  *        進房後收到錯誤時先呼叫（例：播音效、顯示在輸入框下方）；回傳 true＝已自行顯示，不再跳 toast
  */
-export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, onError }) {
+export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, noticeMs, onError }) {
   const { state, roomState } = client
   const route = useRoute()
   const router = useRouter()
@@ -36,7 +37,7 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     if (!onError?.(state.errorCode, m)) showToast(m, 'error')
     client.clearError()
   })
-  watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); client.clearNotice() } })
+  watch(() => state.notice, (m) => { if (m) { showToast(m, 'info', noticeMs); client.clearNotice() } })
 
   const askNickname = ref(false)
   const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)

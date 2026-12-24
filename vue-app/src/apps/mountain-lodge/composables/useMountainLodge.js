@@ -9,7 +9,7 @@ import { createGameClient } from '@/shared/composables/createGameClient.js'
 import { APP_ID } from '../data/constants.js'
 
 const client = createGameClient({
-  namespace: '/mountain-lodge', prefix: 'lodge', appId: APP_ID, defaultMaxPlayers: 6,
+  namespace: '/mountain-lodge', prefix: 'lodge', appId: APP_ID, defaultMaxPlayers: 4,
 })
 
 export function useMountainLodge() {
