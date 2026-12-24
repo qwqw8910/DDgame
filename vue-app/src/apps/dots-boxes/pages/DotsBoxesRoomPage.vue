@@ -3,13 +3,13 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="點格棋" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="goHome" @invite="handleCopyLink">
+            @leave="leave" @invite="copyLink">
             <template #actions="{ btnClass }">
                 <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
@@ -21,12 +21,11 @@
         </div>
 
         <!-- 被踢出 / 無法加入 -->
-        <RoomBlocked v-else-if="state.kicked || (state.error && !roomState.room && !nicknameTaken)" :kicked="!!state.kicked"
-            :message="state.kicked || state.error" @back="goLobby" />
+        <RoomBlocked v-else-if="blocked" :kicked="!!state.kicked" :message="blocked" @back="goLobby" />
 
         <!-- 暱稱遮罩 -->
-        <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
-            title="點格棋" :room-id="(route.query.id || '').toUpperCase()" @submit="joinWithNickname" />
+        <RoomNicknameGate v-else-if="needNickname" :server-error="nicknameError"
+            title="點格棋" :room-id="roomCode" @submit="joinWithNickname" />
 
         <main v-else-if="roomState.room && view" class="relative z-10 mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 overflow-y-auto p-3">
             <RoomSpectatorBar v-if="!isPlayer && phase !== 'waiting'"
@@ -37,7 +36,7 @@
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
                 :min-players="MIN_PLAYERS" :max-players="MAX_PLAYERS"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-                @invite="handleCopyLink" @start="start" @join="upgradeFromSpectator">
+                @invite="copyLink" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
                     <p :id="sizeLabelId" class="m-0 mb-2 text-base text-ink-muted">盤面大小</p>
                     <ToggleGroupRoot type="single" :model-value="String(opts.size)" :disabled="!roomState.isHost" :loop="false"
@@ -103,17 +102,16 @@
             </template>
         </main>
 
+        <ConfirmDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
 import { useDotsBoxes } from '../composables/useDotsBoxes.js'
 import { useDotsBoxesSfx } from '../composables/useDotsBoxesSfx.js'
-import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
@@ -126,17 +124,16 @@ import DbBoard from '../components/DbBoard.vue'
 import DbScoreCard from '../components/DbScoreCard.vue'
 import { MIN_PLAYERS, MAX_PLAYERS, SIZE_CHOICES, MODE_CHOICES, END_REASON_TEXT } from '../data/constants.js'
 import AppToast from '@/shared/components/AppToast.vue'
-import { useToast } from '@/shared/composables/useToast.js'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 
-const route = useRoute()
-const router = useRouter()
-
+const game = useDotsBoxes()
 const {
-    state, roomState, connect,
+    state, roomState,
     setOptions, start, move, resign, restart,
-    clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
-} = useDotsBoxes()
+    kickPlayer, transferHost, upgradeFromSpectator,
+} = game
 
 const { playSfx, haptic, startSfx, stopSfx, isSfxMuted, toggleSfxMute } = useDotsBoxesSfx()
 
@@ -148,22 +145,6 @@ const choiceClass = 'flex min-h-11 flex-col items-start gap-1 rounded-inset bord
 
 const sizeLabelId = useId()
 const modeLabelId = useId()
-
-// ── Toast ─────────────────────────────────────────────────────────
-const { toast, showToast } = useToast()
-watch(() => state.error, (m) => { if (m && roomState.room) { showToast(m, 'error'); clearError() } })
-watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); clearNotice() } })
-
-// ── 暱稱遮罩 ──────────────────────────────────────────────────────
-const showNicknameOverlay = ref(false)
-// 進房時暱稱被用走了：留在遮罩上換一個，而不是丟到「無法進入」
-const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
-function joinWithNickname(nickname) {
-    clearError()
-    saveNickname(nickname)
-    showNicknameOverlay.value = false
-    connect((route.query.id || '').toUpperCase(), nickname, false)
-}
 
 // ── 視圖衍生資料 ──────────────────────────────────────────────────
 const view = computed(() => state.view)
@@ -182,6 +163,23 @@ const remainingValue = computed(() => {
     const v = view.value
     return v.total - v.scores[0] - v.scores[1]
 })
+
+// ── 進房、離開、確認 ──────────────────────────────────────────────
+const confirm = useConfirm()
+const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(game, {
+    lobbyRoute: 'dots-boxes', roomRoute: 'dots-boxes-room',
+    confirmLeave: () => phase.value !== 'playing' || !isPlayer.value
+        || confirm({ title: '確定要離開嗎？', message: '對局進行中離開會判對手獲勝。', confirmText: '離開', danger: true }),
+})
+
+async function confirmResign() {
+    if (await confirm({ title: '確定要投降嗎？', message: '這局會直接判對手獲勝。', confirmText: '投降', danger: true })) resign()
+}
+async function confirmAbort() {
+    if (await confirm({ title: '要中止這局嗎？', message: '會回到大廳。', confirmText: '中止', danger: true })) restart()
+}
+// 確認視窗開著時局面仍會更新：對局結束或被踢出後，原本問的事已不成立，直接關掉
+watch([phase, () => state.kicked], () => settleConfirm(false))
 
 const headerProgress = computed(() => {
     const v = view.value
@@ -227,18 +225,6 @@ function onMove(edge) {
     if (canMove.value) move(edge)
 }
 
-function confirmResign() {
-    if (confirm('確定要投降嗎？這局會直接判對手獲勝。')) resign()
-}
-function confirmAbort() {
-    if (confirm('要中止這局嗎？會回到大廳。')) restart()
-}
-
-async function handleCopyLink() {
-    if (await copyInviteLink()) showToast('邀請連結已複製', 'success')
-    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
-}
-
 // ── 音效 ──────────────────────────────────────────────────────────
 const claimedSomething = v => (v.last?.claimed?.length ?? 0) > 0
 // 第一次收到狀態只記錄，不出聲（重新整理、重連時不要突然響一串）
@@ -280,38 +266,6 @@ watch(() => roomState.players.length, (n, old) => {
     if (n > old && phase.value === 'waiting' && old > 0) playSfx('join')
 })
 
-// ── 離開 ──────────────────────────────────────────────────────────
-function goLobby() {
-    disconnect()
-    router.push({ name: 'dots-boxes' })
-}
-async function goHome() {
-    if (phase.value === 'playing' && isPlayer.value
-        && !confirm('對局進行中離開會判對手獲勝。確定要離開嗎？')) return
-    await leaveRoom()
-    goLobby()
-}
-
-// ── 初始化 ────────────────────────────────────────────────────────
-onMounted(() => {
-    startSfx()
-
-    const roomId = (route.query.id || '').toUpperCase()
-    const nickname = route.query.nickname?.trim() || getSavedNickname()
-    const isCreating = route.query.create === '1'
-
-    if (!roomId) { router.push({ name: 'dots-boxes' }); return }
-    if (!nickname) {
-        showNicknameOverlay.value = true
-        return
-    }
-    // 建立房間後立刻把 create=1 從網址移除，避免 F5 重整時重建
-    if (isCreating) router.replace({ name: 'dots-boxes-room', query: { id: roomId, nickname } })
-    connect(roomId, nickname, isCreating)
-})
-
-onUnmounted(() => {
-    stopSfx()
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
-})
+onMounted(startSfx)
+onUnmounted(stopSfx)
 </script>
