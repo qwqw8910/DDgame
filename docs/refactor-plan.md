@@ -1,7 +1,7 @@
 # 全專案整理計畫
 
 > 2026-12-24 盤點，基準是 `main` 的 `f46f30f`（PR #156 合併後）。行號以這個版本為準。
-> 這份文件是待辦清單，還沒有改任何程式碼。每完成一個階段就在這裡打勾，並在該 PR 一起更新。
+> 所有階段都已完成（2026-12-24）。還沒處理的只剩 1-1 的待決定事項，以及階段 5 結尾列出的兩個既有問題。
 
 ## 結論
 
@@ -35,7 +35,7 @@
   - [x] 懂我再說、字元風暴：前端改用 `createGameClient`、後端改用 `createGameNamespace`（事件名稱不變；兩個工廠都支援沒有前綴的事件）
   - [x] 分帳：只共用 socket 建立與重連（新增 `createGameSocket`），後端不動
   - [x] 五個大檔拆開，拆出的程式檔都在 200 行以內；`useRoom` 斷線時移除頁面監聽器；清掉 `cs-layout.css` 沒人用的 class
-- [ ] 文件與規範（可隨時做）
+- [x] 文件與規範
 
 ---
 
@@ -176,10 +176,11 @@
 
 ## 文件與規範
 
-- [ ] `docs/STRUCTURE.md` 的 App 清單補上：`dots-boxes`、`ladder`、`quoridor`、`same-word`、`script-murder`、`split-bill`、`webp-compress`
-- [ ] 前端目錄圖補上：`ladder`、`same-word`、`split-bill`
-- [ ] 後端目錄圖補上：`dots-boxes`、`quoridor`、`same-word`、`script-murder`、`split-bill`
-- [ ] **待決定**：規範禁止 `<style scoped>`，但有 37 個檔案在用。建議改成「優先用 Tailwind，動畫與複雜選擇器可以用 scoped」
+- [x] `docs/STRUCTURE.md` 的 App 清單補上：`dots-boxes`、`ladder`、`quoridor`、`same-word`、`script-murder`、`split-bill`、`webp-compress`
+- [x] 前端目錄圖補上：`ladder`、`same-word`、`split-bill`
+- [x] 後端目錄圖補上：`dots-boxes`、`quoridor`、`same-word`、`script-murder`、`split-bill`
+- [x] 規範原本禁止 `<style scoped>`，但有 37 個檔案在用。已改成「優先用 Tailwind，動畫與複雜選擇器可以用 scoped」，既有檔案不用特地改寫
+- [x] 順手修正：App 清單的狀態與 `manifest.js` 對齊；根目錄、`vue-app/`、`server/` 的 README 補上漏掉的 App，移除前端直連 Supabase 的舊說明
 
 ## 不做的事
 

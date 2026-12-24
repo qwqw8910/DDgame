@@ -45,6 +45,8 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 點格棋 | 2 人線上對戰，4×4／5×5 盤面，普通與進階（格內有分數）兩種計分 | live |
 | 步步為營 | 2～4 人線上對戰，9×9 棋盤走到對面底線，可放擋板拉長對手的路（跳棋、禁止堵死） | beta |
 | 分帳 | 房間記帳、多種分攤、簡化債務；不用註冊，同名即同人 | live |
+| 重力跑者 | 單人無盡與同機 2～4 人，可離線玩 | beta |
+| 圖片壓縮 | WebP／JPEG／PNG 壓縮，全程在瀏覽器處理、不上傳 | beta |
 
 ## 各工具技術與文件
 
@@ -63,6 +65,8 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 步步為營 | `/quoridor` | `server/quoridor/`（純邏輯在 `gameLogic.js`） | [規格](docs/quoridor-spec.md) |
 | 分帳 | `/split-bill` | `server/split-bill/`（Supabase 持久化） | [規格](docs/ideas/split-bill-spec.md) |
 | 爬樓梯抽籤 | `/ladder` | 純前端 | — |
+| 重力跑者 | `/gravity-run` | 純前端（模擬核心在 `server/gravity-run/sim/`） | [規格](docs/gravity-run-spec.md) |
+| 圖片壓縮 | `/webp-compress` | 純前端 | — |
 | 今晚吃什麼 | `/dinner-picker` | 純前端 | [構想](docs/ideas/dinner-picker.md) |
 | 晚餐邀請選擇器 | `/dinner-invite` | 純前端 | [設計文件](docs/design/晚餐邀請選擇器_設計文件.md) |
 
