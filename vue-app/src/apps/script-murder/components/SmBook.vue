@@ -5,7 +5,8 @@
         </section>
         <template v-else>
             <header :class="tile + ' flex items-center justify-between gap-3'">
-                <div class="min-w-0">
+                <SmPortrait shape="card" :role-id="view.me?.roleId ?? ''" :size="4.5" />
+                <div class="min-w-0 flex-1">
                     <p class="m-0 text-sm text-ink-muted">你的角色</p>
                     <h3 class="m-0 font-display text-2xl font-normal text-ink"><SmText :text="role?.name" :nick="false" /></h3>
                     <p class="m-0 text-base text-ink-muted">{{ role?.title }}</p>
@@ -64,6 +65,7 @@
 <script setup>
 import { computed, ref, watch, useId } from 'vue'
 import SmText from './SmText.vue'
+import SmPortrait from './SmPortrait.vue'
 import { tile, labelTitle, storyText } from '../data/ui.js'
 import { sectionHint } from '../data/bookHints.js'
 

@@ -39,6 +39,17 @@ test('劇本驗證：辦公室謀殺案通過，壞劇本會被擋', () => {
   assert.throws(() => S.validate(bad4), /時間線 16:45 參照不存在的地點/);
 });
 
+test('立繪：portrait 選填、要是圖檔名，公開資料會帶出去（沒有就是 null）', () => {
+  const s = S.getScript('office-murder');
+  assert.ok(S.publicScript(s).roles.every(r => 'portrait' in r));
+  const ok = JSON.parse(JSON.stringify(s));
+  ok.roles[0].portrait = 'portrait-A.webp';
+  assert.equal(S.publicScript(S.validate(ok)).roles[0].portrait, 'portrait-A.webp');
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.roles[0].portrait = '../secret.json';
+  assert.throws(() => S.validate(bad), /portrait 要是圖檔名/);
+});
+
 test('線索卡帶文件種類與結構化欄位，給前端套版型', () => {
   const s = S.getScript('office-murder');
   assert.ok(s.clues.every(c => c.kind), '每張線索都標了 kind');

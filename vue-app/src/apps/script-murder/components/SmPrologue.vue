@@ -24,7 +24,16 @@
                         <SmText :text="text" />
                     </p>
 
+                    <div v-if="script?.victim?.portrait" :style="{ animationDelay: `${150 + paragraphs.length * 120}ms` }" class="sm-prologue-line mt-2 mb-4 flex items-center gap-4 rounded-tile border border-white/15 bg-black/60 p-4">
+                        <SmPortrait shape="card" victim :size="4" class="grayscale" />
+                        <div class="min-w-0">
+                            <p class="m-0 mb-1 text-sm tracking-widest text-white/80">死者</p>
+                            <p class="m-0 font-display text-xl"><SmText :text="script.victim.name" :nick="false" /></p>
+                        </div>
+                    </div>
+
                     <div v-if="role" :style="{ animationDelay: `${200 + paragraphs.length * 120}ms` }" class="sm-prologue-line mt-4 rounded-tile border border-white/25 bg-black/75 p-5 text-center backdrop-blur-sm">
+                        <SmPortrait shape="card" :role-id="role.id" :size="7" class="mx-auto mb-4" />
                         <p class="m-0 mb-1 text-sm tracking-widest text-white">在這個故事裡，你是</p>
                         <p class="m-0 font-display text-2xl"><SmText :text="role.name" :nick="false" /></p>
                         <p v-if="role.title" class="m-0 mt-1 text-base text-white">{{ role.title }}</p>
@@ -44,6 +53,7 @@
 <script setup>
 import { computed } from 'vue'
 import SmText from './SmText.vue'
+import SmPortrait from './SmPortrait.vue'
 import { assetUrl } from '../data/constants.js'
 import { primaryBtn } from '../data/ui.js'
 
