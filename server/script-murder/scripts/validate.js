@@ -10,6 +10,8 @@ const FACTIONS = new Set(['innocent', 'killer', 'detective']);
 const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map']);
 // 手冊的選填段落，有寫就必須是非空字串陣列
 const BOOK_LISTS = ['secret', 'knowledge', 'ability', 'memory', 'advice', 'dig'];
+// 結局短片的鏡頭特效：重擊（震動＋閃光）、關燈、失去顏色
+const FILM_FX = new Set(['hit', 'blackout', 'drain']);
 const IMAGE_FILE = /^[\w.-]+\.(webp|png|jpg)$/;
 
 const isTextList = v => Array.isArray(v) && v.every(t => typeof t === 'string' && t);
@@ -110,8 +112,33 @@ function checkTruth(s, fail) {
   }
 }
 
+// 結局短片（選填）：一個鏡頭一項。lineup 是收尾的嫌疑人並排，其他鏡頭要有時間、人物，以及平面圖地點或整張插畫
+function checkFilm(s, fail) {
+  const film = s.truth?.film;
+  if (film == null) return;
+  if (!Array.isArray(film)) fail('truth.film 必須是陣列');
+  const roleIds = new Set(s.roles.map(r => r.id));
+  const mapOf = id => (s.locations ?? []).find(l => l.id === id)?.map ?? null;
+  const isPercent = v => typeof v === 'number' && v >= 0 && v <= 100;
+  film.forEach((shot, i) => {
+    const bad = msg => fail(`短片第 ${i + 1} 個鏡頭${msg}`);
+    if (!isTextList(shot.lines) || !shot.lines.length) bad('的 lines 必須是非空字串陣列');
+    if (shot.fx != null && !FILM_FX.has(shot.fx)) bad(`的 fx 不合法：${shot.fx}`);
+    if (shot.lineup) return;
+    if (typeof shot.t !== 'string' || !shot.t) bad('缺少時間 t');
+    if (shot.role === 'victim' ? !s.victim : !roleIds.has(shot.role)) bad(`參照不存在的角色 ${shot.role}`);
+    if (shot.image != null) {
+      if (!IMAGE_FILE.test(shot.image)) bad('的 image 要是圖檔名');
+      return;
+    }
+    if (!mapOf(shot.loc)) bad(`要有 image，或平面圖上的地點 loc（目前是 ${shot.loc}）`);
+    if (shot.from != null && !(Array.isArray(shot.from) && shot.from.length === 2 && shot.from.every(isPercent))) bad('的 from 要是 [x, y] 百分比');
+    if (shot.victimAt != null && mapOf(shot.victimAt) !== mapOf(shot.loc)) bad('的 victimAt 要和 loc 在同一張平面圖');
+  });
+}
+
 // 依序檢查；後面的檢查可以假設前面的已經通過
-const CHECKS = [checkBasics, checkRoles, checkNames, checkActs, checkLocations, checkClues, checkTruth];
+const CHECKS = [checkBasics, checkRoles, checkNames, checkActs, checkLocations, checkClues, checkTruth, checkFilm];
 
 function validate(s) {
   const fail = (msg) => { throw new Error(`[script-murder] 劇本 ${s?.id ?? '(no id)'} 格式錯誤：${msg}`); };

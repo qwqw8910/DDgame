@@ -61,6 +61,27 @@ test('驗證：手冊的選填段落必須是非空字串陣列', () => {
   assert.throws(() => S.validate(bad), /dig 必須是非空字串陣列/);
 });
 
+test('驗證：結局短片寫錯會被擋，沒寫短片也能載入', () => {
+  const s = S.getScript('office-murder');
+  const withFilm = film => ({ ...s, truth: { ...s.truth, film } });
+  const shot = { t: '18:00', role: 'A', loc: 'desk', lines: ['…'] };
+  assert.doesNotThrow(() => S.validate(withFilm(undefined)));
+  assert.doesNotThrow(() => S.validate(withFilm([shot, { lineup: true, lines: ['…'] }])));
+  assert.throws(() => S.validate(withFilm([{ ...shot, lines: [] }])), /lines 必須是非空/);
+  assert.throws(() => S.validate(withFilm([{ ...shot, role: 'Z' }])), /不存在的角色 Z/);
+  assert.throws(() => S.validate(withFilm([{ ...shot, fx: 'boom' }])), /fx 不合法/);
+  assert.throws(() => S.validate(withFilm([{ ...shot, loc: 'bag' }])), /平面圖上的地點/, '不在平面圖上的地點');
+  assert.throws(() => S.validate(withFilm([{ ...shot, from: [120, 0] }])), /from 要是/);
+  assert.throws(() => S.validate(withFilm([{ ...shot, victimAt: 'archive' }])), /同一張平面圖/);
+});
+
+test('辦公室謀殺案：短片的時間都對得上真相時間線', () => {
+  const { film, timeline } = S.getScript('office-murder').truth;
+  for (const shot of film.filter(x => !x.lineup)) {
+    assert.ok(timeline.some(e => e.t.startsWith(shot.t)), `${shot.t} 不在時間線上`);
+  }
+});
+
 test('辦公室謀殺案：秘密獨立成段，不混在「你知道的事」或目標裡', () => {
   for (const r of S.getScript('office-murder').roles.filter(x => x.suspect)) {
     assert.ok(r.book.secret?.length && r.book.dig?.length, `${r.id} 要有 secret 與 dig`);
