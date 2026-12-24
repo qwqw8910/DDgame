@@ -35,7 +35,7 @@
         <!-- 我的推理：推理板＋筆記（電腦浮動視窗、手機底部面板，只存在自己的瀏覽器） -->
         <SmNotes v-if="phase !== 'lobby' && isPlayer" v-model="showNotes" :view="view" :my-id="myId" :sheet="!isDesktop" :storage-key="`sm-notes:${roomState.roomId}:${view?.gameNo ?? 0}`" />
 
-        <!-- 讀手冊前的故事前導（共同背景導讀） -->
+        <!-- 讀手冊前的故事前導：序章 → 序幕 -->
         <SmPrologue v-model="showPrologue" :script="view?.script" :role-id="view?.me?.roleId ?? ''" @done="markPrologueSeen" />
 
         <!-- 換幕過場 -->
@@ -117,9 +117,9 @@ import { useSmTabs } from '../composables/useSmTabs.js'
 import { useSmPrologue } from '../composables/useSmPrologue.js'
 import { useSmRoomSound } from '../composables/useSmRoomSound.js'
 import { useSmBoard, SM_BOARD } from '../composables/useSmBoard.js'
-import { STEP_LABELS, SM_SCRIPT } from '../data/constants.js'
+import { SM_SCRIPT } from '../data/constants.js'
 import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors.js'
-import { isPlaying, actShortTitle } from '../data/view.js'
+import { isPlaying, actShortTitle, stepLabel } from '../data/view.js'
 
 useSmTheme()
 const confirm = useConfirm()
@@ -171,7 +171,7 @@ const { showPrologue, markPrologueSeen } = useSmPrologue(view, () => roomState.r
 const headerProgress = computed(() => {
     const v = view.value
     if (!v || phase.value === 'lobby') return ''
-    if (phase.value === 'act') return `${actShortTitle(v, v.actIndex)}・${STEP_LABELS[v.step] ?? ''}`
+    if (phase.value === 'act') return `${actShortTitle(v, v.actIndex)}・${stepLabel(v)}`
     if (phase.value === 'reading') return '閱讀手冊'
     if (phase.value === 'vote') return '最終指認'
     return '真相'

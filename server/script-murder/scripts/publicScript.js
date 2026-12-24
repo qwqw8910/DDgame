@@ -23,6 +23,7 @@ function publicScript(s) {
     background: s.background ?? '',
     ambient: s.ambient ?? null, // 遊戲中的環境音（種類見 protocol 的 ambients）
     prologue: prologueOf(s),
+    opening: s.acts[0]?.narration ?? [], // 序幕旁白：接在序章後面、翻開手冊前看
     victim: s.victim ? { name: s.victim.name, aliases: s.victim.aliases ?? [], portrait: s.victim.portrait ?? null } : null,
     maps: s.maps ?? [],
     locations: s.locations ?? [],

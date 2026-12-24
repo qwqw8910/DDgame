@@ -28,6 +28,7 @@
 | 證詞版型（線索 D2）已截圖確認 | `SmEvidenceBody.vue` | — |
 | B2 推理板（勾選表、釘線索、每人一句話，只存在本機） | `SmBoard.vue`、`SmNotebook.vue`、`SmNotes.vue`、`SmPinMenu.vue`、`composables/useSmBoard.js` | 分支 `feat/script-murder-deduction-board` |
 | 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | #170 |
+| 開場順序：序章 → 序幕旁白 → 手冊 → 自我介紹（`script.opening`） | `SmPrologue.vue`、`data/narration.js`、`engine/brief.js` | 未送 PR |
 
 ## 必守規則
 

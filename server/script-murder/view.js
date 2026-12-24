@@ -100,7 +100,8 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     playerId: pid, roleId, online: online.has(pid), ready: !!game.ready[pid], bot: game.bots.includes(pid),
   }));
 
-  if (game.phase === 'act') view.narration = act.narration ?? [];
+  if (game.phase === 'reading') view.narration = view.script.opening; // 讀手冊時可以回頭看序幕
+  else if (game.phase === 'act') view.narration = act.narration ?? [];
   else if (game.phase === 'vote') view.narration = script.voteNarration ?? [];
   else if (reveal) view.narration = script.truth?.narration ?? [];
   else view.narration = [];

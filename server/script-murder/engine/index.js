@@ -3,7 +3,7 @@
 // ================================================================
 //  劇本殺 — 遊戲狀態機（純邏輯，不碰 socket）
 //
-//  lobby ─start─▶ reading ─▶ act[0..N]（brief → search → discuss → poll）─▶ vote ─▶ reveal
+//  lobby ─start─▶ reading（序章、序幕旁白、手冊）─▶ act[0..N]（brief → search → discuss → poll）─▶ vote ─▶ reveal
 //
 //  brief（劇情與必說）是一串依序進行的項目：本幕劇情 → 逐一公布本幕道具 → 依角色順序輪流發言。
 //  不倒數：由房主按「下一個」往下（nextBriefItem），輪到的真人也可以自己按「我說完了」。

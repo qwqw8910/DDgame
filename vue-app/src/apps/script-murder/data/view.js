@@ -1,6 +1,8 @@
 // 劇本殺 — 從視圖（sm:state）取常用資料；元件與 composable 都用這裡的，不要各自重寫
 // 視圖有哪些欄位見 server/script-murder/view.js
 
+import { STEP_LABELS } from './constants.js'
+
 // 遊戲進行中（讀手冊到最終指認）
 export const isPlaying = phase => ['reading', 'act', 'vote'].includes(phase)
 
@@ -10,6 +12,9 @@ export const suspectsOf = view => (view?.script?.roles ?? []).filter(r => r.susp
 
 // 幕名：「第一幕：命案現場」→「第一幕」
 export const actShortTitle = (view, i) => view?.script?.acts?.[i]?.title.split('：')[0] ?? ''
+
+// 目前步驟的名稱；序幕的「劇情與必說」只有輪流自我介紹
+export const stepLabel = view => (view?.actIndex === 0 && view.step === 'brief' ? '自我介紹' : STEP_LABELS[view?.step] ?? '')
 
 // 劇情與必說進行到的項目：{ kind: 'narration' | 'clue' | 'speak', … }；不在這個步驟時是 null
 export const briefItemOf = view => view?.brief?.items?.[view.brief.idx] ?? null

@@ -2,9 +2,9 @@
     <!-- 本幕劇情 -->
     <section v-if="view.narration?.length" :class="[tile, 'overflow-hidden']" :aria-labelledby="narrId">
         <img v-if="view.actImage" :src="assetUrl(view.script.id, view.actImage)" alt="" class="sm-act-image -mx-4 -mt-4 mb-3 block aspect-[2/1] w-[calc(100%+2rem)] max-w-none object-cover" />
-        <h3 :id="narrId" :class="sectionTitle">本幕劇情</h3>
+        <h3 :id="narrId" :class="sectionTitle">{{ heading }}</h3>
         <!-- 以 ①②③… 開頭的行排成編號清單 -->
-        <template v-for="(block, i) in narrationBlocks" :key="i">
+        <template v-for="(block, i) in blocks" :key="i">
             <ol v-if="block.list" class="m-0 mb-3 flex list-none flex-col gap-1.5 rounded-inset bg-fill p-3 last:mb-0">
                 <li v-for="(item, j) in block.items" :key="j" :class="[storyText, 'flex gap-2 text-lg']">
                     <span class="shrink-0 font-medium text-brand">{{ item.mark }}</span><span><SmText :text="item.text" /></span>
@@ -20,24 +20,15 @@ import { computed, useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import { tile, sectionTitle, storyText } from '../../data/ui.js'
 import { assetUrl } from '../../data/constants.js'
+import { narrationBlocks } from '../../data/narration.js'
+import { actShortTitle } from '../../data/view.js'
 
 const props = defineProps({ view: { type: Object, required: true } })
 const narrId = useId()
 
-// 劇情文字：連續以圈號開頭的行合成一個清單
-const MARK = /^([\u2460-\u2473])\s*/
-const narrationBlocks = computed(() => {
-    const out = []
-    for (const line of props.view.narration ?? []) {
-        const m = line.match(MARK)
-        if (!m) { out.push({ text: line }); continue }
-        const item = { mark: m[1], text: line.slice(m[0].length) }
-        const last = out[out.length - 1]
-        if (last?.list) last.items.push(item)
-        else out.push({ list: true, items: [item] })
-    }
-    return out
-})
+// 讀手冊時顯示的是序幕旁白，標題跟著用幕名
+const heading = computed(() => (props.view.phase === 'reading' ? actShortTitle(props.view, 0) : '本幕劇情'))
+const blocks = computed(() => narrationBlocks(props.view.narration))
 </script>
 
 <style scoped>

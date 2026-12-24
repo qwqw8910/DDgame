@@ -1,9 +1,9 @@
 // 劇本殺 — 進度列的內容：標題、提示、倒數、有哪些按鈕（畫面在 components/room/SmStageBar.vue）
 // 每個步驟的提示文字和按鈕規則都在這裡改
 import { computed } from 'vue'
-import { STEP_LABELS, EXTEND_MIN, FACTION_TEXT } from '../data/constants.js'
+import { EXTEND_MIN, FACTION_TEXT } from '../data/constants.js'
 import { primaryBtn, ghostBtn, smallBtn } from '../data/ui.js'
-import { roleName, briefItemOf, isMyTurn } from '../data/view.js'
+import { roleName, briefItemOf, isMyTurn, stepLabel } from '../data/view.js'
 
 /**
  * @param {object} props  view、now、isHost、myId（SmStageBar 的 props）
@@ -16,7 +16,7 @@ export function useStageBar(props, emit) {
 
     const eyebrow = computed(() => {
         if (v.value.phase === 'reading') return v.value.script.title
-        if (v.value.phase === 'act') return `${v.value.script.title}・${STEP_LABELS[v.value.step] ?? ''}`
+        if (v.value.phase === 'act') return `${v.value.script.title}・${stepLabel(v.value)}`
         if (v.value.phase === 'vote') return '最後一步'
         return '遊戲結束'
     })
@@ -53,13 +53,14 @@ export function useStageBar(props, emit) {
         }
         const who = roleName(v.value, it.roleId) // SmText 會補上扮演者暱稱
         if (it.bot) return host ? `輪到 ${who}。電腦不會發言，按「換下一位」繼續。` : `輪到 ${who}。電腦不會發言，等房主換下一位。`
-        return host ? `輪到 ${who} 發言。他說完會自己按，也可以按「換下一位」。` : `輪到 ${who} 發言，請大家聽他說。`
+        const doing = v.value.actIndex === 0 ? '自我介紹' : '發言'
+        return host ? `輪到 ${who} ${doing}。他說完會自己按，也可以按「換下一位」。` : `輪到 ${who} ${doing}，請大家聽他說。`
     })
     // 票數比別人多的角色（劇本的 voteWeight），例如「偵探有 2 票。」
     const extraVotes = computed(() => v.value.script.roles.filter(r => r.voteWeight > 1)
         .map(r => `${r.detective ? FACTION_TEXT.detective : r.name}有 ${r.voteWeight} 票。`).join(''))
     const hint = computed(() => {
-        if (v.value.phase === 'reading') return '慢慢讀，記住你這天做了什麼。讀完按準備，全員準備就開始。'
+        if (v.value.phase === 'reading') return '慢慢讀，記住你這天做了什麼。全員按「讀完了」，就開始自我介紹。'
         if (briefItem.value) return briefHint.value
         if (v.value.phase === 'act') return HINTS[v.value.step] ?? ''
         if (v.value.phase === 'vote') return `投給你認為的兇手。${extraVotes.value}全員投完就公布真相。`

@@ -1,21 +1,37 @@
 <template>
-    <!-- 讀手冊前的故事前導：共同背景整篇顯示，最後揭曉自己的角色，再翻開手冊 -->
+    <!-- 讀手冊前的故事前導，兩頁：序章（背景、死者、揭曉自己的角色）→ 序幕（案件旁白與規則），再翻開手冊 -->
     <Teleport to="body">
         <Transition name="sm-prologue">
             <div v-if="open" class="sm-on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-black text-white"
-                role="dialog" aria-modal="true" aria-labelledby="sm-prologue-title" @keydown.esc="finish">
+                role="dialog" aria-modal="true" aria-labelledby="sm-prologue-title" @keydown.esc="next">
                 <img v-if="cover" :src="cover" alt=""
                     class="sm-prologue-cover pointer-events-none absolute inset-0 size-full object-cover opacity-30" />
                 <!-- 遮罩要均勻壓暗：中段原本只有 40%，壓在封面亮處（窗戶、檯燈）的段落會比上下段落糊 -->
                 <div class="pointer-events-none absolute inset-0 bg-linear-to-b from-black/75 via-black/70 to-black/90" />
 
                 <div class="relative z-10 flex items-center justify-between gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))]">
-                    <span class="text-sm tracking-[0.3em] text-white">序章</span>
-                    <button type="button" class="min-h-10 cursor-pointer rounded-full border-0 bg-white/10 px-4 text-sm text-white hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
-                        @click="finish">跳過</button>
+                    <span class="text-sm tracking-[0.3em] text-white">{{ onOpening ? openingTitle : '序章' }}</span>
+                    <button v-if="!onOpening" type="button" class="min-h-10 cursor-pointer rounded-full border-0 bg-white/10 px-4 text-sm text-white hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
+                        @click="next">跳過</button>
                 </div>
 
-                <div class="relative z-10 mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col overflow-y-auto px-6 pb-6">
+                <!-- 序幕 -->
+                <div v-if="onOpening" key="opening" class="relative z-10 mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col overflow-y-auto px-6 pb-6">
+                    <h2 id="sm-prologue-title" class="sm-prologue-line m-0 mt-8 mb-8 text-center font-display text-3xl font-normal tracking-widest">
+                        {{ openingTitle }}
+                    </h2>
+                    <template v-for="(block, i) in opening" :key="i">
+                        <ol v-if="block.list" class="sm-prologue-line m-0 mb-5 flex list-none flex-col gap-3 rounded-tile border border-white/25 bg-black/75 p-5" :style="{ animationDelay: `${200 + i * 120}ms` }">
+                            <li v-for="item in block.items" :key="item.mark" class="sm-story flex gap-2 text-lg leading-relaxed text-white">
+                                <span class="shrink-0">{{ item.mark }}</span><span><SmText :text="item.text" /></span>
+                            </li>
+                        </ol>
+                        <p v-else class="sm-prologue-line sm-story m-0 mb-5 text-lg leading-loose text-white" :style="{ animationDelay: `${200 + i * 120}ms` }"><SmText :text="block.text" /></p>
+                    </template>
+                </div>
+
+                <!-- 序章 -->
+                <div v-else key="story" class="relative z-10 mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col overflow-y-auto px-6 pb-6">
                     <h2 id="sm-prologue-title" class="sm-prologue-line m-0 mt-8 mb-8 text-center font-display text-3xl font-normal tracking-widest">
                         {{ title }}
                     </h2>
@@ -41,8 +57,8 @@
                 </div>
 
                 <div class="relative z-10 flex flex-col items-center gap-2 px-6 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-                    <button type="button" :class="primaryBtn + ' w-full max-w-xs'" @click="finish">
-                        {{ role ? '翻開我的手冊' : '開始' }}
+                    <button type="button" :class="primaryBtn + ' w-full max-w-xs'" @click="next">
+                        {{ nextLabel }}
                     </button>
                 </div>
             </div>
@@ -51,10 +67,11 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
 import { assetUrl } from '../../data/constants.js'
+import { narrationBlocks } from '../../data/narration.js'
 import { primaryBtn } from '../../data/ui.js'
 
 const props = defineProps({
@@ -69,7 +86,18 @@ const cover = computed(() => (props.script?.cover ? assetUrl(props.script.id, pr
 const paragraphs = computed(() => props.script?.prologue ?? [])
 const role = computed(() => props.script?.roles?.find(r => r.id === props.roleId) ?? null)
 
-function finish() {
+// 序幕：劇本第 0 幕的旁白；沒寫就只有序章一頁
+const opening = computed(() => narrationBlocks(props.script?.opening))
+const openingTitle = computed(() => props.script?.acts?.[0]?.title ?? '序幕')
+const onOpening = ref(false)
+watch(open, (v) => { if (v) onOpening.value = false }) // 每次打開都從序章開始
+const nextLabel = computed(() => {
+    if (!onOpening.value && opening.value.length) return `進入${openingTitle.value}`
+    return role.value ? '翻開我的手冊' : '開始'
+})
+
+function next() {
+    if (!onOpening.value && opening.value.length) { onOpening.value = true; return }
     open.value = false
     emit('done')
 }
@@ -92,8 +120,9 @@ function finish() {
     to { transform: scale(1.15) translateY(-2%); }
 }
 
-.sm-prologue-enter-active, .sm-prologue-leave-active { transition: opacity 600ms ease; }
-.sm-prologue-enter-from, .sm-prologue-leave-to { opacity: 0; }
+/* 出現時直接蓋住（只有文字淡入），不然會先閃過後面的手冊；離開時才淡出 */
+.sm-prologue-leave-active { transition: opacity 600ms ease; }
+.sm-prologue-leave-to { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
     .sm-prologue-line, .sm-prologue-cover { animation: none; }
