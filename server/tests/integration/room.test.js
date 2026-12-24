@@ -459,7 +459,29 @@ describe('room:kick', () => {
     }
   });
 
-  test('踢人後人數低於 minPlayers → room:error (KICK_BELOW_MIN)', async () => {
+  test('等待室踢人不受 minPlayers 限制', async () => {
+    const host  = await connectClient();
+    const guest = await connectClient();
+    const roomId  = uuid().slice(0, 6).toUpperCase();
+    const guestId = uuid();
+
+    try {
+      host.emit('room:create', { roomId, nickname: 'H', playerId: uuid(), maxPlayers: 4, appId: 'test' });
+      await waitFor(host, 'room:join-ack');
+      guest.emit('room:join', { roomId, nickname: 'G', playerId: guestId });
+      await waitFor(guest, 'room:join-ack');
+      // 只有 2 人，踢 1 人 → 剩 1 < minPlayers(2)，但還沒開始
+      const kickedP = waitFor(guest, 'room:kicked');
+      host.emit('room:kick', { targetPlayerId: guestId });
+      await kickedP;
+      assert.equal(roomCache.getPlayers(roomId).length, 1);
+    } finally {
+      host.disconnect();
+      guest.disconnect();
+    }
+  });
+
+  test('遊戲進行中踢人後低於 minPlayers → room:error (KICK_BELOW_MIN)', async () => {
     const host  = await connectClient();
     const guest = await connectClient();
     const roomId  = uuid().slice(0, 6).toUpperCase();
@@ -471,6 +493,7 @@ describe('room:kick', () => {
       await waitFor(host, 'room:join-ack');
       guest.emit('room:join', { roomId, nickname: 'G', playerId: guestId });
       await waitFor(guest, 'room:join-ack');
+      roomCache.updateRoom(roomId, { status: 'playing' });
       // 只有 2 人，踢 1 人 → 剩 1 < minPlayers(2)
       const errP = waitFor(host, 'room:error');
       host.emit('room:kick', { targetPlayerId: guestId });

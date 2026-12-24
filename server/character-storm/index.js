@@ -488,6 +488,12 @@ function registerNamespace(io, db) {
     appId:      'character-storm',
     minPlayers: 2,
 
+    // 這款的進度只記在 game.status，不會更新 room.status
+    isWaiting(roomId) {
+      const game = getGame(roomId);
+      return !game || game.status === 'waiting';
+    },
+
     canJoinAsPlayer(roomId) {
       const game = getGame(roomId);
       if (!game || game.status === 'waiting' || game.status === 'finished') return true;

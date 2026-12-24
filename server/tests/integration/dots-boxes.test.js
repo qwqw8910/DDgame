@@ -153,3 +153,24 @@ test('進行中玩家離開 → 對手獲勝，觀戰者收到可入座通知', 
   assert.equal(a.view.winner, a.view.mySeat);
   await until(() => c.canJoin, 'spectator offered seat');
 });
+
+test('踢人：等待室可以踢到只剩房主，對局中不行', async () => {
+  const roomId = 'DBKICK';
+  const [a, b] = await makeRoom(roomId, ['ka', 'kb']);
+  let kicked = false;
+  let denied = null;
+  b.socket.on('room:kicked', () => { kicked = true; });
+  a.socket.on('room:error', e => { denied = e.code; });
+
+  emit(roomId, a, 'db:start');
+  await until(() => b.view.phase === 'playing', 'playing');
+  a.socket.emit('room:kick', { targetPlayerId: b.id });
+  await until(() => denied, 'kick denied');
+  assert.equal(denied, 'KICK_BELOW_MIN');
+  assert.equal(kicked, false);
+
+  emit(roomId, a, 'db:restart');
+  await until(() => b.view.phase === 'waiting', 'back to lobby');
+  a.socket.emit('room:kick', { targetPlayerId: b.id });
+  await until(() => kicked, 'kicked');
+});
