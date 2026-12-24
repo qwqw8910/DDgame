@@ -1,0 +1,100 @@
+# =====================================================
+#  PR 自動測試：後端單元、後端整合（分三組平行）、前端 build
+#  不需要任何 secret：整合測試用隨機 port 與假 DB。
+#  這些 job 要在 branch protection 設為 main 的必要檢查，失敗時才會擋住合併。
+# =====================================================
+
+name: Test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一個 PR 又推新 commit 時，取消還在跑的舊測試
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-unit:
+    name: 後端單元測試
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run test:unit
+
+  # 新增整合測試檔時，要加進下面其中一組（server-integration-coverage 會檢查有沒有漏）
+  server-integration:
+    name: 後端整合測試（${{ matrix.group }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: gem-td
+            files: gem-td
+          - group: party
+            files: same-word werewolf mountain-lodge
+          - group: others
+            files: room dots-boxes quoridor script-murder split-bill socket-guard
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: 執行測試
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          paths=()
+          for f in $FILES; do paths+=("tests/integration/$f.test.js"); done
+          node --test --test-force-exit --test-concurrency=1 "${paths[@]}"
+
+  server-integration-coverage:
+    name: 整合測試分組檢查
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 每個整合測試檔都要在分組裡
+        run: |
+          listed=$(sed -n 's/^ *files: //p' .github/workflows/test.yml | tr ' ' '\n' | sort)
+          actual=$(basename -s .test.js server/tests/integration/*.test.js | sort)
+          diff <(echo "$listed") <(echo "$actual")
+
+  web-build:
+    name: 前端 build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: vue-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: vue-app/package-lock.json
+      - run: npm ci
+      - run: npm run build

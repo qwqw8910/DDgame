@@ -642,5 +642,6 @@ onMounted(() => {
 onUnmounted(() => {
     clearTimeout(copiedTimer)
     clearTimeout(offlineTimer)
+    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>
