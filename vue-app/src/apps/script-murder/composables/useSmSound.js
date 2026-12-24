@@ -158,6 +158,17 @@ const SFX = {
         ;[146.8, 155.6, 220, 311.1].forEach((f, i) => tone(c, b, { freq: f, t0: 0.04, dur: 2.6 - i * 0.2, vol: 0.07, type: 'sawtooth', attack: 0.06 }))
         tone(c, b, { freq: 1244, t0: 0.05, dur: 1.8, vol: 0.03, type: 'sine', attack: 0.3 })
     },
+    // 輪到你發言：兩聲柔和的鐘（上行五度），提醒但不刺耳
+    turn: (c, b) => {
+        tone(c, b, { freq: 659.3, dur: 0.9, vol: 0.12, type: 'sine', attack: 0.01 })
+        tone(c, b, { freq: 987.8, t0: 0.16, dur: 1.1, vol: 0.1, type: 'sine', attack: 0.01 })
+        tone(c, b, { freq: 1975.5, t0: 0.16, dur: 0.5, vol: 0.02, type: 'sine', attack: 0.01 })
+    },
+    // 開票：一張票落下的輕響
+    ballot: (c, b) => {
+        burst(c, b, { dur: 0.06, vol: 0.16, filter: ['bandpass', 2400], q: 2 })
+        tone(c, b, { freq: [520, 440], dur: 0.12, vol: 0.06, type: 'triangle', attack: 0.002 })
+    },
     // 打開聲音時的確認音
     click: (c, b) => tone(c, b, { freq: [900, 600], dur: 0.06, vol: 0.12, type: 'triangle' }),
 }

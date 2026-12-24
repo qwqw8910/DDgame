@@ -31,6 +31,21 @@ test('劇本驗證：辦公室謀殺案通過，壞劇本會被擋', () => {
   const bad2 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
   bad2.clues[3].location = 'nowhere';
   assert.throws(() => S.validate(bad2), /不存在的地點/);
+  const bad3 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
+  bad3.clues[0].kind = 'video';
+  assert.throws(() => S.validate(bad3), /kind 不合法/);
+  const bad4 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
+  bad4.truth.timeline[1].loc = 'roof';
+  assert.throws(() => S.validate(bad4), /時間線 16:45 參照不存在的地點/);
+});
+
+test('線索卡帶文件種類與結構化欄位，給前端套版型', () => {
+  const s = S.getScript('office-murder');
+  assert.ok(s.clues.every(c => c.kind), '每張線索都標了 kind');
+  const phone = s.clues.find(c => c.id === 'L5D');
+  assert.equal(phone.kind, 'phone');
+  assert.equal(phone.rows.length, 3);
+  assert.ok(s.clues.find(c => c.id === 'L14').hand);
 });
 
 test('人物稱呼：辦公室謀殺案一律用全名；簡稱與「姓＋稱謂」沒登記在 aliases 會被抓出來，同一個稱呼不能指向兩個人', () => {
