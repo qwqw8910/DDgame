@@ -6,7 +6,7 @@
             @leave="goHome" @invite="copyLink">
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="state.players" :my-id="state.myPlayerId"
-                    :host-id="state.room?.host_player_id" :is-host="state.isHost" :trigger-class="btnClass"
+                    :host-id="state.room?.host_player_id" :is-host="state.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
@@ -103,6 +103,7 @@
             </div>
         </main>
 
+        <ConfirmDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -124,7 +125,9 @@ import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
 import { useToast } from '@/shared/composables/useToast.js'
 
 // 伺服器 start_game 的下限
@@ -142,6 +145,7 @@ const blocked = ref(null)
 const submittedAnswerLocal = ref(null)
 const revealAnimDone = ref(false)
 const { toast, showToast } = useToast()
+const confirm = useConfirm()
 
 // ── Socket ────────────────────────────────────────────────────────
 const {
@@ -255,7 +259,8 @@ function goLobby() {
     router.push('/game')
 }
 async function goHome() {
-    if (state.room?.status === 'playing' && !confirm('遊戲進行中，確定要離開房間嗎？')) return
+    if (state.room?.status === 'playing'
+        && !await confirm({ title: '確定要離開房間嗎？', message: '遊戲還在進行中。', confirmText: '離開', danger: true })) return
     await leaveRoom()
     goLobby()
 }

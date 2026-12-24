@@ -24,7 +24,7 @@
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => game.kickPlayer(id)" @transfer-host="id => game.transferHost(id)" />
             </template>
         </RoomHeader>
@@ -80,6 +80,7 @@
             </template>
         </main>
 
+        <ConfirmDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -89,12 +90,14 @@
 import { ref, computed, watch, provide } from 'vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
+import { useConfirm } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import { useMediaQuery } from '@/shared/composables/useMediaQuery.js'
 import { useNow } from '@/shared/composables/useNow.js'
@@ -119,6 +122,7 @@ import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors
 import { isPlaying, actShortTitle } from '../data/view.js'
 
 useSmTheme()
+const confirm = useConfirm()
 const game = useScriptMurder()
 const { state, roomState } = game
 
@@ -134,12 +138,12 @@ const now = useNow()
 const entry = useRoomEntry(game, {
     lobbyRoute: 'script-murder', roomRoute: 'script-murder-room',
     confirmLeave: () => !isPlaying(phase.value) || !isPlayer.value
-        || confirm('遊戲進行中離開，你的角色會變成離線，其他人聽不到你的必說。確定要離開嗎？'),
+        || confirm({ title: '確定要離開嗎？', message: '遊戲進行中離開，你的角色會變成離線，其他人聽不到你的必說。', confirmText: '離開', danger: true }),
 })
 const { roomCode, toast, needNickname, nicknameError, blocked } = entry
 
-function confirmAbort() {
-    if (confirm('要中止這一局嗎？所有人會回到大廳。')) game.restart()
+async function confirmAbort() {
+    if (await confirm({ title: '要中止這一局嗎？', message: '所有人會回到大廳。', confirmText: '中止', danger: true })) game.restart()
 }
 
 // ── 給子元件共用的資料 ────────────────────────────────────────────

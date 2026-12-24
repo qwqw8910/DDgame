@@ -12,7 +12,7 @@ import { APP_ID } from '../data/constants.js'
 const ixListeners = new Set()
 
 const client = createGameClient({
-  namespace: '/werewolf', prefix: 'ww', appId: APP_ID, defaultMaxPlayers: 6,
+  namespace: '/werewolf', prefix: 'ww', appId: APP_ID, defaultMaxPlayers: 9,
   syncOnResume: true, // 切回前景：索取最新視圖（背景期間可能漏掉事件）
   registerExtra(socket) { socket.on('ww:ix', ev => ixListeners.forEach(fn => fn(ev))) },
 })

@@ -19,13 +19,14 @@
 - [x] 階段 2：小型重複收成共用
   - [x] 後端：`GameError`、`shuffle`、測試用假 DB、房間 hooks 預設值
   - [x] 前端：Toast、深淺色切換、固定深色、音效開關按鈕、點外面／Esc 關閉
-- [ ] 階段 3：房間頁進出流程統一用 `useRoomEntry`
+- [x] 階段 3：房間頁進出流程統一用 `useRoomEntry`
   - [x] 點格棋（含原生 `confirm()` 換成 `ConfirmDialog`）
   - [x] 步步為營（`useRoomEntry` 加上 `onError`；棋盤快捷鍵在確認視窗開著時停用）
   - [x] 同詞相遇（`useRoomEntry` 加上選用的 `maxFromUrl`）
   - [x] 山中別館（`useRoomEntry` 加上選用的 `noticeMs`）
-  - [ ] 狼人殺
-  - [ ] 甜點守衛戰
+  - [x] 狼人殺（含原生 `confirm()` 換成 `ConfirmDialog`）
+  - [x] 甜點守衛戰（保留自己的外觀；`useRoomEntry` 加上重試與選用的 `toastMs`、`onNotice`）
+  - [x] 劇本殺、懂我再說的房間頁：原生 `confirm()` 換成 `ConfirmDialog`
 - [ ] 階段 4：狼人殺音效、CSS 搬移
 - [ ] 階段 5：三個舊 App 接上共用框架、拆大檔
 - [ ] 文件與規範（可隨時做）
@@ -101,7 +102,7 @@
 4. 山中別館、狼人殺
 5. 甜點守衛戰（有自己的暱稱畫面與重試按鈕，最後做；只共用流程，不套共用外觀）
 
-同時可以把房間頁的瀏覽器原生 `confirm()` 換成 `useConfirm` 與 `ConfirmDialog`：點格棋、步步為營、懂我再說、劇本殺、狼人殺還在用原生的。
+同時可以把房間頁的瀏覽器原生 `confirm()` 換成 `useConfirm` 與 `ConfirmDialog`：點格棋、步步為營、懂我再說、劇本殺、狼人殺原本用原生的。（已完成）
 
 玩家列表的踢出、移交房主也會跳原生 `confirm()`，搬的時候把 `useConfirm()` 傳給 `RoomPlayerPanel` 的 `confirm-fn`。
 
