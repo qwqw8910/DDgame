@@ -112,10 +112,7 @@
 
         <CharacterStormBankManager v-model="bankManagerOpen" @changed="loadThemes" />
 
-        <!-- Toast -->
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
 
         <!-- 伺服器冷啟動等待框 -->
         <Transition name="wakeup">
@@ -149,6 +146,9 @@ import CsMascot from '../components/CsMascot.vue'
 import CsVolumePanel from '../components/CsVolumePanel.vue'
 import CsIcon from '../components/CsIcon.vue'
 import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
+import { useTheme } from '@/shared/composables/useTheme.js'
 import '../styles/character-storm.css'
 
 const router = useRouter()
@@ -168,15 +168,7 @@ const HEALTH_TIMEOUT_MS = 5000
 const HEALTH_RETRY_INTERVAL_MS = 3000
 
 // 主題切換
-const isDark = ref(true)
-function toggleTheme() {
-    const html = document.documentElement
-    const isLight = html.getAttribute('data-theme') === 'light'
-    const next = isLight ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
+const { isDark, toggleTheme } = useTheme()
 
 const createNickname = ref('')
 const maxPlayers = ref(12)
@@ -194,14 +186,7 @@ const joinNicknameRef = ref(null)
 const joinCodeRef = ref(null)
 const hasRoomFromUrl = ref(false)
 
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
 
 // 暱稱在上、房間碼在下：從 URL 帶入房間碼時暱稱 Enter 直接加入
 function onJoinNicknameEnter() {
@@ -292,7 +277,6 @@ async function loadThemes() {
 
 onMounted(() => {
     warmUpServer()
-    isDark.value = document.documentElement.getAttribute('data-theme') !== 'light'
     loadThemes()
 
     const saved = getSavedNickname()

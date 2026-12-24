@@ -5,7 +5,7 @@
         <RoomHeader title="步步為營" :room-id="roomState.roomId" :progress="headerProgress"
             @leave="goHome" @invite="handleCopyLink">
             <template #actions="{ btnClass }">
-                <QdSoundButton :btn-class="btnClass" />
+                <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
@@ -132,9 +132,7 @@
             </template>
         </main>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -152,10 +150,12 @@ import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
+import RoomSoundButton from '@/shared/components/room/RoomSoundButton.vue'
 import QdBoard from '../components/QdBoard.vue'
 import QdPlayerCard from '../components/QdPlayerCard.vue'
-import QdSoundButton from '../components/QdSoundButton.vue'
 import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4 } from '../data/constants.js'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -167,7 +167,7 @@ const {
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useQuoridor()
 
-const { playSfx, haptic, startSfx, stopSfx } = useQuoridorSfx()
+const { playSfx, haptic, startSfx, stopSfx, isSfxMuted, toggleSfxMute } = useQuoridorSfx()
 
 // ── 按鈕樣式（照設計系統的膠囊按鈕寫法）─────────────────────────
 const btnBase = 'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full border-0 px-6 text-base font-medium transition-[background-color,scale,opacity] duration-150 ease-soft active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none'
@@ -179,13 +179,7 @@ const choiceClass = 'flex min-h-11 flex-col items-start gap-1 rounded-inset bord
 const playersLabelId = useId()
 
 // ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
 
 // ── 被拒的擋板（堵死路徑）閃紅 ────────────────────────────────────
 const denied = ref(null)
@@ -413,7 +407,6 @@ onMounted(() => {
 
 onUnmounted(() => {
     stopSfx()
-    clearTimeout(_toastTimer)
     clearTimeout(_deniedTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })

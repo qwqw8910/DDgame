@@ -17,7 +17,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useDismiss } from '@/shared/composables/useDismiss.js'
 import { useCharacterStormSfx } from '../composables/useCharacterStormSfx.js'
 import CsIcon from './CsIcon.vue'
 
@@ -26,6 +27,7 @@ defineProps({ buttonClass: { type: String, default: 'header-icon-btn' } })
 const { isSfxMuted, sfxVolume, toggleSfxMute, unlockSfx, playSfx } = useCharacterStormSfx()
 const open = ref(false)
 const rootRef = ref(null)
+useDismiss(open, rootRef)
 const percent = computed(() => Math.round(sfxVolume.value * 100))
 const audible = computed(() => !isSfxMuted.value && sfxVolume.value > 0)
 
@@ -34,17 +36,4 @@ function toggleOpen() {
     if (open.value) unlockSfx()
 }
 function previewSfx() { unlockSfx(); playSfx('click') }
-
-function onOutside(e) {
-    if (open.value && rootRef.value && !rootRef.value.contains(e.target)) open.value = false
-}
-function onKey(e) { if (e.key === 'Escape') open.value = false }
-onMounted(() => {
-    document.addEventListener('pointerdown', onOutside)
-    document.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', onOutside)
-    document.removeEventListener('keydown', onKey)
-})
 </script>

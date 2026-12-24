@@ -103,10 +103,7 @@
             </div>
         </main>
 
-        <!-- Toast -->
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -127,6 +124,8 @@ import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 
 // 伺服器 start_game 的下限
 const MIN_PLAYERS = 2
@@ -142,14 +141,7 @@ const pendingRoomId = ref((route.query.id || '').toString().toUpperCase())
 const blocked = ref(null)
 const submittedAnswerLocal = ref(null)
 const revealAnimDone = ref(false)
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
 
 // ── Socket ────────────────────────────────────────────────────────
 const {
@@ -235,7 +227,6 @@ onMounted(() => {
 onUnmounted(() => {
     document.removeEventListener('visibilitychange', handleVisibility)
     window.removeEventListener('beforeunload', handleBeforeUnload)
-    clearTimeout(_toastTimer)
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 

@@ -166,8 +166,6 @@
     color: var(--sb-ink);
     background: var(--sb-cream);
 }
-.sb-theme .theme-toggle,
-.sb-theme .header-icon-btn[title="切換主題"] { display: none; }
 
 .sb-theme .game-card {
     border-radius: 22px;

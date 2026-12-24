@@ -69,6 +69,7 @@ import ToolCard from '../components/ToolCard.vue'
 import { tools } from '@/apps/registry.js'
 import { usePwaInstall } from '@/shared/composables/usePwaInstall.js'
 import { warmUpServer } from '@/shared/api/config.js'
+import { useTheme } from '@/shared/composables/useTheme.js'
 
 // 以 tags 分組：含「多人」的放上面，其餘放下面
 const shelves = computed(() => [
@@ -86,19 +87,7 @@ function onInstall() {
     else showIosHint.value = !showIosHint.value
 }
 
-const isDark = ref(true)
+const { isDark, toggleTheme } = useTheme()
 
-onMounted(() => {
-    warmUpServer()
-    isDark.value = document.documentElement.getAttribute('data-theme') !== 'light'
-})
-
-function toggleTheme() {
-    const html = document.documentElement
-    const isLight = html.getAttribute('data-theme') === 'light'
-    const next = isLight ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
+onMounted(warmUpServer)
 </script>

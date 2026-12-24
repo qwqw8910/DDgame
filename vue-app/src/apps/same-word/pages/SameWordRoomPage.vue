@@ -5,7 +5,7 @@
         <RoomHeader title="同詞相遇" :room-id="roomState.roomId" :progress="headerProgress"
             @leave="goHome" @invite="handleCopyLink">
             <template #actions="{ btnClass }">
-                <SwSoundButton :btn-class="btnClass" />
+                <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
@@ -71,9 +71,7 @@
 
         <ConfirmDialog />
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -89,18 +87,20 @@ import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
+import RoomSoundButton from '@/shared/components/room/RoomSoundButton.vue'
 import SwLobbySettings from '../components/SwLobbySettings.vue'
 import SwPromptPhase from '../components/SwPromptPhase.vue'
 import SwRelayPhase from '../components/SwRelayPhase.vue'
 import SwResultBoard from '../components/SwResultBoard.vue'
 import SwRelayResult from '../components/SwRelayResult.vue'
 import SwRoundHistory from '../components/SwRoundHistory.vue'
-import SwSoundButton from '../components/SwSoundButton.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
 import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { preloadBadges, roundLabel, MIN_PLAYERS, DEFAULT_OPTIONS } from '../data/constants.js'
 import { primaryBtn } from '../data/ui.js'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -114,13 +114,7 @@ const {
 } = useSameWord()
 
 // ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
 watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); clearNotice() } })
 
 // ── 暱稱遮罩 ──────────────────────────────────────────────────────
@@ -165,7 +159,7 @@ const headerProgress = computed(() => {
 })
 
 // ── 音效：伺服器確認收下我的詞／段落時 ────────────────────────────
-const { playSfx, startSfx, stopSfx } = useSameWordSfx()
+const { playSfx, startSfx, stopSfx, isSfxMuted, toggleSfxMute } = useSameWordSfx()
 watch(view, (v, old) => {
     if (!v || !old) return
     const me = myId.value
@@ -236,7 +230,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-    clearTimeout(_toastTimer)
     stopSfx()
     disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })

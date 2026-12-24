@@ -176,9 +176,7 @@
         <!-- 輪到我發言：畫面邊緣閃一下 -->
         <div v-if="edgeFlash" class="pointer-events-none fixed inset-0 z-[60] animate-pulse shadow-[inset_0_0_0_6px_var(--color-lemon),inset_0_0_80px_var(--color-lemon)] motion-reduce:animate-none" aria-hidden="true"></div>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -209,6 +207,7 @@ import WolfLookPicker from '../components/WolfLookPicker.vue'
 import WolfPlayBar from '../components/WolfPlayBar.vue'
 import WolfGhostPanel from '../components/WolfGhostPanel.vue'
 import WolfResultBanner from '../components/WolfResultBanner.vue'
+import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import WolfMyIdentity from '../components/WolfMyIdentity.vue'
 import WolfTagPanel from '../components/WolfTagPanel.vue'

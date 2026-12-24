@@ -107,7 +107,7 @@ server/dots-boxes/gameLogic.js      純規則（幾何、分值、畫線、結�
 server/dots-boxes/index.js          Socket 轉接、房間 hooks
 server/tests/unit/dots-boxes/       規則單元測試
 server/tests/integration/dots-boxes.test.js   真 socket.io + 假 DB 的整局流程
-vue-app/src/apps/dots-boxes/        pages / components（DbBoard、DbScoreCard、DbSoundButton）/ composables / data
+vue-app/src/apps/dots-boxes/        pages / components（DbBoard、DbScoreCard）/ composables / data
 ```
 
 ## 6. 之後可以做
