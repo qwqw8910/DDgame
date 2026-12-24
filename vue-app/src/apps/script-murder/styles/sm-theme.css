@@ -55,6 +55,14 @@ html[data-app="script-murder"] {
     box-shadow: 0 0 0 1px var(--sm-paper-edge), 0 6px 18px rgb(0 0 0 / 0.35);
 }
 .sm-paper-body { font-family: 'Noto Serif TC', 'Songti TC', serif; }
+
+/* 故事內文（旁白、序章、必說、手冊、真相）：襯線字、行距放寬、略拉字距，像在讀小說；
+   系統提示維持無襯線字（--font-text），兩者一眼分開 */
+.sm-story {
+    font-family: var(--font-display);
+    line-height: 1.85;
+    letter-spacing: 0.02em;
+}
 .sm-paper-tag { font-family: 'Source Code Pro', 'SF Mono', ui-monospace, monospace; letter-spacing: 0.08em; }
 
 /* 印章：斜放、雙框、有點磨損 */

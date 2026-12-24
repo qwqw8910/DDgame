@@ -9,9 +9,9 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
                 <p class="m-0 text-sm text-ink-muted">{{ eyebrow }}</p>
-                <h2 class="m-0 font-display text-2xl font-normal text-ink">{{ title }}</h2>
+                <h2 :class="['m-0 text-2xl text-ink', titleFont]">{{ title }}</h2>
             </div>
-            <p v-if="remaining !== null" class="m-0 font-display text-3xl tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
+            <p v-if="remaining !== null" class="m-0 font-text text-3xl font-medium tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
                 role="timer" :aria-label="`剩餘 ${remainingText}`">{{ remainingText }}</p>
         </div>
         <p v-if="hint" class="m-0 text-base leading-relaxed text-ink-muted" aria-live="polite"><SmText :text="hint" /></p>
@@ -27,12 +27,12 @@
     <div v-else-if="layout === 'info'" class="flex min-w-0 flex-1 items-center gap-4" aria-label="目前進度">
         <div class="min-w-0 flex-1">
             <p class="m-0 truncate leading-snug">
-                <span class="font-display text-lg text-ink">{{ title }}</span>
+                <span :class="['text-lg text-ink', titleFont]">{{ title }}</span>
                 <span class="ml-2 text-base text-ink-muted">{{ eyebrow }}</span>
             </p>
             <p v-if="hint" class="m-0 truncate text-base leading-snug text-ink-muted" :title="hint" aria-live="polite"><SmText :text="hint" /></p>
         </div>
-        <p v-if="remaining !== null" class="m-0 shrink-0 font-display text-2xl tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
+        <p v-if="remaining !== null" class="m-0 shrink-0 font-text text-2xl font-medium tabular-nums" :class="remaining <= 30 ? 'text-brand' : 'text-ink'"
             role="timer" :aria-label="`剩餘 ${remainingText}`">{{ remainingText }}</p>
     </div>
 
@@ -77,6 +77,9 @@ const title = computed(() => {
     if (v.value.phase === 'vote') return '最終指認'
     return '真相'
 })
+
+// 幕名是故事（襯線字）；「閱讀你的角色手冊」「最終指認」是系統指示（無襯線字）
+const titleFont = computed(() => (v.value.phase === 'act' ? 'font-display font-normal' : 'font-text font-semibold'))
 
 const HINTS = {
     brief: '看完劇情後，依序說出你這一幕的「必說」。大家都說完就按準備。',

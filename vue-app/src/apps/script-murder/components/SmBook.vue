@@ -16,7 +16,7 @@
             <!-- 這一幕要做的事：依幕次切換（序幕、第一幕、第二幕…，只列已解鎖的） -->
             <section :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="`${uid}-act`">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                    <h3 :id="`${uid}-act`" class="m-0 font-display text-xl font-normal text-ink">這一幕要做的事</h3>
+                    <h3 :id="`${uid}-act`" :class="labelTitle">這一幕要做的事</h3>
                     <span v-if="myTurn && selected === currentAct" class="shrink-0 rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">輪到你了</span>
                 </div>
                 <div class="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="幕次">
@@ -36,7 +36,7 @@
                         <span class="text-sm text-ink-muted">{{ mustHint?.note }}</span>
                     </div>
                     <ul class="mt-2 mb-0 mx-0 flex list-none flex-col gap-2 p-0">
-                        <li v-for="(line, i) in book.mustSay[selected] ?? []" :key="i" class="text-lg leading-relaxed text-ink"><SmText :text="line" /></li>
+                        <li v-for="(line, i) in book.mustSay[selected] ?? []" :key="i" :class="[storyText, 'text-lg']"><SmText :text="line" /></li>
                     </ul>
                 </template>
             </section>
@@ -44,7 +44,7 @@
             <section v-for="sec in sections" :key="sec.key" :class="tile" :aria-labelledby="`${uid}-${sec.key}`">
                 <div class="flex items-center gap-2">
                     <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <h3 :id="`${uid}-${sec.key}`" class="m-0 font-display text-xl font-normal text-ink">{{ sec.title }}</h3>
+                        <h3 :id="`${uid}-${sec.key}`" :class="labelTitle">{{ sec.title }}</h3>
                         <!-- 能不能說：標籤＋下方註解，見 data/bookHints.js -->
                         <span v-if="sec.hint" :class="['shrink-0 rounded-full px-2.5 py-0.5 text-sm leading-snug font-medium', sec.hint.cls]">{{ sec.hint.label }}</span>
                     </div>
@@ -52,10 +52,10 @@
                 <p v-if="sec.hint?.note" class="mt-1 mb-0 text-sm leading-relaxed text-ink-muted">{{ sec.hint.note }}</p>
                 <ul v-if="sec.list" class="mt-2 mb-0 mx-0 flex list-none flex-col gap-2 p-0">
                     <li v-for="(line, i) in sec.lines" :key="i"
-                        class="text-base leading-relaxed text-ink"><SmText :text="line" /></li>
+                        :class="lineClass(sec)"><SmText :text="line" /></li>
                 </ul>
                 <p v-for="(line, i) in (sec.list ? [] : sec.lines)" :key="i"
-                    class="mt-2 mb-0 text-base leading-relaxed text-ink"><SmText :text="line" /></p>
+                    :class="['mt-2 mb-0', lineClass(sec)]"><SmText :text="line" /></p>
             </section>
         </template>
     </div>
@@ -64,7 +64,7 @@
 <script setup>
 import { computed, ref, watch, useId } from 'vue'
 import SmText from './SmText.vue'
-import { tile } from '../data/ui.js'
+import { tile, labelTitle, storyText } from '../data/ui.js'
 import { sectionHint } from '../data/bookHints.js'
 
 const props = defineProps({
@@ -99,14 +99,17 @@ const myTurn = computed(() => {
     return it?.kind === 'speak' && it.playerId === props.myId
 })
 
+const lineClass = sec => (sec.story ? [storyText, 'text-base'] : 'text-base leading-relaxed text-ink')
+
 // 角色手冊的固定段落（必說在上面的「這一幕要做的事」）
 const sections = computed(() => {
     const b = book.value
     if (!b) return []
     const out = []
-    out.push({ key: 'intro', title: '你是誰', lines: [b.intro] })
-    if (b.knowledge.length) out.push({ key: 'know', title: '你知道的事', lines: b.knowledge, list: true })
-    if (b.memory.length) out.push({ key: 'mem', title: '你這天的記憶', lines: b.memory, list: true })
+    // story：角色自己的故事（襯線字）；其餘是給玩家的遊戲指引（無襯線字）
+    out.push({ key: 'intro', title: '你是誰', lines: [b.intro], story: true })
+    if (b.knowledge.length) out.push({ key: 'know', title: '你知道的事', lines: b.knowledge, list: true, story: true })
+    if (b.memory.length) out.push({ key: 'mem', title: '你這天的記憶', lines: b.memory, list: true, story: true })
     if (b.advice.length) out.push({ key: 'adv', title: '給你的建議', lines: b.advice, list: true })
     const goal = [].concat(b.goal ?? []).filter(Boolean) // 一個元素一段
     if (goal.length) out.push({ key: 'goal', title: '你的目標', lines: goal })

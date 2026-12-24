@@ -39,6 +39,7 @@ import { ref, computed, watch, onMounted, inject } from 'vue'
 import SmText from './SmText.vue'
 import { assetUrl, SM_SCRIPT } from '../data/constants.js'
 import { smallBtn } from '../data/ui.js'
+import { useSmSound } from '../composables/useSmSound.js'
 
 const props = defineProps({
     clue: { type: Object, required: true },
@@ -73,7 +74,13 @@ const meta = computed(() => {
 })
 
 // 剛翻到時播翻面＋蓋章：從「沒有內容」變成「有內容」的那一下
+// 同時配上翻紙聲（只有自己看得到內容時才會發生，不會洩漏別人翻了什麼）
+const { play } = useSmSound()
 const flipping = ref(false)
-watch(() => !!props.clue.text, (now, before) => { if (now && !before) flipping.value = true })
-onMounted(() => { if (props.animateIn && props.clue.text) flipping.value = true })
+function flip() {
+    flipping.value = true
+    play('paper')
+}
+watch(() => !!props.clue.text, (now, before) => { if (now && !before) flip() })
+onMounted(() => { if (props.animateIn && props.clue.text) flip() })
 </script>

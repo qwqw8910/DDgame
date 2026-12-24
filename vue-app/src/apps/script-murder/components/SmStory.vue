@@ -26,22 +26,22 @@
             <!-- 以 ①②③… 開頭的行排成編號清單 -->
             <template v-for="(block, i) in narrationBlocks" :key="i">
                 <ol v-if="block.list" class="m-0 mb-3 flex list-none flex-col gap-1.5 rounded-inset bg-fill p-3 last:mb-0">
-                    <li v-for="(item, j) in block.items" :key="j" class="flex gap-2 text-lg leading-relaxed text-ink">
+                    <li v-for="(item, j) in block.items" :key="j" :class="[storyText, 'flex gap-2 text-lg']">
                         <span class="shrink-0 font-medium text-brand">{{ item.mark }}</span><span><SmText :text="item.text" /></span>
                     </li>
                 </ol>
-                <p v-else class="m-0 mb-2 text-lg leading-relaxed text-ink last:mb-0"><SmText :text="block.text" /></p>
+                <p v-else :class="[storyText, 'm-0 mb-3 text-lg last:mb-0']"><SmText :text="block.text" /></p>
             </template>
         </section>
 
         <!-- 本幕必說 -->
         <section v-if="showMustSay && myMustSay.length" :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="mustId">
             <div class="mb-2 flex items-center justify-between gap-2">
-                <h3 :id="mustId" class="m-0 font-display text-xl font-normal text-ink">你這一幕必說</h3>
+                <h3 :id="mustId" :class="labelTitle">你這一幕必說</h3>
                 <span v-if="myTurn" class="rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">輪到你了</span>
             </div>
             <ul class="m-0 flex list-none flex-col gap-2 p-0">
-                <li v-for="(line, i) in myMustSay" :key="i" class="text-lg leading-relaxed text-ink"><SmText :text="line" /></li>
+                <li v-for="(line, i) in myMustSay" :key="i" :class="[storyText, 'text-lg']"><SmText :text="line" /></li>
             </ul>
         </section>
 
@@ -84,7 +84,7 @@ import SmText from './SmText.vue'
 import SmVote from './SmVote.vue'
 import SmClueCard from './SmClueCard.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
-import { tile, sectionTitle } from '../data/ui.js'
+import { tile, sectionTitle, labelTitle, storyText } from '../data/ui.js'
 
 const props = defineProps({
     view: { type: Object, required: true },

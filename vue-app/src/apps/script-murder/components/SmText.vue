@@ -5,7 +5,7 @@
     <template v-for="(p, i) in parts" :key="i">
         <template v-if="p.color">
             <span :class="p.mark ? 'sm-mark font-bold' : 'font-medium'" :style="{ color: `var(--sm-${p.color})` }" :title="p.who || undefined">{{ p.text }}</span>
-            <span v-if="p.nick" :class="['text-[0.85em] font-normal opacity-70', p.mark && 'sm-mark']">（{{ p.nick }}）</span>
+            <span v-if="p.nick" :class="['font-text text-[0.85em] font-normal tracking-normal opacity-70', p.mark && 'sm-mark']">（{{ p.nick }}）</span>
         </template>
         <strong v-else-if="p.mark" class="sm-mark">{{ p.text }}</strong>
         <template v-else>{{ p.text }}</template>
