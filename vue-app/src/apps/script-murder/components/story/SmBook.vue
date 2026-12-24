@@ -110,11 +110,14 @@ const sections = computed(() => {
     const out = []
     // story：角色自己的故事（襯線字）；其餘是給玩家的遊戲指引（無襯線字）
     out.push({ key: 'intro', title: '你是誰', lines: [b.intro], story: true })
+    if (b.secret.length) out.push({ key: 'secret', title: '你的秘密', lines: b.secret, list: true, story: true })
     if (b.knowledge.length) out.push({ key: 'know', title: '你知道的事', lines: b.knowledge, list: true, story: true })
+    if (b.ability.length) out.push({ key: 'ability', title: '你的能力', lines: b.ability, list: true })
     if (b.memory.length) out.push({ key: 'mem', title: '你這天的記憶', lines: b.memory, list: true, story: true })
     if (b.advice.length) out.push({ key: 'adv', title: '給你的建議', lines: b.advice, list: true })
     const goal = [].concat(b.goal ?? []).filter(Boolean) // 一個元素一段
     if (goal.length) out.push({ key: 'goal', title: '你的目標', lines: goal })
+    if (b.dig.length) out.push({ key: 'dig', title: '你要挖的', lines: b.dig, list: true })
     const killer = faction.value === 'killer'
     for (const sec of out) sec.hint = sectionHint(sec.key, killer, b.hints)
     return out

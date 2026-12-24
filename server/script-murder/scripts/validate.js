@@ -8,6 +8,8 @@ const P = require('../../protocol/script-murder.json');
 const FACTIONS = new Set(['innocent', 'killer', 'detective']);
 // 線索的文件種類（前端版型）：物品、報告、手機、紀錄表、手寫、照片、證詞、平面圖
 const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map']);
+// 手冊的選填段落，有寫就必須是非空字串陣列
+const BOOK_LISTS = ['secret', 'knowledge', 'ability', 'memory', 'advice', 'dig'];
 const IMAGE_FILE = /^[\w.-]+\.(webp|png|jpg)$/;
 
 const isTextList = v => Array.isArray(v) && v.every(t => typeof t === 'string' && t);
@@ -37,6 +39,7 @@ function checkRoles(s, fail) {
     if (r.portrait != null && !IMAGE_FILE.test(r.portrait)) fail(`角色 ${r.id} 的 portrait 要是圖檔名`);
     const g = r.book.goal;
     if (g != null && typeof g !== 'string' && !isTextList(g)) fail(`角色 ${r.id} 的 goal 必須是字串或非空字串陣列`);
+    for (const k of BOOK_LISTS) if (r.book[k] != null && !isTextList(r.book[k])) fail(`角色 ${r.id} 的 ${k} 必須是非空字串陣列`);
     if (r.aliases != null && !isTextList(r.aliases)) fail(`角色 ${r.id} 的 aliases 必須是非空字串陣列`);
   }
   if (s.roles.filter(r => r.faction === 'killer').length !== 1) fail('必須恰好一名兇手');
