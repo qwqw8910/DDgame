@@ -1,0 +1,97 @@
+<template>
+    <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。
+         只在「遊戲中真的換幕」時出現，重新整理、斷線重連不會重播 -->
+    <Teleport to="body">
+        <Transition name="sm-curtain">
+            <div v-if="card" class="sm-on-dark fixed inset-0 z-40 grid cursor-pointer place-items-center overflow-hidden bg-black px-6 text-white"
+                role="status" aria-live="assertive" @click="close">
+                <img v-if="cover" :src="cover" alt="" class="sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover opacity-15" />
+                <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,black_85%)]" />
+                <div class="relative z-10 flex flex-col items-center text-center">
+                    <p class="sm-curtain-in m-0 text-sm tracking-[0.5em] text-white/55" style="animation-delay: 150ms">{{ card.eyebrow }}</p>
+                    <h2 class="sm-curtain-in m-0 mt-4 font-display text-5xl font-normal tracking-[0.25em] max-sm:text-4xl" style="animation-delay: 300ms">
+                        {{ card.title }}
+                    </h2>
+                    <span class="sm-curtain-line mt-6 block h-px w-48 bg-[#D9584E]" />
+                    <p v-if="card.subtitle" class="sm-curtain-in m-0 mt-6 font-display text-2xl tracking-[0.15em] text-white/85 max-sm:text-xl" style="animation-delay: 700ms">
+                        {{ card.subtitle }}
+                    </p>
+                </div>
+            </div>
+        </Transition>
+    </Teleport>
+</template>
+
+<script setup>
+import { ref, computed, watch, onUnmounted } from 'vue'
+import { assetUrl } from '../data/constants.js'
+
+const props = defineProps({
+    view: { type: Object, default: null },
+})
+
+const HOLD_MS = 2800
+const card = ref(null)
+const cover = computed(() => (props.view?.script?.cover ? assetUrl(props.view.script.id, props.view.script.cover) : ''))
+
+// 目前所在的「段落」：序幕、第 N 幕、最終指認、真相
+const segment = computed(() => {
+    const v = props.view
+    if (!v) return null
+    return v.phase === 'act' ? `${v.gameNo}|act|${v.actIndex}` : `${v.gameNo}|${v.phase}`
+})
+
+function cardFor(v) {
+    const title = v.script?.title ?? ''
+    if (v.phase === 'act') {
+        const [head, sub] = (v.script?.acts?.[v.actIndex]?.title ?? '').split('：')
+        return { eyebrow: title, title: head, subtitle: sub ?? '' }
+    }
+    if (v.phase === 'vote') return { eyebrow: title, title: '最終指認', subtitle: '誰是兇手' }
+    if (v.phase === 'reveal') return { eyebrow: title, title: '真相', subtitle: '' }
+    return null
+}
+
+let timer = null
+function close() {
+    clearTimeout(timer)
+    card.value = null
+}
+// 第一次拿到視圖（剛進房、重新整理）只記下目前段落，不播
+watch(segment, (now, before) => {
+    if (!now || !before || now === before) return
+    const next = cardFor(props.view)
+    if (!next) { close(); return }
+    card.value = next
+    clearTimeout(timer)
+    timer = setTimeout(close, HOLD_MS)
+})
+onUnmounted(() => clearTimeout(timer))
+</script>
+
+<style scoped>
+.sm-curtain-in { animation: sm-curtain-in 900ms ease-out both; }
+.sm-curtain-line { animation: sm-curtain-line 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 500ms both; transform-origin: center; }
+.sm-curtain-cover { animation: sm-curtain-drift 4s ease-out both; }
+
+@keyframes sm-curtain-in {
+    from { opacity: 0; transform: translateY(10px); filter: blur(6px); letter-spacing: 0.5em; }
+    to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes sm-curtain-line {
+    from { transform: scaleX(0); opacity: 0; }
+    to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes sm-curtain-drift {
+    from { transform: scale(1.12); }
+    to { transform: scale(1.02); }
+}
+
+.sm-curtain-enter-active { transition: opacity 400ms ease; }
+.sm-curtain-leave-active { transition: opacity 700ms ease; }
+.sm-curtain-enter-from, .sm-curtain-leave-to { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    .sm-curtain-in, .sm-curtain-line, .sm-curtain-cover { animation: none; }
+}
+</style>

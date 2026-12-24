@@ -1,0 +1,103 @@
+/* ── 劇本殺主題：黑色電影風（暖黑底、米白字、血紅主色、標題改襯線字） ──
+   由 useSmTheme 在 <html> 設 data-app="script-murder"（Teleport 到 body 的彈窗也吃得到），離開頁面即還原。
+   只覆寫設計系統 v2 的 token，元件不用改。對比度（WCAG）寫在每行註解。 */
+html[data-app="script-murder"] {
+    --color-canvas: #0D0B0A;       /* 頁面底 */
+    --color-raised: #181412;       /* 卡片底 */
+    --color-fill: #241E1B;         /* 標籤底、hover 底 */
+    --color-hairline: #2F2724;     /* 描邊（非文字） */
+    --color-ink: #EDE6DC;          /* 主要文字 15.8:1 on raised */
+    --color-ink-muted: #B0A598;    /* 次要文字 7.6:1 on raised */
+    --color-ink-faint: #978B7E;    /* 輔助文字 5.5:1 on raised、4.8:1 on fill */
+    --color-brand: #D9584E;        /* 血紅：主要按鈕、選中 */
+    --color-brand-ink: #E5675C;    /* 主色文字 5.9:1 on canvas */
+    --color-on-brand: #170F0D;     /* 主色上的文字 5.0:1 */
+    --color-brand-soft: rgba(217, 88, 78, 0.14);
+    --font-display: 'Noto Serif TC', 'Songti TC', serif;
+    --shadow-tile: 0 0 0 1px var(--color-hairline), inset 0 1px 0 rgb(255 240 220 / 0.03);
+    --shadow-tile-hover: 0 0 0 1px #4A3D37, 0 8px 24px rgb(0 0 0 / 0.45);
+
+    /* 物證紙張 */
+    --sm-paper: #E8DFCE;
+    --sm-paper-edge: #CFC3AD;
+    --sm-paper-ink: #2A211B;       /* 13.1:1 on paper */
+    --sm-paper-muted: #5E5246;     /* 6.0:1 on paper */
+    --sm-stamp: #A3271F;           /* 印章紅 5.6:1 on paper */
+}
+
+/* 房間底：四角暗角＋極淡的紙紋雜訊，讓畫面不是一片平塗 */
+.sm-room {
+    background-color: var(--color-canvas);
+    background-image:
+        radial-gradient(ellipse at 50% 0%, rgb(217 88 78 / 0.06), transparent 60%),
+        radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-attachment: fixed;
+}
+
+/* ── 物證卡（紙張） ── */
+.sm-paper {
+    /* 紙上改用淺色主題的角色名稱色（700 色階，對紙張皆 > 4.5:1） */
+    --sm-c0: #0369A1; --sm-c1: #A21CAF; --sm-c2: #92400E; --sm-c3: #047857;
+    --sm-c4: #6D28D9; --sm-c5: #C2410C; --sm-c6: #0F766E; --sm-c7: #3F6212;
+    --sm-victim: #B91C1C;
+    --sm-mark: #B91C1C; --sm-mark-bg: rgb(185 28 28 / 0.1);
+
+    position: relative;
+    overflow: hidden;
+    color: var(--sm-paper-ink);
+    background-color: var(--sm-paper);
+    background-image:
+        linear-gradient(transparent 0 calc(100% - 1px), rgb(42 33 27 / 0.06) 0),
+        radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.35), transparent 60%),
+        radial-gradient(ellipse at 90% 100%, rgb(120 90 50 / 0.12), transparent 55%);
+    background-size: 100% 1.75em, 100% 100%, 100% 100%;
+    box-shadow: 0 0 0 1px var(--sm-paper-edge), 0 6px 18px rgb(0 0 0 / 0.35);
+}
+.sm-paper-body { font-family: 'Noto Serif TC', 'Songti TC', serif; }
+.sm-paper-tag { font-family: 'Source Code Pro', 'SF Mono', ui-monospace, monospace; letter-spacing: 0.08em; }
+
+/* 印章：斜放、雙框、有點磨損 */
+.sm-stamp {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.75rem;
+    transform: rotate(-9deg);
+    padding: 0.1rem 0.55rem;
+    border: 2px solid currentColor;
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+    color: var(--sm-stamp);
+    font-family: 'Noto Serif TC', 'Songti TC', serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    opacity: 0.82;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+}
+
+/* 剛翻到：卡片翻面＋印章蓋下去 */
+.sm-flip { animation: sm-flip 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 50% 50%; }
+.sm-flip .sm-stamp { animation: sm-stamp 420ms cubic-bezier(0.3, 1.6, 0.5, 1) 520ms both; }
+@keyframes sm-flip {
+    0% { transform: perspective(900px) rotateY(-90deg); filter: brightness(1.6); }
+    60% { filter: brightness(1.15); }
+    100% { transform: perspective(900px) rotateY(0); filter: none; }
+}
+@keyframes sm-stamp {
+    from { transform: rotate(-9deg) scale(2.2); opacity: 0; }
+    to { transform: rotate(-9deg) scale(1); opacity: 0.82; }
+}
+
+/* 還沒調查的卡：封起來的證物袋 */
+.sm-sealed {
+    background-color: var(--color-fill);
+    background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgb(255 240 220 / 0.025) 10px 20px);
+    box-shadow: inset 0 0 0 1px var(--color-hairline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sm-flip, .sm-flip .sm-stamp { animation: none; }
+}

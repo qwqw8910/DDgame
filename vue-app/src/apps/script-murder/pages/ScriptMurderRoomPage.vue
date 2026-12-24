@@ -1,5 +1,5 @@
 <template>
-    <div class="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-canvas font-text text-ink pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div class="sm-room relative flex h-[100dvh] w-full flex-col overflow-hidden bg-canvas font-text text-ink pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="desktopGame ? '' : headerProgress" :wide="desktopGame"
@@ -36,6 +36,9 @@
 
         <!-- 讀手冊前的故事前導（共同背景導讀） -->
         <SmPrologue v-model="showPrologue" :script="view?.script" :role-id="view?.me?.roleId ?? ''" @done="markPrologueSeen" />
+
+        <!-- 換幕過場 -->
+        <SmActCurtain :view="view" />
 
         <!-- 載入中 -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -200,8 +203,10 @@ import SmReveal from '../components/SmReveal.vue'
 import SmGuideModal from '../components/SmGuideModal.vue'
 import SmPrologue from '../components/SmPrologue.vue'
 import SmNotes from '../components/SmNotes.vue'
+import SmActCurtain from '../components/SmActCurtain.vue'
+import { useSmTheme } from '../composables/useSmTheme.js'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
-import { STEP_LABELS } from '../data/constants.js'
+import { STEP_LABELS, SM_SCRIPT } from '../data/constants.js'
 import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors.js'
 import { primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 
@@ -214,6 +219,7 @@ const {
     clearError, clearNotice, disconnect, copyInviteLink,
     kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
 } = useScriptMurder()
+useSmTheme()
 
 
 const TABS = [
@@ -264,6 +270,8 @@ const view = computed(() => state.view)
 provide(SM_NAMES, computed(() => buildNameIndex(view.value?.script)))
 // 角色 → 扮演者暱稱：文字裡提到角色時補上誰演的
 provide(SM_CAST, computed(() => buildCast(view.value, roomState.myPlayerId)))
+// 線索卡要用的地點、幕次名稱
+provide(SM_SCRIPT, computed(() => view.value?.script ?? null))
 const showGuide = ref(false)
 
 // ── 故事前導：每局進入閱讀階段時跳一次；看過就記在 sessionStorage，重新整理不會再跳 ──
