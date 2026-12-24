@@ -103,7 +103,7 @@ vue-app/src/
 │   └── index.js                   ← 建立 router（路由表來自 apps/registry.js）、chunk 失效自動重載
 ├── assets/
 │   ├── main.css                   ← Tailwind 4 入口：只依序 @import styles/ 底下的分檔（見下一節）
-│   └── styles/                    ← tokens、base、keyframes、components-*、lodge-theme、gem-td、pwa
+│   └── styles/                    ← 全站共用：tokens、base、keyframes、components-*、gravity-run、pwa
 ├── App.vue                        ← 根元件（只放 <RouterView />）
 └── main.js                        ← app 初始化
 ```
@@ -114,7 +114,10 @@ vue-app/src/
 
 專案全面採用 Tailwind CSS 4（`@tailwindcss/vite` 插件），唯一樣式入口是 `vue-app/src/assets/main.css`，
 它只負責依序 `@import` `assets/styles/` 底下的分檔（順序就是覆蓋順序，不要隨意調整）。下文提到「`main.css` 的 `@theme`」
-指的是 `styles/tokens.css`，「`@layer components`」指的是 `styles/components-*.css` 與 `styles/gem-td.css`。
+指的是 `styles/tokens.css`，「`@layer components`」指的是 `styles/components-*.css`。
+
+遊戲專屬的 CSS 放在 `apps/<id>/styles/`，由該 App 的頁面（或主題 composable）`import`，進入那個遊戲才會下載；
+`main.css` 的內容每個人都會下載。獨立的 CSS 檔要用 `@apply` 時，開頭加 `@reference "../../../assets/main.css";`。
 
 - **禁止使用 `<style scoped>`**：所有樣式一律用 Tailwind utility class 直接寫在 template 上。
 - **設計 token**：顏色、字體家族定義在 `main.css` 的 `@theme` 區塊（如 `--color-neon-rose`、`--color-heading`、`--font-sans`），Tailwind 會自動產生對應的 `bg-*`／`text-*`／`border-*` utility class。新增顏色 token 時，避免把顏色用途的字重複塞進 token 名稱裡（例如不要命名成 `--color-bg-card`，因為那會產生 `bg-bg-card` 這種多餘前綴的 class；改用 `--color-card`，對應 `bg-card`）。

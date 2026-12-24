@@ -58,6 +58,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import '../styles/gem-td.css'
 import { getOrCreatePlayerId, getSavedNickname, saveNickname, generateRoomId } from '@/shared/data/identity.js'
 import { warmUpServer } from '@/shared/api/config.js'
 import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'

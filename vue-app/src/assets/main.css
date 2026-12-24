@@ -2,16 +2,15 @@
 
 /*
  * 全站樣式入口：依序匯入 styles/ 底下的分檔（順序就是原本單一檔案的順序，不要隨意調整，
- * 後面的規則會覆蓋前面的）。新的遊戲樣式優先寫在元件或該 App 自己的 css，不要再往這裡堆。
+ * 後面的規則會覆蓋前面的）。遊戲專屬樣式放在該 App 的 styles/ 由頁面匯入，不要往這裡堆：
+ * 這裡的內容每個人打開網站都會下載。
  *
  *   tokens                     Tailwind @theme 設計 token、主題陰影、自訂 variant
  *   base                       元素重設（@layer base）
  *   keyframes                  共用動畫
  *   components-ui              共用元件 class（卡片、按鈕、徽章、輸入框…）與懂我再說版面
- *   components-character-storm 默契字囊團
+ *   components-page            頁面外殼（手機整頁捲動、返回鍵、字級下限）、猜測狀態列
  *   components-apps            題庫管理、故事關係圖、晚餐、首頁、山中別館背景
- *   lodge-theme                山中別館主題覆蓋（html[data-app="lodge"]）
- *   gem-td                     甜點守衛戰（.gt-root）
  *   gravity-run                重力跑者共用按鈕（.gr-btn-*）
  *   pwa                        iOS standalone 安全區
  */
@@ -19,9 +18,7 @@
 @import "./styles/base.css";
 @import "./styles/keyframes.css";
 @import "./styles/components-ui.css";
-@import "./styles/components-character-storm.css";
+@import "./styles/components-page.css";
 @import "./styles/components-apps.css";
-@import "./styles/lodge-theme.css";
-@import "./styles/gem-td.css";
 @import "./styles/gravity-run.css";
 @import "./styles/pwa.css";

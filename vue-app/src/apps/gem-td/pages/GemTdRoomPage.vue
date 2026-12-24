@@ -289,6 +289,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import '../styles/gem-td.css'
 import { useGameGuide } from '@/shared/composables/useGameGuide.js'
 import { useConfirm, confirmState } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
