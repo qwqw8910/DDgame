@@ -37,6 +37,9 @@ test('手冊只給本人；陣營不外流（兇手自己也不知道）；必�
     assert.ok(!JSON.stringify(view(g, pid)).includes('killer'), `${pid} 的視圖不能出現兇手陣營`);
   }
   assert.equal(view(g, 'p5').me.faction, 'detective');
+  assert.ok(vA.me.book.secret.length && vA.me.book.dig.length, '本人看得到自己的秘密與要挖的');
+  assert.ok(view(g, 'p5').me.book.ability.length, '偵探有能力段落');
+  assert.ok(!JSON.stringify(view(g, 'p2')).includes(vA.me.book.secret[0]), '別人看不到');
   goto(g, 3, 'brief');
   assert.deepEqual(Object.keys(view(g, 'p1').me.book.mustSay), ['1', '2', '3']);
 });

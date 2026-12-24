@@ -55,6 +55,20 @@ test('驗證：環境音種類、平票規則寫錯會被擋', () => {
   assert.throws(() => S.validate({ ...s, finalVote: { tie: 'good' } }), /只支援 killer/);
 });
 
+test('驗證：手冊的選填段落必須是非空字串陣列', () => {
+  const s = S.getScript('office-murder');
+  const bad = { ...s, roles: s.roles.map((r, i) => (i ? r : { ...r, book: { ...r.book, dig: '不是陣列' } })) };
+  assert.throws(() => S.validate(bad), /dig 必須是非空字串陣列/);
+});
+
+test('辦公室謀殺案：秘密獨立成段，不混在「你知道的事」或目標裡', () => {
+  for (const r of S.getScript('office-murder').roles.filter(x => x.suspect)) {
+    assert.ok(r.book.secret?.length && r.book.dig?.length, `${r.id} 要有 secret 與 dig`);
+    assert.ok(!JSON.stringify(r.book).includes('絕對不能說'), `${r.id} 不用再寫【絕對不能說】`);
+    assert.ok(!JSON.stringify(r.book.goal).includes('你要挖的'), `${r.id} 的 dig 不放在 goal`);
+  }
+});
+
 test('手機紀錄都有螢幕日期（head），畫面不寫死日期', () => {
   const phones = S.getScript('office-murder').clues.filter(c => c.kind === 'phone');
   assert.ok(phones.length && phones.every(c => c.head));
