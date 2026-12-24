@@ -100,7 +100,7 @@ const briefHint = computed(() => {
             ? '輪到你了：用一句話介紹自己，以及你和死者的關係。說完按「我說完了」。'
             : '輪到你了：說出你這一幕的「必說」（手冊裡有列出來，可以用自己的話說）。說完按「我說完了」。'
     }
-    const who = `${roleName(it.roleId)}（${v.value.names?.[it.playerId] ?? ''}）`
+    const who = roleName(it.roleId) // SmText 會補上扮演者暱稱
     if (it.bot) return host ? `輪到 ${who}。電腦不會發言，按「換下一位」繼續。` : `輪到 ${who}。電腦不會發言，等房主換下一位。`
     return host ? `輪到 ${who} 發言。他說完會自己按，也可以按「換下一位」。` : `輪到 ${who} 發言，請大家聽他說。`
 })

@@ -12,7 +12,7 @@
                     myChoice === r.id ? 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]' : 'bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline']"
                 @click="emit('choose', r.id)">
                 <span class="text-lg text-ink"><SmText :text="r.name" /></span>
-                <span class="text-sm text-ink-muted">{{ r.title }}<template v-if="playerName(r.id)">・{{ playerName(r.id) }}</template></span>
+                <span class="text-sm text-ink-muted">{{ r.title }}</span>
             </button>
         </div>
         <p v-if="!canVote" class="m-0 mt-3 text-base text-ink-muted">觀戰中，只能看。</p>
@@ -38,8 +38,4 @@ const canVote = computed(() => !!v.value.me)
 const myChoice = computed(() => (props.mode === 'vote' ? v.value.me?.vote : v.value.me?.poll) ?? '')
 const progress = computed(() => (props.mode === 'vote' ? v.value.vote : v.value.poll) ?? { voters: 0, total: 0 })
 const myWeight = computed(() => v.value.script.roles.find(r => r.id === v.value.me?.roleId)?.voteWeight ?? 1)
-const playerName = roleId => {
-    const seat = (v.value.seats ?? []).find(s => s.roleId === roleId)
-    return seat ? v.value.names?.[seat.playerId] ?? '' : ''
-}
 </script>

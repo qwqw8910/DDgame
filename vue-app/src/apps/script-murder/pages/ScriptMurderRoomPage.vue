@@ -202,7 +202,7 @@ import SmPrologue from '../components/SmPrologue.vue'
 import SmNotes from '../components/SmNotes.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { STEP_LABELS } from '../data/constants.js'
-import { SM_NAMES, buildNameIndex } from '../data/roleColors.js'
+import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors.js'
 import { primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
 
 const route = useRoute()
@@ -260,8 +260,10 @@ function joinWithNickname(nickname) {
 
 // ── 視圖衍生資料 ──────────────────────────────────────────────────
 const view = computed(() => state.view)
-// 角色名稱固定顏色：所有子元件的 SmText 共用同一份名稱索引
+// 角色名稱固定顏色：所有子元件的 SmText 共用同一份名稱索引（含別名）
 provide(SM_NAMES, computed(() => buildNameIndex(view.value?.script)))
+// 角色 → 扮演者暱稱：文字裡提到角色時補上誰演的
+provide(SM_CAST, computed(() => buildCast(view.value, roomState.myPlayerId)))
 const showGuide = ref(false)
 
 // ── 故事前導：每局進入閱讀階段時跳一次；看過就記在 sessionStorage，重新整理不會再跳 ──

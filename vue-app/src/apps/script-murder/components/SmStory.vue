@@ -54,7 +54,7 @@
             <div v-for="p in v.pollHistory" :key="p.actIndex" class="mb-3 last:mb-0">
                 <p class="m-0 mb-1 text-base text-ink-muted">{{ v.script.acts[p.actIndex]?.title }}（{{ p.voters }} 人投票）</p>
                 <div v-for="r in suspects" :key="r.id" class="flex items-center gap-2 py-0.5">
-                    <span class="w-16 shrink-0 text-base text-ink"><SmText :text="r.name" /></span>
+                    <span class="w-36 shrink-0 truncate text-base text-ink max-sm:w-28"><SmText :text="r.name" /></span>
                     <span class="h-3 rounded-full bg-brand" :style="{ width: `${barWidth(p, r.id)}%` }" />
                     <span class="text-base tabular-nums text-ink-muted">{{ p.counts[r.id] ?? 0 }}</span>
                 </div>
@@ -69,8 +69,8 @@
                     <span v-if="s.bot" class="shrink-0 rounded-full bg-raised px-1.5 text-xs text-ink-muted">電腦</span>
                     <span v-else :class="['size-2.5 shrink-0 rounded-full', s.online ? 'bg-success' : 'bg-ink-faint']" :aria-label="s.online ? '在線' : '離線'" />
                     <span class="min-w-0">
-                        <span class="block text-base text-ink"><SmText :text="roleName(s.roleId)" /><template v-if="s.playerId === myId">（你）</template></span>
-                        <span class="block truncate text-sm text-ink-muted">{{ roleTitle(s.roleId) }}・{{ v.names?.[s.playerId] ?? '' }}</span>
+                        <span class="block text-base text-ink"><SmText :text="roleName(s.roleId)" /></span>
+                        <span class="block truncate text-sm text-ink-muted">{{ roleTitle(s.roleId) }}</span>
                     </span>
                 </li>
             </ul>
@@ -111,7 +111,7 @@ const currentClue = computed(() => (briefItem.value?.kind === 'clue'
 function itemLabel(it) {
     if (it.kind === 'narration') return '本幕劇情'
     if (it.kind === 'clue') return `公布道具：${it.title}`
-    const who = `${roleName(it.roleId)}${it.playerId === props.myId ? '（你）' : it.bot ? '（電腦）' : ''}`
+    const who = roleName(it.roleId) // SmText 會補上扮演者（你／暱稱／電腦 N）
     return v.value.actIndex === 0 ? `${who} 自我介紹` : `${who} 說必說`
 }
 

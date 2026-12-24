@@ -7,7 +7,7 @@
             <header :class="tile + ' flex items-center justify-between gap-3'">
                 <div class="min-w-0">
                     <p class="m-0 text-sm text-ink-muted">你的角色</p>
-                    <h3 class="m-0 font-display text-2xl font-normal text-ink"><SmText :text="role?.name" /></h3>
+                    <h3 class="m-0 font-display text-2xl font-normal text-ink"><SmText :text="role?.name" :nick="false" /></h3>
                     <p class="m-0 text-base text-ink-muted">{{ role?.title }}</p>
                 </div>
                 <span v-if="faction === 'killer'" class="shrink-0 rounded-full bg-brand px-3 py-1 text-base font-medium text-on-brand">你是兇手</span>

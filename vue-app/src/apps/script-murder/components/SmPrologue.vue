@@ -25,7 +25,7 @@
 
                     <div v-if="role" :style="{ animationDelay: `${200 + paragraphs.length * 120}ms` }" class="sm-prologue-line mt-4 rounded-tile border border-white/20 bg-white/5 p-5 text-center">
                         <p class="m-0 mb-1 text-sm tracking-widest text-white/60">在這個故事裡，你是</p>
-                        <p class="m-0 font-display text-2xl"><SmText :text="role.name" /></p>
+                        <p class="m-0 font-display text-2xl"><SmText :text="role.name" :nick="false" /></p>
                         <p v-if="role.title" class="m-0 mt-1 text-base text-white/70">{{ role.title }}</p>
                     </div>
                 </div>

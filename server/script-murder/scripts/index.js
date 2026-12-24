@@ -17,6 +17,29 @@ function fail(id, msg) {
   throw new Error(`[script-murder] 劇本 ${id} 格式錯誤：${msg}`);
 }
 
+// 找出文字裡出現、但沒登記在 name / aliases 的人物稱呼（啟發式，給測試與寫劇本時檢查用，不在載入時擋）：
+//   - 三字以上的名字，去掉姓的簡稱（例：「給雅雯」裡的「雅雯」）
+//   - 姓＋稱謂（例：「張經理」「李太太」）
+// 回傳 [{ form, person }]，form 是沒登記的稱呼，person 是猜它指的人物名（稱謂那類無法判斷時為 null）
+const TITLES = ['經理', '太太', '先生', '小姐', '專員', '代表', '主任', '老闆', '總'];
+function undeclaredNameForms(s) {
+  const people = [...s.roles, ...(s.victim ? [s.victim] : [])];
+  const declared = new Set(people.flatMap(p => [p.name, ...(p.aliases ?? [])]));
+  const text = JSON.stringify(s, (k, v) => (k === 'aliases' ? undefined : v));
+  const found = new Map();
+  for (const p of people) {
+    if (!p.name || p.name.length < 3) continue;
+    const surname = p.name[0], given = p.name.slice(1);
+    // 簡稱：前面沒有姓的名字
+    if (!declared.has(given) && new RegExp(`(?<!${surname})${given}`).test(text)) found.set(given, p.name);
+  }
+  const surnames = [...new Set(people.filter(p => p.name?.length >= 2).map(p => p.name[0]))];
+  for (const m of text.matchAll(new RegExp(`[${surnames.join('')}](?:${TITLES.join('|')})`, 'g'))) {
+    if (!declared.has(m[0]) && !found.has(m[0])) found.set(m[0], null);
+  }
+  return [...found].map(([form, person]) => ({ form, person }));
+}
+
 function validate(s) {
   const id = s?.id ?? '(no id)';
   if (!s.id || !s.title) fail(id, '缺少 id 或 title');
@@ -44,6 +67,18 @@ function validate(s) {
   if (s.hiddenKiller != null && typeof s.hiddenKiller !== 'boolean') fail(id, 'hiddenKiller 必須是布林值');
 
   if (s.victim != null && (typeof s.victim.name !== 'string' || !s.victim.name)) fail(id, 'victim.name 必須是字串');
+  if (s.victim?.aliases != null && (!Array.isArray(s.victim.aliases) || s.victim.aliases.some(a => typeof a !== 'string' || !a))) {
+    fail(id, 'victim.aliases 必須是非空字串陣列');
+  }
+  // 名稱與別名是前端辨認「文字裡提到誰」的唯一依據：同一個稱呼不能指向兩個人
+  const owner = new Map();
+  for (const p of [...s.roles, ...(s.victim ? [s.victim] : [])]) {
+    for (const n of [p.name, ...(p.aliases ?? [])]) {
+      if (!n) continue;
+      if (owner.has(n) && owner.get(n) !== p) fail(id, `稱呼「${n}」同時指向兩個人物`);
+      owner.set(n, p);
+    }
+  }
 
   if (s.prologue != null && (!Array.isArray(s.prologue) || s.prologue.some(t => typeof t !== 'string' || !t))) {
     fail(id, 'prologue 必須是非空字串陣列');
@@ -119,4 +154,4 @@ function publicScript(s) {
   };
 }
 
-module.exports = { getScript, catalog, publicScript, DEFAULT_SCRIPT_ID, validate };
+module.exports = { getScript, catalog, publicScript, DEFAULT_SCRIPT_ID, validate, undeclaredNameForms };

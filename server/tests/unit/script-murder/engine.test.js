@@ -33,6 +33,22 @@ test('劇本驗證：辦公室謀殺案通過，壞劇本會被擋', () => {
   assert.throws(() => S.validate(bad2), /不存在的地點/);
 });
 
+test('人物稱呼：辦公室謀殺案一律用全名；簡稱與「姓＋稱謂」沒登記在 aliases 會被抓出來，同一個稱呼不能指向兩個人', () => {
+  const script = S.getScript('office-murder');
+  assert.ok(script.roles.every(r => !r.aliases?.length), '辦公室謀殺案統一用全名，不設別名');
+  assert.deepEqual(S.undeclaredNameForms(script), []);
+  const missing = JSON.parse(JSON.stringify(script));
+  missing.clues[0].text += '雅雯看到張經理。';
+  assert.deepEqual(S.undeclaredNameForms(missing), [{ form: '雅雯', person: '林雅雯' }, { form: '張經理', person: null }]);
+  missing.roles.find(r => r.id === 'B').aliases = ['雅雯'];
+  missing.roles.find(r => r.id === 'C').aliases = ['張經理'];
+  assert.deepEqual(S.undeclaredNameForms(missing), []);
+  const clash = JSON.parse(JSON.stringify(script));
+  clash.roles.find(r => r.id === 'A').aliases = ['浩然'];
+  clash.roles.find(r => r.id === 'C').aliases = ['浩然'];
+  assert.throws(() => S.validate(clash), /稱呼「浩然」同時指向兩個人物/);
+});
+
 test('公開劇本資料不含陣營、手冊、線索與真相', () => {
   const pub = S.publicScript(S.getScript('office-murder'));
   const json = JSON.stringify(pub);

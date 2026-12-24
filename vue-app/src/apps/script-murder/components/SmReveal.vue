@@ -12,7 +12,7 @@
             <ul class="m-0 flex list-none flex-col gap-2 p-0">
                 <li v-for="s in v.seats" :key="s.playerId" class="flex items-center justify-between gap-2 rounded-inset bg-fill px-3 py-2">
                     <span class="min-w-0">
-                        <span class="block text-base text-ink"><SmText :text="role(s.roleId)?.name" />・{{ v.names?.[s.playerId] ?? '' }}</span>
+                        <span class="block text-base text-ink"><SmText :text="role(s.roleId)?.name" /></span>
                         <span class="block text-sm text-ink-muted">投給：<SmText :text="role(r.votes?.[s.playerId])?.name ?? '沒有投票'" /></span>
                     </span>
                     <span :class="['shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium',
