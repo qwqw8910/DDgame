@@ -278,7 +278,7 @@ python slice_sheet.py cardBack.png   --cols 1 --size 360 --no-square --out ../..
 
 ### 3.4 實作慣例
 
-- 沿用專案現況：不使用 `<style scoped>`，動畫寫在 `vue-app/src/apps/same-word/styles/same-word.css`（類似 `character-storm.css`），以 `sw-` 為前綴避免衝突。
+- 動畫寫在使用它的元件的 `<style scoped>`（規範見 [STRUCTURE.md](STRUCTURE.md)），多個元件共用時才放 `vue-app/src/apps/same-word/styles/`，名稱以 `sw-` 為前綴避免衝突。
 - 動畫時間、緩動曲線抽成 CSS 變數（`--sw-ease-pop`、`--sw-dur-flip` 等），方便一次調整。
 - 粒子元件（`SwConfetti.vue`、`SwHearts.vue`）掛載時隨機產生一次，動畫結束後由父層 `v-if` 卸載，不要常駐。
 

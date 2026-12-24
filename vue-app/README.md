@@ -10,7 +10,6 @@
 | 樣式 | Tailwind CSS 4（`@tailwindcss/vite`）+ Reka UI（headless 元件） |
 | 路由 | Vue Router 4（Hash mode） |
 | 即時通訊 | Socket.io-client |
-| 資料庫 | Supabase JS |
 | PWA | vite-plugin-pwa |
 | 部署 | GitHub Pages |
 
@@ -19,31 +18,34 @@
 ```
 src/
 ├── apps/                  ← 各 App 自包含（pages / components / composables / data）
-│   ├── portal/            ← 平台入口，工具清單在 data/tools.js
+│   ├── registry.js        ← 彙整各 App 的 manifest.js → 路由表與首頁卡片
+│   ├── portal/            ← 平台入口（首頁）
 │   ├── know-me/           ← 懂我再說（含 /admin 題庫管理）
-│   ├── dinner-picker/  dinner-invite/  topic-generator/  gender-score/  story-canvas/  ladder/
+│   ├── dinner-picker/  dinner-invite/  topic-generator/  gender-score/  story-canvas/  ladder/  webp-compress/
 │   ├── character-storm/   ← 默契字囊團：字元風暴
 │   ├── mountain-lodge/    ← 山中別館殺人事件
 │   ├── gem-td/            ← 甜點守衛戰（塔防）
 │   ├── same-word/         ← 同詞相遇
 │   ├── dots-boxes/        ← 點格棋
+│   ├── quoridor/          ← 步步為營
+│   ├── werewolf/          ← 月夜村莊（狼人殺）
+│   ├── script-murder/     ← 劇本殺
+│   ├── gravity-run/       ← 重力跑者
 │   └── split-bill/        ← 分帳
 ├── shared/                ← 跨 App 共用（api/config、identity、useRoom、RoomPlayerPanel、遊戲說明、PwaPrompt）
-├── router/index.js        ← 路由設定（唯一可 import 所有 App pages 的地方）
+├── router/index.js        ← 建立 router（路由表來自 apps/registry.js）
 ├── assets/main.css        ← Tailwind 入口：@theme token + @layer components
 ├── App.vue                ← 根元件（只放 <RouterView />）
 └── main.js
 ```
 
-規則：App 之間禁止互相 import；樣式一律 Tailwind utility，不使用 `<style scoped>`（詳見 STRUCTURE.md）。
+規則：App 之間禁止互相 import；樣式優先用 Tailwind utility，動畫與複雜選擇器才用 `<style scoped>`（詳見 STRUCTURE.md）。
 
 ## 環境變數
 
 複製 `.env.example` 為 `.env` 並填入：
 
 ```env
-VITE_SUPABASE_URL=https://xxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJ...
 VITE_SOCKET_URL=http://localhost:3000
 ```
 
@@ -115,7 +117,8 @@ npm run generate-pwa-assets
 ```
 Vue 前端 (GitHub Pages)
   shared/composables/useRoom.js 等 ←── Socket.io ──→  Node.js + Express (Render)
-  apps/know-me/data/db.js       ←── REST ────────→  Supabase PostgreSQL
+  shared/api/adminClient.js 等     ←── REST ───────→          │
+                                                      Supabase PostgreSQL（只有後端連線）
 ```
 
 - **路由**：Hash mode（`/#/`、`/#/room`），無需 server 端設定即可在 GitHub Pages 運作

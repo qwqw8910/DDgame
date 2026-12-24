@@ -233,8 +233,8 @@ lobby(大廳選板子、設定計時)
 
 - **遊戲中的畫面「滿版、不捲動」**:根容器 `h-[100dvh] w-full overflow-hidden`,內層 `flex-col` 且 `min-h-0`,加 `env(safe-area-inset-*)`。
 - **座位是主角**:盤面每格是一位玩家(不是地點);座位順序所有人一致(依入座順序,不旋轉),自己的座位以邊框強調。
-- **晝夜主題切換**:白天使用暖色調、夜晚使用深藍色調 + 暗紅邊緣光,切換時有 0.6 秒轉場(`<Transition>` 的 class 要寫進 `main.css`,規範見 [STRUCTURE.md](STRUCTURE.md))。
-- **樣式規範**:Tailwind 4,禁用 `<style scoped>`;內容文字最小 16px(見 [房間系統_統一規範.md](design/房間系統_統一規範.md) 第十章);可點元素最小 44×44px。
+- **晝夜主題切換**:白天使用暖色調、夜晚使用深藍色調 + 暗紅邊緣光,切換時有 0.6 秒轉場(`<Transition>` 的 class 放哪裡,規範見 [STRUCTURE.md](STRUCTURE.md))。
+- **樣式規範**:優先用 Tailwind 4,動畫與複雜選擇器才用 `<style scoped>`(見 [STRUCTURE.md](STRUCTURE.md));內容文字最小 16px(見 [房間系統_統一規範.md](design/房間系統_統一規範.md) 第十章);可點元素最小 44×44px。
 - **自己的操作區**固定在桌機右側 / 手機底部,內容多時僅此區內部捲動。
 
 ### 6.2 桌機 / 橫向(寬 ≥ 1024px)

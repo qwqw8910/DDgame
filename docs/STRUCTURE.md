@@ -17,7 +17,7 @@ DDgame/                            ← 專案根目錄（GitHub: qwqw8910/DDgame
 │   ├── design/                    ← 設計文件與 UI 規範
 │   ├── ideas/                     ← 構想筆記（dinner-picker、pwa-support）
 │   └── assets/                    ← 設計用原始素材（如 mountain-lodge-source/）
-├── .github/workflows/             ← deploy.yml（Pages 部署）、keepalive.yml
+├── .github/workflows/             ← test.yml（PR 自動測試）、deploy.yml（Pages 部署）、keepalive.yml
 ├── package.json                   ← 根 workspace：`npm run dev` 同時啟動前後端
 └── README.md                      ← 專案說明
 ```
@@ -62,11 +62,14 @@ vue-app/src/
 │   ├── character-storm/           ← App: 默契字囊團：字元風暴
 │   ├── gender-score/              ← App: 十分男女
 │   ├── story-canvas/              ← App: 故事關係圖
+│   ├── ladder/                    ← App: 爬樓梯抽籤（純前端；結果編碼在網址裡，data/codec.js）
 │   ├── mountain-lodge/            ← App: 山中別館殺人事件（後端：server/mountain-lodge/）
 │   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
+│   ├── same-word/                 ← App: 同詞相遇（後端：server/same-word/；規格 docs/same-word-spec.md）
+│   ├── split-bill/                ← App: 分帳（後端：server/split-bill/，資料存 Supabase；規格 docs/ideas/split-bill-spec.md）
 │   ├── script-murder/             ← App: 劇本殺（檔案地圖 docs/script-murder/code-map.md；後端：server/script-murder/，劇本只在後端；素材 public/script-murder/<劇本>/；規格 docs/script-murder-spec.md）
 │   ├── gravity-run/               ← App: 重力跑者（單人無盡＋同機 2～4 人，全離線；模擬核心 server/gravity-run/sim 以 @gr-sim 讀取；規格 docs/gravity-run-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
@@ -120,12 +123,19 @@ vue-app/src/
 遊戲專屬的 CSS 放在 `apps/<id>/styles/`，由該 App 的頁面（或主題 composable）`import`，進入那個遊戲才會下載；
 `main.css` 的內容每個人都會下載。獨立的 CSS 檔要用 `@apply` 時，開頭加 `@reference "../../../assets/main.css";`。
 
-- **禁止使用 `<style scoped>`**：所有樣式一律用 Tailwind utility class 直接寫在 template 上。
+- **優先用 Tailwind utility class**，直接寫在 template 上。utility 寫得出來的樣式（間距、顏色、字級、排版、hover、RWD）不要另外寫 CSS。
+- **`<style scoped>` 只用在 utility 不好表達的地方**：
+  - 可以用：`@keyframes` 動畫、`<Transition>` 的 class、偽元素、多層漸層、複雜選擇器（依父層狀態改變子元素、`:deep()`）。
+  - 顏色用 token（`var(--color-*)`），不要寫死色碼，否則淺色主題不會跟著換。
+  - 同一段樣式有第二個元件要用時，搬到 `apps/<id>/styles/`（同一個 App）或 `assets/styles/components-*.css`（跨 App）。
+  - scoped 裡的 `@keyframes` 會被 Vue 改名，template 上的 `animate-[名稱_...]` 對不到；動畫要寫成 scoped class。
+  - 沒有 `scoped` 的 `<style>` 會影響全站，只在樣式必須跨元件生效時用，class 與動畫名稱要加 App 前綴（如 `sm-`）。
+  - 既有檔案不用為了這條規則特地改寫，改到時再順手整理。
 - **設計 token**：顏色、字體家族定義在 `main.css` 的 `@theme` 區塊（如 `--color-neon-rose`、`--color-heading`、`--font-sans`），Tailwind 會自動產生對應的 `bg-*`／`text-*`／`border-*` utility class。新增顏色 token 時，避免把顏色用途的字重複塞進 token 名稱裡（例如不要命名成 `--color-bg-card`，因為那會產生 `bg-bg-card` 這種多餘前綴的 class；改用 `--color-card`，對應 `bg-card`）。
 - **明暗主題**：沿用既有的 `<html data-theme="light">` / 預設（暗色）機制，`[data-theme="light"]` 選擇器覆寫 `@theme` 的同名 `--color-*` 變數即可讓所有已產生的 utility class 自動跟著換色，不需要另外寫 `dark:` variant。
 - **共用元件樣式**：跨檔案重複使用的視覺樣式（按鈕、卡片、徽章等，例如 `.btn-primary`、`.game-card`、`.badge-host`）用 Tailwind 的 `@layer components` + `@apply` 定義在 `main.css`，template 上仍然用語意化 class 名稱引用，不要把同一組 utility 字串複製貼上到每個用到的地方。
-- **單一元件才用到的樣式**：直接把 Tailwind utility class 寫在該元件的 template 上（可用 arbitrary value，如 `text-[15px]`、`bg-[rgba(...)]`），不要為了單一元件另外建立 class。
-- **Vue `<Transition>` / `<TransitionGroup>` 的 class**：Vue 是依 `name` prop 自動注入 `xxx-enter-active`／`xxx-leave-to` 等 class，這些名稱必須存在於 `main.css` 的 `@layer components` 才會生效（不能只寫在 template 上），可參考 `.toast-enter-active`、`.wakeup-enter-active`、`.phase-flash-enter-active` 等既有寫法。
+- **單一元件才用到的樣式**：直接把 Tailwind utility class 寫在該元件的 template 上（可用 arbitrary value，如 `text-[15px]`、`bg-[rgba(...)]`），不要為了單一元件另外建立全域 class；utility 寫不出來的部分依上面的規則用 `<style scoped>`。
+- **Vue `<Transition>` / `<TransitionGroup>` 的 class**：Vue 是依 `name` prop 自動注入 `xxx-enter-active`／`xxx-leave-to` 等 class，這些 class 必須另外定義才會生效（不能只寫在 template 上）：只有一個元件用就寫在該元件的 `<style scoped>`（參考 `script-murder/components/room/SmActCurtain.vue`），多個元件共用就放 `styles/components-*.css` 或該 App 的 `styles/`（參考 `.toast-enter-active`）。
 - **開源元件庫**：互動元件（對話框、下拉選單等）優先用 [Reka UI](https://reka-ui.com/)（headless，無預設樣式），樣式一樣用 Tailwind 表達，可參考 `apps/story-canvas/pages/StoryCanvasPage.vue` 和 `apps/know-me/pages/AdminPage.vue` 的 `DialogRoot`/`DialogContent` 用法。
 - **RWD**：用 Tailwind 預設斷點（`sm` 640px 起），手機版（未加前綴的 class）優先設計，再用 `sm:`／`md:` 疊加桌機版樣式。
 
@@ -247,12 +257,18 @@ server/
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
 ├── werewolf/              ← 月夜村莊 / 狼人殺（index.js；gameLogic.js 彙整 logic/ 的規則：發牌、夜晚、天亮、白天、視圖…）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
+├── dots-boxes/            ← 點格棋（index.js、gameLogic.js；接共用框架的最小範例）
+├── quoridor/              ← 步步為營（index.js、gameLogic.js）
+├── same-word/             ← 同詞相遇（index.js；gameLogic.js 彙整 logic/ 的規則；prompts.js、relayThemes.js = 題庫）
+├── script-murder/         ← 劇本殺（index.js、view.js = 每人視圖、bots.js = 電腦玩家、engine/ = 流程引擎、scripts/<劇本>/ = 劇本內容）
+├── split-bill/            ← 分帳（index.js、logic.js = 金額運算、store.js = 資料存取；資料以 DB 為準，不用 gameNamespace）
 ├── gravity-run/sim/       ← 重力跑者確定性模擬核心（純 ESM .mjs、零依賴，前端以 Vite alias @gr-sim 共用；目前只有前端使用，M2 起後端驗證）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
 │   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；socketRoom.js = 開 server 與記錄事件的 client）
 │   └── manual/            ← 需要真 server／Supabase 的手動腳本，npm test 不會跑
+├── sql/                   ← 需要手動在 Supabase 執行的 SQL
 ├── package.json
 └── README.md              ← 環境變數、部署、懂我再說事件總覽
 ```
@@ -283,6 +299,8 @@ VITE_SOCKET_URL=http://localhost:3000
 
 ## 目前 App 清單
 
+> 狀態與路由以各 App 的 `manifest.js` 為準；新增 App 或改狀態時一起更新這張表。
+
 | slug | 名稱 | 狀態 | 路由 |
 |------|------|------|------|
 | `know-me` | 懂我再說 | 🟢 live | `/game`, `/room` |
@@ -292,9 +310,16 @@ VITE_SOCKET_URL=http://localhost:3000
 | `character-storm` | 默契字囊團：字元風暴 | 🟢 live | `/character-storm`, `/character-storm/room` |
 | `gender-score` | 十分男女 | 🟢 live | `/gender-score` |
 | `story-canvas` | 故事關係圖 | 🟢 live | `/story-canvas` |
-| `mountain-lodge` | 山中別館殺人事件 | 🟡 beta | `/mountain-lodge`, `/mountain-lodge/room` |
+| `ladder` | 爬樓梯抽籤 | 🟢 live | `/ladder`, `/ladder/result`, `/ladder/verify` |
+| `mountain-lodge` | 山中別館殺人事件 | 🟢 live | `/mountain-lodge`, `/mountain-lodge/room` |
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
-| `gem-td` | 甜點守衛戰 | 🟡 beta | `/gem-td`, `/gem-td/room` |
+| `gem-td` | 甜點守衛戰 | 🟢 live | `/gem-td`, `/gem-td/room` |
+| `same-word` | 同詞相遇 | 🟢 live | `/same-word`, `/same-word/room` |
+| `dots-boxes` | 點格棋 | 🟢 live | `/dots-boxes`, `/dots-boxes/room` |
+| `quoridor` | 步步為營 | 🟡 beta | `/quoridor`, `/quoridor/room` |
+| `script-murder` | 劇本殺 | 🟡 beta | `/script-murder`, `/script-murder/room` |
+| `split-bill` | 分帳 | 🟢 live | `/split-bill`, `/split-bill/room` |
+| `webp-compress` | 圖片壓縮 | 🟡 beta | `/webp-compress` |
 | `gravity-run` | 重力跑者 | 🟡 beta | `/gravity-run`, `/gravity-run/solo`, `/gravity-run/local` |
 
 另有 `apps/know-me/pages/AdminPage.vue`（題庫管理後台，路由 `/admin`）：只在 know-me 的 manifest routes，不上首頁。登入用伺服器的 `KM_ADMIN_PASSWORD`（未設則沿用 `CS_ADMIN_PASSWORD`），讀寫經過後端 `/api/km/admin`。
@@ -365,4 +390,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-12-24 — 補 `createGameSocket`，更新懂我再說、字元風暴、狼人殺的後端檔案分工。*
+*最後更新：2026-12-24 — 補齊 App 清單與前後端目錄圖；`<style scoped>` 改為有條件可用。*
