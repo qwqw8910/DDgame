@@ -1,0 +1,33 @@
+/* 多個 App 共用的頁面外殼（懂我再說、分帳、默契字囊團）與小元件 */
+@layer components {
+  /* 手機：不鎖 100vh，整頁捲動。html／body 的部分全站生效 */
+  @media (max-width: 640px) {
+    html { overflow: auto !important; height: auto !important; }
+    body { overflow-x: hidden !important; overflow-y: auto !important; height: auto !important; }
+    .page-wrapper { height: auto; min-height: 100vh; overflow: visible; }
+    .main-content { height: auto; overflow-y: visible; }
+    .main-content--game { overflow: visible !important; height: auto !important; }
+  }
+
+  .page-wrapper :is(button, input, a):focus-visible {
+    outline: 2px solid var(--color-neon-cyan);
+    outline-offset: 2px;
+  }
+  .page-wrapper :is(p, span, a, button, input, label, div) { font-size: max(16px, 1em); }
+
+  .header-back-btn {
+    @apply shrink-0 whitespace-nowrap text-base font-semibold bg-transparent border-0 cursor-pointer rounded-md transition-colors duration-150;
+    padding: 4px 8px;
+    color: var(--color-neon-cyan);
+  }
+  .header-back-btn:hover { background: rgba(6,182,212,0.08); }
+
+  /* 猜測狀態列（懂我再說） */
+  .guess-status-item { @apply flex items-center gap-2 text-base font-normal; }
+  .guess-status-icon { @apply text-base; }
+  .guess-status-name--done { color: var(--color-success-text); }
+  .guess-status-name--pending { color: var(--color-body); }
+
+  /* 話題產生器：抽題時的閃爍 */
+  .topic-text-spin { animation: topic-flicker 0.06s infinite; }
+}

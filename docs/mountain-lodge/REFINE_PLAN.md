@@ -37,7 +37,7 @@
 ## 1. 視覺一致性與微互動（UI/UX Polish）
 
 ### 1.1【P1】入口頁和房間頁是兩套視覺語言
-- **涉及檔案**：`pages/MountainLodgeLobbyPage.vue`（scoped CSS 175–326 行）、`pages/MountainLodgeRoomPage.vue`、`components/LodgeLobbyPanel.vue`、`components/LodgeMyArea.vue`、`src/assets/styles/lodge-theme.css`
+- **涉及檔案**：`pages/MountainLodgeLobbyPage.vue`（scoped CSS 175–326 行）、`pages/MountainLodgeRoomPage.vue`、`components/LodgeLobbyPanel.vue`、`components/LodgeMyArea.vue`、`src/apps/mountain-lodge/styles/lodge-theme.css`
 - **現況問題**：
   - 入口頁照 Figma「01_首頁」做：`Noto Serif TC` 襯線字、米白撕紙卡片 `#dddad7`、直角按鈕 `#212121`、無 emoji。
   - 進入房間後換成全站通用的 `game-card` / `btn-primary` / `neon-heading`：圓角、霓虹紫、黑體字、大量 emoji（`山中別館 🏚️`、`開始遊戲 🚀`、`加入房間 🚀`）。

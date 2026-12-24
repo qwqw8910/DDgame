@@ -149,6 +149,7 @@ import PwaInstallButton from '@/shared/components/PwaInstallButton.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import { useToast } from '@/shared/composables/useToast.js'
 import { useTheme } from '@/shared/composables/useTheme.js'
+import '../styles/cs-layout.css'
 import '../styles/character-storm.css'
 
 const router = useRouter()

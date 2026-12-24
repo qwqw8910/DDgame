@@ -27,7 +27,9 @@
   - [x] 狼人殺（含原生 `confirm()` 換成 `ConfirmDialog`）
   - [x] 甜點守衛戰（保留自己的外觀；`useRoomEntry` 加上重試與選用的 `toastMs`、`onNotice`）
   - [x] 劇本殺、懂我再說的房間頁：原生 `confirm()` 換成 `ConfirmDialog`
-- [ ] 階段 4：狼人殺音效、CSS 搬移
+- [x] 階段 4：狼人殺音效、CSS 搬移
+  - [x] 狼人殺音效改用 `createSoundscape`（不經過壓縮器，聲音與原本相同）
+  - [x] 甜點守衛戰、山中別館、默契字囊團的 CSS 移回各自的 App（主 CSS gzip 40.8KB → 31.2KB）
 - [ ] 階段 5：三個舊 App 接上共用框架、拆大檔
 - [ ] 文件與規範（可隨時做）
 
@@ -125,7 +127,7 @@
 
 - 先擴充 `createSoundscape`：環境音要能附帶停止時的清理函式，也要能取得環境音頻道的音符工具。狼人殺的蟲鳴、鳥鳴靠計時器隨機播放，目前的介面只能回傳音源。
 - 保留 localStorage key `ww-sound`、原本的預設音量，以及「音效不能洩漏誰有能力」的規則（見檔案開頭註解）。
-- 共用版的輸出經過壓縮器，狼人殺原本沒有，搬完要實際聽過。
+- 共用版的輸出經過壓縮器，狼人殺原本沒有。（已完成：加上 `compress: false`、`fadeIn`、`fadeOut` 選項，離線算出的波形與舊版一致）
 
 ### 4-2 遊戲專屬 CSS 移回 App
 
@@ -134,6 +136,8 @@
 - 改成由各 App 自己匯入，寫法參考 `script-murder/composables/useSmTheme.js`。
 - 有用到 `@apply` 或 `@layer` 的檔案，拆出去後要加 Tailwind 的 `@reference`。
 - 匯入順序就是覆蓋順序，一次搬一個 App，搬完逐頁比對深色、淺色、手機、電腦的畫面。
+- 默契字囊團那份混了其他頁面也用的規則（手機整頁捲動、返回鍵、猜測狀態列…），留在 `assets/styles/components-page.css`。
+- `cs-layout.css` 有一批沒有元件使用的 class（`cs-left-panel`、`cs-player-list-*`、`phase-flash*` 等），這次只搬移沒有刪，階段 5 拆字元風暴時一起清。
 
 ---
 

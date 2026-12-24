@@ -1,4 +1,8 @@
-/* 默契字囊團（含猜測狀態列、話題產生器的閃爍動畫） */
+/* 默契字囊團版面：房間頁的排版、玩家卡、階段與結果特效。
+   視覺主題（字牌）在 character-storm.css，那份不在 @layer 裡，會覆蓋這裡的同名規則。
+   整頁捲動、返回鍵等其他頁面也用的規則在 assets/styles/components-page.css。 */
+@reference "../../../assets/main.css";
+
 @layer components {
   /* ── Character Storm two-column game layout ── */
   .cs-game-layout { @apply flex items-stretch h-full overflow-hidden gap-0; }
@@ -21,26 +25,12 @@
   .cs-word-category { @apply text-base m-0; color: var(--color-body); }
   .cs-blank { @apply text-xl opacity-60; color: var(--color-neon-cyan); }
   @media (max-width: 640px) {
-    html { overflow: auto !important; height: auto !important; }
-    body { overflow-x: hidden !important; overflow-y: auto !important; height: auto !important; }
-    .page-wrapper { height: auto; min-height: 100vh; overflow: visible; }
-    .main-content { height: auto; overflow-y: visible; }
-    .main-content--game { overflow: visible !important; height: auto !important; }
     .cs-game-layout { flex-direction: column; height: auto; overflow: visible; }
     .cs-right-area { height: auto; overflow: visible; }
     .cs-left-panel { width: 100%; min-width: 0; height: auto; border-right: none; border-bottom: 1px solid var(--color-border); padding: 10px; }
     .cs-players-grid { grid-template-columns: repeat(2, 1fr); height: auto; overflow: visible; }
     .cs-hint-bar { position: sticky; bottom: 0; z-index: 30; }
   }
-
-  /* ── Guess status list (JS-templated in components) ── */
-  .guess-status-item { @apply flex items-center gap-2 text-base font-normal; }
-  .guess-status-icon { @apply text-base; }
-  .guess-status-name--done { color: var(--color-success-text); }
-  .guess-status-name--pending { color: var(--color-body); }
-
-  /* ── Topic Generator ── */
-  .topic-text-spin { animation: topic-flicker 0.06s infinite; }
 
   /* ── Character Storm: room page ── */
   /* 桌面：整頁固定 100dvh，左右滿版；玩家格內部捲動，底部輸入欄常駐 */
@@ -66,13 +56,6 @@
     .cs-room-page .cs-players-grid { flex: none; }
   }
 
-  .header-back-btn {
-    @apply shrink-0 whitespace-nowrap text-base font-semibold bg-transparent border-0 cursor-pointer rounded-md transition-colors duration-150;
-    padding: 4px 8px;
-    color: var(--color-neon-cyan);
-  }
-  .header-back-btn:hover { background: rgba(6,182,212,0.08); }
-
   .skip-link {
     @apply absolute rounded-lg no-underline z-[120];
     left: 12px; top: -48px; padding: 8px 12px;
@@ -81,12 +64,6 @@
     border: 1px solid var(--color-border, #334155);
   }
   .skip-link:focus { top: 12px; }
-
-  .page-wrapper :is(button, input, a):focus-visible {
-    outline: 2px solid var(--color-neon-cyan);
-    outline-offset: 2px;
-  }
-  .page-wrapper :is(p, span, a, button, input, label, div) { font-size: max(16px, 1em); }
 
   .sr-live {
     @apply absolute w-px h-px overflow-hidden whitespace-nowrap border-0;

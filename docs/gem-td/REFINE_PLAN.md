@@ -1,6 +1,6 @@
 # 甜點守衛戰 — 精緻化改造計畫書（REFINE_PLAN）
 
-> 審視範圍：`server/gem-td/**`、`vue-app/src/apps/gem-td/**`、`vue-app/src/assets/styles/gem-td.css`，以及它用到的共用模組（`server/lib/gameNamespace.js`、`vue-app/src/shared/**`）。
+> 審視範圍：`server/gem-td/**`、`vue-app/src/apps/gem-td/**`、`vue-app/src/apps/gem-td/styles/gem-td.css`，以及它用到的共用模組（`server/lib/gameNamespace.js`、`vue-app/src/shared/**`）。
 > 基準：`feat/mountain-lodge-refine` @ `3d60019`｜日期：2026-12-08
 > 原則：沿用現有技術棧（Vue 3 + Tailwind 4 + Socket.io + Supabase + 既有 shared 元件），**不新增任何套件**；不改遊戲數值與規則（2.1 是補漏洞，不是改規則）。
 > 狀態：階段 A～D 全部完成（2026-12-08，分支 feat/gem-td-refine，尚未 commit）。自動測試全綠、vue-app build 通過；§5 手動驗收待人工確認。備註：4.1 把 GemTdRoomPage 由 919 行拆到約 600 行（未達 < 450 的目標，剩下的多是模板）；4.4／4.6 沿用 origin/main 已有的共用 useToast／useConfirm（本計畫書寫成時尚未合併進分支）。
@@ -57,7 +57,7 @@
   - 「無法進入房間」多一顆次要按鈕「重試」（重新呼叫 `enter(nickname)`），因為最常見的原因是伺服器冷啟動逾時。
 
 ### 1.2【P1】彈窗與卡片的圓角、外殼有四種寫法 ✅
-- **涉及檔案**：`components/GemConfirm.vue:3`（`rounded-[12px]`）、`pages/GemTdRoomPage.vue:67`（選單 `rounded-[10px]`）、`pages/GemTdRoomPage.vue:253`（暫停，**沒有圓角**）、`components/GemResult.vue:4`（結算，**沒有圓角**）、`components/GemLeaderboard.vue:19`（`rounded-lg`）、`assets/styles/gem-td.css`
+- **涉及檔案**：`components/GemConfirm.vue:3`（`rounded-[12px]`）、`pages/GemTdRoomPage.vue:67`（選單 `rounded-[10px]`）、`pages/GemTdRoomPage.vue:253`（暫停，**沒有圓角**）、`components/GemResult.vue:4`（結算，**沒有圓角**）、`components/GemLeaderboard.vue:19`（`rounded-lg`）、`styles/gem-td.css`
 - **現況問題**：同一層級的彈窗有的方角、有的 10px、有的 12px；陰影也只有選單有。
 - **具體修改方案**：
   - `gem-td.css` 的 `:root`（第 7 行起的 token 區）新增 `--gt-radius-sm: 8px; --gt-radius-md: 12px; --gt-radius-lg: 16px;`。

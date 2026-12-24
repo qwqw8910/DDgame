@@ -7,6 +7,7 @@
 //      prefKey: 'my-sound',
 //      sounds:   { click: ({ tone }) => tone({ freq: [900, 600], dur: 0.06 }) },
 //      ambients: { rain: (ctx, out, { noiseBuffer }) => [節點…] },   // 回傳要 start／stop 的音源
+//                 // 有計時器之類要收尾的，改回傳 { sources: [節點…], stop: () => clearTimeout(timer) }
 //    })
 //    sound.play('click'); sound.setAmbient('rain'); sound.setAmbient(null)
 //
@@ -16,19 +17,23 @@ import { ref, watch } from 'vue'
 
 const clamp01 = v => (Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0.5)
 const DEFAULTS = { sfx: true, ambient: true, sfxVol: 0.6, ambientVol: 0.4 }
-const FADE_IN = 2     // 環境音淡入秒數
-const FADE_OUT = 0.8  // 淡出秒數
 const SAME_SOUND_GAP = 90 // 同一個音效最短間隔（毫秒），一次觸發好幾個時不要疊成一團
 
 /**
  * @param {object} spec
  * @param {string} spec.prefKey   localStorage key
  * @param {Record<string, (synth: { tone, burst }, opts?: any) => void>} spec.sounds  短音效
- * @param {Record<string, (ctx: AudioContext, out: GainNode, tools: { noiseBuffer: () => AudioBuffer }) => AudioScheduledSourceNode[]>} [spec.ambients]
+ * @param {Record<string, (ctx: AudioContext, out: GainNode, tools: { noiseBuffer: () => AudioBuffer, tone, burst }) => AudioScheduledSourceNode[] | { sources: AudioScheduledSourceNode[], stop?: () => void }>} [spec.ambients]
+ *   tools 的 tone／burst 用法跟短音效一樣，但走環境音頻道（音量、開關、淡出都跟著環境音）
  * @param {object} [spec.defaults]          偏好預設值（sfx、ambient、sfxVol、ambientVol）
  * @param {string} [spec.confirmSound='click'] 打開音效時的確認音
+ * @param {boolean} [spec.compress=true]    輸出經過壓縮器，重音疊在環境音上不爆音
+ * @param {number} [spec.fadeIn=2]          環境音淡入秒數
+ * @param {number} [spec.fadeOut=0.8]       環境音淡出秒數
  */
-export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}, confirmSound = 'click' }) {
+export function createSoundscape({
+    prefKey, sounds, ambients = {}, defaults = {}, confirmSound = 'click', compress = true, fadeIn = 2, fadeOut = 0.8,
+}) {
     function loadPrefs() {
         const base = { ...DEFAULTS, ...defaults }
         try { return { ...base, ...JSON.parse(localStorage.getItem(prefKey) ?? '{}') } }
@@ -75,17 +80,19 @@ export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}
         const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)
         if (!AC) return null
         ctx = new AC()
-        // 重音疊在環境音上不爆音
-        const comp = ctx.createDynamicsCompressor()
-        comp.threshold.value = -12
-        comp.ratio.value = 4
-        comp.connect(ctx.destination)
+        let output = ctx.destination
+        if (compress) {
+            output = ctx.createDynamicsCompressor()
+            output.threshold.value = -12
+            output.ratio.value = 4
+            output.connect(ctx.destination)
+        }
         sfxBus = ctx.createGain()
         ambBus = ctx.createGain()
         sfxBus.gain.value = 0
         ambBus.gain.value = 0
-        sfxBus.connect(comp)
-        ambBus.connect(comp)
+        sfxBus.connect(output)
+        ambBus.connect(output)
         // 分頁在背景時暫停音訊（省電、不吵），回來再繼續
         document.addEventListener('visibilitychange', onVisibility)
         applyVolumes()
@@ -124,8 +131,9 @@ export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}
         return noiseBuf
     }
 
+    // 以下兩個的 bus 是要接到的頻道（短音效或環境音）
     // 音符：freq 可為 [起, 終]（指數滑音）、t0 起始（秒，相對現在）
-    function tone({ type = 'sine', freq, t0 = 0, dur = 0.3, vol = 0.3, attack = 0.01 }) {
+    function tone(bus, { type = 'sine', freq, t0 = 0, dur = 0.3, vol = 0.3, attack = 0.01 }) {
         const c = ctx
         const o = c.createOscillator()
         const g = c.createGain()
@@ -137,13 +145,13 @@ export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}
         g.gain.setValueAtTime(0.0001, t)
         g.gain.linearRampToValueAtTime(vol, t + attack)
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-        o.connect(g).connect(sfxBus)
+        o.connect(g).connect(bus)
         o.start(t)
         o.stop(t + dur + 0.05)
     }
 
     // 噪音：filter 為 [type, 頻率起, 頻率終?]
-    function burst({ t0 = 0, dur = 0.15, vol = 0.3, attack = 0.004, filter = ['highpass', 1500], q = 0.8 }) {
+    function burst(bus, { t0 = 0, dur = 0.15, vol = 0.3, attack = 0.004, filter = ['highpass', 1500], q = 0.8 }) {
         const c = ctx
         const s = c.createBufferSource()
         const f = c.createBiquadFilter()
@@ -157,12 +165,12 @@ export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}
         g.gain.setValueAtTime(0.0001, t)
         g.gain.linearRampToValueAtTime(vol, t + attack)
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-        s.connect(f).connect(g).connect(sfxBus)
+        s.connect(f).connect(g).connect(bus)
         s.start(t, Math.random())
         s.stop(t + dur + 0.05)
     }
 
-    const synth = { tone, burst }
+    const synth = { tone: spec => tone(sfxBus, spec), burst: spec => burst(sfxBus, spec) }
     const lastPlayed = {}
     function play(name, opts) {
         if (!sfxOn.value || sfxVol.value <= 0) return
@@ -178,21 +186,23 @@ export function createSoundscape({ prefKey, sounds, ambients = {}, defaults = {}
     function startAmbient(c, kind) {
         const out = c.createGain()
         out.gain.setValueAtTime(0, c.currentTime)
-        out.gain.linearRampToValueAtTime(1, c.currentTime + FADE_IN)
+        out.gain.linearRampToValueAtTime(1, c.currentTime + fadeIn)
         out.connect(ambBus)
-        const sources = ambients[kind](c, out, { noiseBuffer })
+        const made = ambients[kind](c, out, { noiseBuffer, tone: spec => tone(out, spec), burst: spec => burst(out, spec) })
+        const { sources, stop: cleanup } = Array.isArray(made) ? { sources: made } : made
         sources.forEach(n => n.start())
         return {
             kind,
             stop() {
+                cleanup?.()
                 const t = c.currentTime
                 out.gain.cancelScheduledValues(t)
                 out.gain.setValueAtTime(out.gain.value, t)
-                out.gain.linearRampToValueAtTime(0, t + FADE_OUT)
+                out.gain.linearRampToValueAtTime(0, t + fadeOut)
                 setTimeout(() => {
                     try { sources.forEach(n => n.stop()) } catch { /* 已停止 */ }
                     out.disconnect()
-                }, FADE_OUT * 1000 + 100)
+                }, fadeOut * 1000 + 100)
             },
         }
     }
