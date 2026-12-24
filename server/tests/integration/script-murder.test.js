@@ -121,13 +121,14 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   await until(() => f.view?.phase === 'reading', 'spectator view');
   assert.equal(f.view.me, null);
 
-  // 全員準備 → 序幕
+  // 讀手冊時就看得到序幕旁白
+  assert.match(host.view.narration[0], /2028/);
+  // 全員準備 → 自我介紹
   const readyAll = () => ps.forEach(p => emit(roomId, p, 'sm:ready', { ready: true }));
   readyAll();
   await until(() => host.view.phase === 'act' && host.view.actIndex === 0, 'prologue');
-  assert.match(host.view.narration[0], /2028/);
-  // 序幕：旁白後依角色順序輪流自我介紹，不是發言者按準備會被擋
-  assert.equal(host.view.brief.items[0].kind, 'narration');
+  // 序幕：直接依角色順序輪流自我介紹，不是發言者按準備會被擋
+  assert.ok(host.view.brief.items.every(it => it.kind === 'speak'));
   await passBrief(roomId, ps, 'prologue brief');
   assert.equal(host.view.step, 'discuss');
   readyAll();

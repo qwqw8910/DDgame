@@ -102,6 +102,8 @@
 lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0] … act[N] ──▶ vote ──(全員投完／房主)──▶ reveal ──restart──▶ lobby
 ```
 
+`reading` 的前端順序：序章（`prologue`）→ 序幕旁白（第 0 幕的 `narration`，公開資料 `script.opening`）→ 手冊。全員按「讀完了」進第 0 幕，直接輪流自我介紹，不再念一次旁白。
+
 每一幕依序經過下列步驟，劇本沒開的步驟自動跳過：
 
 | step | 內容 | 結束條件 |

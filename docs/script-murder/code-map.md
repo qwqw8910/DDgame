@@ -24,6 +24,7 @@
 | 換步驟時自動切到哪個分頁 | 前端 `composables/useSmTabs.js`；紅點與數字在 `useSmTabBadges.js` |
 | 什麼時候出聲 | 前端 `composables/useSmRoomSound.js`；音色在 `data/sounds.js` |
 | 從視圖取角色、嫌疑人、輪到誰 | 前端 `data/view.js`（不要在元件裡重寫） |
+| 開場順序（序章 → 序幕 → 手冊） | 前端 `components/room/SmPrologue.vue`；旁白怎麼分段、排清單在 `data/narration.js` |
 | 角色顏色、文字裡的人名辨識 | 前端 `data/roleColors.js` |
 | 手冊每段「能不能說」 | 前端 `data/bookHints.js` |
 | 配色、房間底圖 | 前端 `styles/sm-theme.css`；物證紙張與版型在 `styles/sm-evidence.css` |

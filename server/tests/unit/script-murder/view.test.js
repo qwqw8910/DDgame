@@ -27,6 +27,15 @@ test('大廳：只有目錄與公開劇本資料', () => {
   assert.equal(v.seats, undefined);
 });
 
+test('讀手冊時看得到序幕旁白（公開資料），看不到之後幕次的旁白', () => {
+  const g = started();
+  const v = view(g, 'p1');
+  assert.equal(v.phase, 'reading');
+  assert.deepEqual(v.narration, v.script.opening);
+  assert.ok(v.narration.some(t => t.includes('你的手冊是你的記憶')));
+  assert.ok(!JSON.stringify(v).includes('毒物報告送來了'));
+});
+
 test('手冊只給本人；陣營不外流（兇手自己也不知道）；必說只解鎖到目前幕', () => {
   const g = started();
   const vA = view(g, 'p1');

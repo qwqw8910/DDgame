@@ -32,10 +32,10 @@ const props = defineProps({
 
 const HOLD_MS = 2800
 const card = ref(null)
-// 有本幕主視覺就用它，沒有（序幕、最終指認、真相）用封面墊底
+// 有本幕主視覺就用它，沒有（自我介紹、最終指認、真相）用封面墊底
 const cover = computed(() => assetUrl(props.view?.script?.id, card.value?.image || props.view?.script?.cover))
 
-// 目前所在的「段落」：序幕、第 N 幕、最終指認、真相
+// 目前所在的「段落」：自我介紹、第 N 幕、最終指認、真相
 const segment = computed(() => {
     const v = props.view
     if (!v) return null
@@ -44,6 +44,8 @@ const segment = computed(() => {
 
 function cardFor(v) {
     const title = v.script?.title ?? ''
+    // 序幕旁白在讀手冊前看過了，這裡開始的是自我介紹
+    if (v.phase === 'act' && v.actIndex === 0) return { eyebrow: title, title: '自我介紹', subtitle: '' }
     if (v.phase === 'act') {
         const [head, sub] = (v.script?.acts?.[v.actIndex]?.title ?? '').split('：')
         return { eyebrow: title, title: head, subtitle: sub ?? '', image: v.actImage ?? '' }

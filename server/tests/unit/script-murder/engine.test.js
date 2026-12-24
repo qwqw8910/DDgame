@@ -265,7 +265,7 @@ test('劇情與必說：電腦發言也不倒數，由房主換下一位；序�
   E.advance(g, 0);
   assert.deepEqual([g.actIndex, g.step], [0, 'brief']);
   assert.equal(g.brief.filter(it => it.kind === 'speak').length, 5);
-  E.nextBriefItem(g, 0); // 劇情 → 輪流發言
+  assert.equal(g.brief.length, 5, '序幕旁白在讀手冊前就看過，這裡直接輪流發言');
   for (let i = 0; i < 5; i++) {
     assert.equal(E.briefItem(g).kind, 'speak');
     assert.equal(g.endsAt, null);
