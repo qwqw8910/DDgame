@@ -22,7 +22,7 @@
 - [ ] 階段 3：房間頁進出流程統一用 `useRoomEntry`
   - [x] 點格棋（含原生 `confirm()` 換成 `ConfirmDialog`）
   - [x] 步步為營（`useRoomEntry` 加上 `onError`；棋盤快捷鍵在確認視窗開著時停用）
-  - [ ] 同詞相遇（先幫 `useRoomEntry` 加上最多人數；自訂錯誤處理用現成的 `onError`）
+  - [x] 同詞相遇（`useRoomEntry` 加上選用的 `maxFromUrl`）
   - [ ] 山中別館、狼人殺
   - [ ] 甜點守衛戰
 - [ ] 階段 4：狼人殺音效、CSS 搬移
@@ -89,8 +89,8 @@
 
 先擴充 `useRoomEntry`，再搬：
 
-1. **最多人數**：同詞相遇、甜點守衛戰會從網址的 `max` 帶入，目前 `client.connect()` 只傳三個參數。
-2. **自訂錯誤處理**：同詞相遇在書寫與接句時，把 `WORD_USED` 等錯誤顯示在輸入框下方，不跳 toast。
+1. **最多人數**：同詞相遇、甜點守衛戰會從網址的 `max` 帶入，入口頁可選人數的遊戲傳 `maxFromUrl: true`。（已完成）
+2. **自訂錯誤處理**：同詞相遇在書寫與接句時，把 `WORD_USED` 等錯誤顯示在輸入框下方，不跳 toast。用 `onError`，回傳 `true` 就不跳。（已完成）
 
 搬移順序，每個 App 一個 PR：
 
