@@ -1,5 +1,5 @@
 <template>
-    <!-- 房間外殼用的線稿圖示（與首頁 ToolIcon 同風格：24 格、1.8 線寬、圓角端點）。純裝飾，語意由按鈕的 aria-label 提供 -->
+    <!-- 房間外殼用的線稿圖示（24 格、1.8 線寬、圓角端點）。純裝飾，語意由按鈕的 aria-label 提供 -->
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
         stroke-linecap="round" stroke-linejoin="round" class="size-5 shrink-0">
         <path v-for="(d, i) in PATHS[name]" :key="i" :d="d" />
