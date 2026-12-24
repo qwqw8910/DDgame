@@ -6,18 +6,13 @@
 //  原則：劇本全文只在後端。這裡依「看的人是誰、現在第幾幕」裁切：
 //    - 角色陣營、別人的手冊、還沒解鎖的必說、別人持有的線索內容、真相 → 不送
 //    - 誰扮演哪個角色是公開的（劇本殺本來就知道誰演誰），只有陣營是秘密
+//    - 例外：主持人（game.gmId，沒有角色的房主）另外拿到 gm，內容是全部（見 gmPanel.js）
 // ================================================================
 
 const E = require('./engine');
 const S = require('./scripts');
-
-// kind：文件種類（決定前端用哪種版型），head／rows／hand：版型用的結構化內容（見 docs/script-murder-spec.md 第 3 節）
-function clueCard(c) {
-  return {
-    id: c.id, title: c.title, kind: c.kind ?? 'object', head: c.head ?? null, text: c.text,
-    rows: c.rows ?? null, hand: c.hand ?? null, image: c.image ?? null, location: c.location ?? null, deepOf: c.deepOf ?? null,
-  };
-}
+const { clueCard, bookFor } = require('./viewParts');
+const { buildGmPanel } = require('./gmPanel');
 
 // 這張卡的深入調查狀態：none（沒有）／available（可查）／taken（被查走）／later（之後的幕才查得到）
 function deepState(game, script, clueId) {
@@ -53,18 +48,6 @@ function countBallots(ballots = {}) {
   return counts;
 }
 
-function bookFor(role, game) {
-  const b = role.book;
-  const upTo = Math.max(1, game.actIndex);
-  const mustSay = {};
-  for (const [k, lines] of Object.entries(b.mustSay ?? {})) if (Number(k) <= upTo) mustSay[k] = lines;
-  return {
-    intro: b.intro, secret: b.secret ?? [], knowledge: b.knowledge ?? [], ability: b.ability ?? [], memory: b.memory ?? [],
-    advice: b.advice ?? [], goal: [].concat(b.goal ?? []), dig: b.dig ?? [], mustSay, // goal 一律給陣列，一個元素一段
-    hints: b.hints ?? {}, // 手冊各段註解覆寫（見前端 data/bookHints.js）
-  };
-}
-
 /**
  * @param {object} game
  * @param {object} ctx
@@ -87,6 +70,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     gameNo: game.gameNo,
     scriptId: game.scriptId,
     hostId,
+    gmId: game.gmId, // 主持人是誰是公開的
     names,
     catalog: S.catalog(),
     script: S.publicScript(script),
@@ -144,7 +128,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     view.me = {
       roleId: myRole.id,
       faction: hideFaction ? 'suspect' : myRole.faction,
-      book: bookFor(myRole, game),
+      book: bookFor(myRole, Math.max(1, game.actIndex)),
       points: game.points[viewerId] ?? 0,
       pointsMax: E.pointsMax(game, viewerId),
       ready: !!game.ready[viewerId],
@@ -152,6 +136,8 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
       vote: game.votes[viewerId] ?? null,
     };
   }
+
+  if (viewerId && viewerId === game.gmId) view.gm = buildGmPanel(game);
 
   if (reveal) {
     view.reveal = {

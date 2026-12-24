@@ -17,6 +17,7 @@
 //    hooks.onPlayerJoined       {fn}       (socket, roomId, playerId, isReconnect)
 //    hooks.onPlayerLeft         {fn}       (roomId, playerId, reason)
 //    hooks.onSpectatorUpgraded  {fn}       (socket, roomId, playerId)
+//    hooks.onHostChanged        {fn}       (roomId, newHostId)  房主轉移後（主動移交、離開、斷線逾時）
 //    hooks.resolvePlayerId      {fn}       ({ roomId, nickname, playerId }) => string
 //                                           由後端決定實際使用的 playerId（例：用「房號+暱稱」
 //                                           推導，使同名者換裝置仍為同一人）。未設則沿用前端傳入值。
@@ -126,6 +127,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
 
     roomCache.updateRoom(roomId, { host_player_id: nextHost.id });
     broadcast(roomId, EV.ROOM_HOST_CHANGED, { newHostId: nextHost.id });
+    hooks.onHostChanged?.(roomId, nextHost.id);
     persist(db.from('rooms')
       .update({ host_player_id: nextHost.id, updated_at: new Date().toISOString() })
       .eq('id', roomId), 'transferHost');
@@ -349,6 +351,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
 
         roomCache.updateRoom(roomId, { host_player_id: targetPlayerId });
         broadcast(roomId, EV.ROOM_HOST_CHANGED, { newHostId: targetPlayerId });
+        hooks.onHostChanged?.(roomId, targetPlayerId);
         persist(db.from('rooms')
           .update({ host_player_id: targetPlayerId, updated_at: new Date().toISOString() })
           .eq('id', roomId), 'transfer-host');

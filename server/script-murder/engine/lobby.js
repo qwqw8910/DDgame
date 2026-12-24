@@ -12,6 +12,15 @@ function selectScript(game, scriptId) {
   game.scriptId = scriptId;
 }
 
+// 主持人：房主不參加遊戲。設成 null 就是大家都參加
+function setGm(game, playerId) {
+  if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲開始後不能改主持人');
+  game.gmId = playerId ?? null;
+}
+
+// 要佔座位的人（扣掉主持人）
+const seatedIds = (game, playerIds) => playerIds.filter(id => id !== game.gmId);
+
 function startGame(game, playerIds, now = Date.now(), rng = Math.random, botIds = []) {
   if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲已經開始了');
   const script = scriptOf(game);
@@ -52,4 +61,4 @@ function resetToLobby(game) {
   Object.assign(game, { phase: 'lobby' }, emptyRound());
 }
 
-module.exports = { selectScript, startGame, setLobbyBots, trimLobbyBots, resetToLobby };
+module.exports = { selectScript, setGm, seatedIds, startGame, setLobbyBots, trimLobbyBots, resetToLobby };

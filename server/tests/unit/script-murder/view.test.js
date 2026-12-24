@@ -168,3 +168,47 @@ test('插畫檔名要是圖檔名', () => {
   bad2.truth.images = { other: 'a.webp' };
   assert.throws(() => S.validate(bad2), /truth\.images\.other 不合法/);
 });
+
+test('主持人視角：看得到所有手冊、線索與真相；其他人與觀戰者完全拿不到', () => {
+  const g = E.createGame();
+  E.setGm(g, 'gm');
+  assert.equal(view(g, 'gm').gm, undefined, '大廳還沒有內容');
+  E.startGame(g, PIDS, 0, () => 0.999);
+  goto(g, 1, 'search');
+  E.searchClue(g, 'p1', 'L1');
+
+  const v = view(g, 'gm');
+  assert.equal(v.me, null);
+  assert.ok(!v.seats.some(s => s.playerId === 'gm'));
+  assert.equal(v.gm.roles.length, 5);
+  assert.equal(v.gm.roles.find(r => r.roleId === 'A').faction, 'killer');
+  assert.deepEqual(Object.keys(v.gm.roles[0].book.mustSay), ['1', '2', '3', '4'], '之後幕次的必說也看得到');
+  assert.ok(v.gm.clues.every(c => c.text));
+  assert.equal(v.gm.clues.find(c => c.id === 'L1').owner, 'p1');
+  assert.equal(v.gm.clues.find(c => c.id === 'L2').out, false);
+  assert.ok(v.gm.truth.timeline.length > 5);
+
+  for (const id of [...PIDS, null, 'stranger']) {
+    const other = view(g, id);
+    assert.equal(other.gmId, 'gm', '誰是主持人是公開的');
+    assert.equal(other.gm, undefined);
+    assert.ok(!JSON.stringify(other).includes('killer'));
+  }
+});
+
+test('主持人視角：投票只看得到投了沒，看不到投給誰', () => {
+  const g = E.createGame();
+  E.setGm(g, 'gm');
+  E.startGame(g, PIDS, 0, () => 0.999);
+  goto(g, 1, 'poll');
+  E.castPoll(g, 'p1', 'D');
+  const roles = () => Object.fromEntries(view(g, 'gm').gm.roles.map(r => [r.playerId, r]));
+  assert.equal(roles().p1.voted, true);
+  assert.equal(roles().p2.voted, false);
+  assert.equal(roles().p1.poll, undefined);
+  while (g.phase !== 'vote') E.advance(g, 0);
+  assert.equal(roles().p1.voted, false);
+  E.castVote(g, 'p1', 'D');
+  assert.equal(roles().p1.voted, true);
+  assert.equal(roles().p1.vote, undefined);
+});

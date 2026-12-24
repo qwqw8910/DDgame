@@ -18,7 +18,7 @@
                 </span>
             </button>
         </div>
-        <p v-if="!canVote" class="m-0 mt-3 text-base text-ink-muted">觀戰中，只能看。</p>
+        <p v-if="!canVote" class="m-0 mt-3 text-base text-ink-muted">{{ v.gm ? '主持人不投票，這裡看進度。' : '觀戰中，只能看。' }}</p>
         <p v-else-if="myChoice" class="m-0 mt-3 text-base text-ink-muted">全員投完前都可以改票。</p>
     </section>
 </template>

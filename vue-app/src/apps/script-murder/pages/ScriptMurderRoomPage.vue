@@ -56,7 +56,7 @@
 
         <main v-else-if="roomState.room && view" :class="['relative z-10 mx-auto flex min-h-0 w-full flex-1 flex-col gap-3 p-3',
             desktopGame ? 'overflow-hidden lg:px-4' : desktopReveal ? 'max-w-6xl overflow-y-auto lg:px-4' : 'max-w-3xl overflow-y-auto']">
-            <RoomSpectatorBar v-if="!isPlayer && phase !== 'lobby'"
+            <RoomSpectatorBar v-if="!isPlayer && !isGm && phase !== 'lobby'"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin" @join="game.upgradeFromSpectator" />
 
             <!-- ═════════ 大廳 ═════════ -->
@@ -74,7 +74,11 @@
                 <SmStageBar v-if="!desktopGame" layout="dock" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId"
                     @ready="game.setReady" @next="game.next" @brief-next="game.briefNext" @extend="game.extend" @abort="confirmAbort" />
 
-                <SmGameDesktop v-if="desktopGame" v-model:mid-tab="midTab" :view="view" :game="game" :my-id="myId" :is-host="roomState.isHost"
+                <template v-if="isGm">
+                    <SmGmDesktop v-if="desktopGame" :view="view" :my-id="myId" :is-host="roomState.isHost" @abort="confirmAbort" />
+                    <SmGmMobile v-else :view="view" :my-id="myId" />
+                </template>
+                <SmGameDesktop v-else-if="desktopGame" v-model:mid-tab="midTab" :view="view" :game="game" :my-id="myId" :is-host="roomState.isHost"
                     :badges="badges" @abort="confirmAbort" />
                 <SmGameMobile v-else v-model:tab="tab" :view="view" :game="game" :my-id="myId" :badges="badges" />
             </template>
@@ -105,6 +109,8 @@ import SmLobby from '../components/room/SmLobby.vue'
 import SmStageBar from '../components/room/SmStageBar.vue'
 import SmGameDesktop from '../components/room/SmGameDesktop.vue'
 import SmGameMobile from '../components/room/SmGameMobile.vue'
+import SmGmDesktop from '../components/gm/SmGmDesktop.vue'
+import SmGmMobile from '../components/gm/SmGmMobile.vue'
 import SmGuideModal from '../components/room/SmGuideModal.vue'
 import SmPrologue from '../components/room/SmPrologue.vue'
 import SmActCurtain from '../components/room/SmActCurtain.vue'
@@ -132,13 +138,18 @@ const myId = computed(() => roomState.myPlayerId)
 const isPlayer = computed(() => phase.value === 'lobby'
     ? roomState.players.some(p => p.id === myId.value)
     : !!view.value?.me)
+// 主持人（不參加遊戲的房主）：看得到全部，畫面換成 components/gm/
+const isGm = computed(() => !!view.value?.gm)
 const now = useNow()
 
 // ── 進房、離開 ────────────────────────────────────────────────────
 const entry = useRoomEntry(game, {
     lobbyRoute: 'script-murder', roomRoute: 'script-murder-room',
-    confirmLeave: () => !isPlaying(phase.value) || !isPlayer.value
-        || confirm({ title: '確定要離開嗎？', message: '遊戲進行中離開，你的角色會變成離線，其他人聽不到你的必說。', confirmText: '離開', danger: true }),
+    confirmLeave: () => !isPlaying(phase.value) || !(isPlayer.value || isGm.value)
+        || confirm({
+            title: '確定要離開嗎？', confirmText: '離開', danger: true,
+            message: isGm.value ? '離開後房主會轉給其他玩家，這一局你不能再回來主持。' : '遊戲進行中離開，你的角色會變成離線，其他人聽不到你的必說。',
+        }),
 })
 const { roomCode, toast, needNickname, nicknameError, blocked } = entry
 
