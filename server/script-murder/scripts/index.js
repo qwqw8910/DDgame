@@ -55,6 +55,7 @@ function validate(s) {
     roleIds.add(r.id);
     if (!FACTIONS.has(r.faction)) fail(id, `角色 ${r.id} 的 faction 不合法`);
     if (!r.book?.intro) fail(id, `角色 ${r.id} 缺少 book.intro`);
+    if (r.portrait != null && !/^[\w.-]+\.(webp|png|jpg)$/.test(r.portrait)) fail(id, `角色 ${r.id} 的 portrait 要是圖檔名`);
     const g = r.book.goal;
     if (g != null && typeof g !== 'string' && (!Array.isArray(g) || g.some(t => typeof t !== 'string' || !t))) {
       fail(id, `角色 ${r.id} 的 goal 必須是字串或非空字串陣列`);
@@ -150,12 +151,13 @@ function publicScript(s) {
     rules: s.rules ?? [],
     background: s.background ?? '',
     prologue: prologueOf(s),
-    victim: s.victim ? { name: s.victim.name, aliases: s.victim.aliases ?? [] } : null,
+    victim: s.victim ? { name: s.victim.name, aliases: s.victim.aliases ?? [], portrait: s.victim.portrait ?? null } : null,
     maps: s.maps ?? [],
     locations: s.locations ?? [],
     roles: s.roles.map(r => ({
       id: r.id, name: r.name, aliases: r.aliases ?? [], title: r.title, suspect: !!r.suspect,
       detective: r.faction === 'detective', voteWeight: r.voteWeight ?? 1,
+      portrait: r.portrait ?? null, // 立繪檔名（相對 public/script-murder/<id>/），沒有就用單字頭像
     })),
     acts: s.acts.map(a => ({ id: a.id, title: a.title, search: !!a.search, poll: !!a.poll })),
   };

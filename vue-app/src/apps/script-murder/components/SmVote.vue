@@ -7,12 +7,15 @@
         <div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1" role="radiogroup" :aria-labelledby="titleId">
             <button v-for="r in suspects" :key="r.id" type="button" role="radio" :aria-checked="myChoice === r.id"
                 :disabled="!canVote"
-                :class="['flex min-h-14 flex-col items-start justify-center gap-0.5 rounded-inset border-0 px-3 py-2 text-left transition-[background-color,box-shadow] duration-150',
+                :class="['flex min-h-14 items-center gap-3 rounded-inset border-0 px-3 py-2 text-left transition-[background-color,box-shadow] duration-150',
                     'enabled:cursor-pointer disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                     myChoice === r.id ? 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]' : 'bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline']"
                 @click="emit('choose', r.id)">
-                <span class="text-lg text-ink"><SmText :text="r.name" /></span>
-                <span class="text-sm text-ink-muted">{{ r.title }}</span>
+                <SmPortrait :role-id="r.id" :size="2.75" />
+                <span class="flex min-w-0 flex-col gap-0.5">
+                    <span class="text-lg text-ink"><SmText :text="r.name" /></span>
+                    <span class="text-sm text-ink-muted">{{ r.title }}</span>
+                </span>
             </button>
         </div>
         <p v-if="!canVote" class="m-0 mt-3 text-base text-ink-muted">觀戰中，只能看。</p>
@@ -23,6 +26,7 @@
 <script setup>
 import { computed, useId } from 'vue'
 import SmText from './SmText.vue'
+import SmPortrait from './SmPortrait.vue'
 import { tile, sectionTitle } from '../data/ui.js'
 
 const props = defineProps({

@@ -24,7 +24,7 @@
 
         <!-- 輪到別人：聚光燈，大家看同一個人 -->
         <section v-else-if="speaker" class="sm-spot flex items-center gap-4 rounded-tile p-5" :style="{ '--spot': speakerColor }" aria-live="polite" :aria-label="`${roleName(speaker.roleId)} 發言中`">
-            <span class="sm-spot-avatar" aria-hidden="true">{{ roleName(speaker.roleId).slice(0, 1) }}</span>
+            <SmPortrait class="sm-spot-avatar" :role-id="speaker.roleId" :size="4.5" />
             <div class="min-w-0 flex-1">
                 <p class="m-0 font-text text-sm font-semibold tracking-wider text-ink-muted">
                     {{ speaker.bot ? '輪到電腦（不會發言）' : '發言中・請大家聽他說' }}
@@ -105,6 +105,7 @@
                 <li v-for="s in v.seats" :key="s.playerId" class="flex items-center gap-2 rounded-inset bg-fill px-3 py-2">
                     <span v-if="s.bot" class="shrink-0 rounded-full bg-raised px-1.5 text-xs text-ink-muted">電腦</span>
                     <span v-else :class="['size-2.5 shrink-0 rounded-full', s.online ? 'bg-success' : 'bg-ink-faint']" :aria-label="s.online ? '在線' : '離線'" />
+                    <SmPortrait :role-id="s.roleId" :size="2.25" />
                     <span class="min-w-0">
                         <span class="block text-base text-ink"><SmText :text="roleName(s.roleId)" /></span>
                         <span class="block truncate text-sm text-ink-muted">{{ roleTitle(s.roleId) }}</span>
@@ -120,6 +121,7 @@ import { computed, useId } from 'vue'
 import SmText from './SmText.vue'
 import SmVote from './SmVote.vue'
 import SmClueCard from './SmClueCard.vue'
+import SmPortrait from './SmPortrait.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { tile, sectionTitle, labelTitle, storyText } from '../data/ui.js'
 import { roleColorVar } from '../data/roleColors.js'
@@ -195,20 +197,8 @@ const barWidth = (p, roleId) => {
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--spot) 70%, transparent), 0 10px 30px rgb(0 0 0 / 0.35);
     animation: sm-spot-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.sm-spot-avatar {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 4rem;
-    height: 4rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--spot) 18%, var(--color-fill));
-    color: var(--spot);
-    font-family: var(--font-display);
-    font-size: 1.9rem;
-    box-shadow: 0 0 0 2px var(--spot);
-    animation: sm-spot-ring 1.8s ease-out infinite;
-}
+/* 頭像本體是 SmPortrait；這裡只加說話中的波紋 */
+.sm-spot-avatar { animation: sm-spot-ring 1.8s ease-out infinite; }
 .sm-spot-mic {
     display: grid;
     flex-shrink: 0;

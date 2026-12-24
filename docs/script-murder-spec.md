@@ -49,6 +49,7 @@
     "suspect": true,                           // 能不能被投票
     "voteWeight": 1,
     "searchBonus": 0,                          // 每幕額外搜證點
+    "portrait": "portrait-A.webp",             // 選填：立繪檔名（相對 public/script-murder/<id>/），沒有就顯示名字第一個字；死者用 victim.portrait
     "book": {
       "intro": "你是誰…", "knowledge": ["…"], "memory": ["17:00 …"],
       "mustSay": { "1": ["…"], "2": ["…"] },   // 第 N 幕開始時解鎖

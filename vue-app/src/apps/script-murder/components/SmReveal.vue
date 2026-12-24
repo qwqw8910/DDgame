@@ -25,8 +25,10 @@
             <ul class="m-0 mt-4 grid list-none grid-cols-1 gap-3 p-0 lg:grid-cols-4">
                 <li v-for="r in suspects" :key="r.id"
                     :class="['flex flex-col rounded-inset p-3 lg:p-4 transition-[background-color,box-shadow] duration-500', counted && r.id === res.accused ? 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]' : 'bg-fill']">
-                    <div class="flex items-baseline justify-between gap-2 lg:flex-col lg:items-start">
-                        <span class="min-w-0">
+                    <div class="flex items-center justify-between gap-2 lg:flex-col lg:items-start">
+                        <SmPortrait :role-id="r.id" :size="2.75" class="lg:hidden" />
+                        <SmPortrait shape="card" :role-id="r.id" :size="5" class="max-lg:hidden" />
+                        <span class="min-w-0 flex-1">
                             <span :class="[storyText, 'text-xl']"><SmText :text="r.name" /></span>
                             <span class="ml-2 text-sm text-ink-muted lg:ml-0 lg:block">{{ r.title }}</span>
                         </span>
@@ -62,7 +64,7 @@
             <p class="m-0 text-base text-ink-muted">真正的兇手是</p>
             <div class="sm-dossier mx-auto mt-4 max-w-xs" :style="{ '--who': killerColor }">
                 <div class="sm-dossier-inner">
-                    <span class="sm-dossier-avatar" aria-hidden="true">{{ killer?.name?.slice(0, 1) }}</span>
+                    <SmPortrait shape="card" :role-id="res.killerRoleId" :size="8" />
                     <h2 :id="ids.killer" :class="[storyText, 'm-0 mt-3 text-4xl font-normal']"><SmText :text="killer?.name" /></h2>
                     <p class="m-0 mt-1 text-base text-ink-muted">{{ killer?.title }}</p>
                     <span class="sm-dossier-stamp">兇手</span>
@@ -108,7 +110,8 @@
                 <h3 :id="ids.cast" :class="sectionTitle">身分公開</h3>
                 <ul class="m-0 flex list-none flex-col gap-2 p-0">
                     <li v-for="s in v.seats" :key="s.playerId" class="flex items-center justify-between gap-3 rounded-inset bg-fill px-3 py-2">
-                        <span class="min-w-0">
+                        <SmPortrait :role-id="s.roleId" :size="2.5" />
+                        <span class="min-w-0 flex-1">
                             <span class="block text-base text-ink"><SmText :text="roleName(s.roleId)" /></span>
                             <span class="block text-sm text-ink-muted">
                                 投給：<SmText :text="roleName(res.votes?.[s.playerId]) || '沒有投票'" :nick="false" />・取得 {{ cluesOf(s.playerId) }} 張線索
@@ -147,6 +150,7 @@ import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import SmText from './SmText.vue'
 import SmRevealTimeline from './SmRevealTimeline.vue'
 import SmSuspicionChart from './SmSuspicionChart.vue'
+import SmPortrait from './SmPortrait.vue'
 import { FACTION_TEXT } from '../data/constants.js'
 import { roleColorVar } from '../data/roleColors.js'
 import { tile, sectionTitle, storyText, primaryBtn, secondaryBtn, ghostBtn } from '../data/ui.js'
@@ -288,18 +292,6 @@ const myOutcome = computed(() => {
         var(--color-fill);
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--who) 60%, transparent), 0 14px 40px rgb(0 0 0 / 0.45);
     animation: sm-dossier-flip 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 200ms both;
-}
-.sm-dossier-avatar {
-    display: inline-grid;
-    place-items: center;
-    width: 5rem;
-    height: 5rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--who) 18%, var(--color-raised));
-    color: var(--who);
-    font-family: var(--font-display);
-    font-size: 2.4rem;
-    box-shadow: 0 0 0 2px var(--who);
 }
 .sm-dossier-stamp {
     position: absolute;
