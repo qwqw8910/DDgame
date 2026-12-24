@@ -2,8 +2,7 @@
 //  統一房間模組 — 前端 Composable：useRoom()
 //
 //  提供所有 room:* 事件的響應式狀態與操作方法。
-//  每個遊戲的 composable（useSocket / useCharacterStorm）應引用此模組
-//  處理房間部分，自行處理遊戲專屬部分。
+//  通常不直接使用：遊戲走 createGameClient，其他 App 走 createGameSocket。
 //
 //  使用方式：
 //    const { roomState, connectRoom, leaveRoom, kickPlayer, ... } = useRoom(socket)
@@ -83,27 +82,34 @@ export function useRoom(socket, callbacks = {}) {
     roomState.inRoom = v
   }
 
+  // 手機切回前景 / 網路恢復時立刻重連，不等指數退避（最長 reconnectionDelayMax）
+  // socket.active：仍在自動重連中（非手動 disconnect）—— 避免把已棄用的舊 socket 叫回來
+  function _reconnectNow() {
+    if (document.visibilityState !== 'visible') return
+    if (!_hasJoined || !socket.active) return
+    // iOS 背景時 JS 被凍結，連線可能早已死掉但 socket.connected 仍為 true（心跳計時器沒跑）。
+    // 交給遊戲送一次同步請求：連線已死 → 送出時 engine.io 檢查心跳逾時並觸發重連；
+    // 連線正常 → 直接補拿背景期間漏掉的狀態。
+    if (socket.connected) { _callbacks.onResume?.(); return }
+    socket.disconnect()
+    socket.connect() // 觸發 connect → rejoinOnReconnect
+  }
+
+  // 這條 socket 不再使用時呼叫（createGameSocket 的 disconnect）：移除掛在頁面上的監聽器
+  function dispose() {
+    document.removeEventListener('visibilitychange', _reconnectNow)
+    window.removeEventListener('online', _reconnectNow)
+  }
+
   function _registerHandlers() {
+    // 同一個函式重複 add 只會掛一次；放在這裡，dispose 之後再進房也會重新掛上
+    document.addEventListener('visibilitychange', _reconnectNow)
+    window.addEventListener('online', _reconnectNow)
     if (_handlersRegistered) return
     _handlersRegistered = true
 
     socket.on('connect',    () => { roomState.connected = true })
     socket.on('disconnect', () => { roomState.connected = false })
-
-    // 手機切回前景 / 網路恢復時立刻重連，不等指數退避（最長 reconnectionDelayMax）
-    // socket.active：仍在自動重連中（非手動 disconnect）—— 避免把已棄用的舊 socket 叫回來
-    const reconnectNow = () => {
-      if (document.visibilityState !== 'visible') return
-      if (!_hasJoined || !socket.active) return
-      // iOS 背景時 JS 被凍結，連線可能早已死掉但 socket.connected 仍為 true（心跳計時器沒跑）。
-      // 交給遊戲送一次同步請求：連線已死 → 送出時 engine.io 檢查心跳逾時並觸發重連；
-      // 連線正常 → 直接補拿背景期間漏掉的狀態。
-      if (socket.connected) { _callbacks.onResume?.(); return }
-      socket.disconnect()
-      socket.connect() // 觸發 connect → 遊戲 composable 的 rejoinOnReconnect
-    }
-    document.addEventListener('visibilitychange', reconnectNow)
-    window.addEventListener('online', reconnectNow)
 
     // ── 加入/重連確認 ───────────────────────────────────────
     socket.on(ROOM_EVENTS.JOIN_ACK, (data) => {
@@ -305,11 +311,11 @@ export function useRoom(socket, callbacks = {}) {
     socket.emit(ROOM_EVENTS.TRANSFER_HOST, { targetPlayerId })
   }
 
-  /** 產生邀請連結（遊戲路由由呼叫方提供） */
+  /** 產生邀請連結（遊戲路由由呼叫方提供；param 是房號的網址參數名稱） */
   // 回傳 Promise<boolean>：true = 已寫入剪貼簿；false = 瀏覽器擋下（非 https、權限拒絕），呼叫端應提示手動複製
-  async function copyInviteLink(routePath) {
+  async function copyInviteLink(routePath, param = 'room') {
     const base = window.location.href.split('#')[0]
-    const link = `${base}#${routePath}?room=${roomState.roomId}`
+    const link = `${base}#${routePath}?${param}=${roomState.roomId}`
     try {
       await navigator.clipboard.writeText(link)
       return true
@@ -329,6 +335,7 @@ export function useRoom(socket, callbacks = {}) {
     kickPlayer,
     transferHost,
     copyInviteLink,
+    dispose,
     ROOM_EVENTS,
   }
   _instances.set(socket, { api, setCallbacks: (cb) => { _callbacks = cb } })

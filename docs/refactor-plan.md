@@ -30,7 +30,11 @@
 - [x] 階段 4：狼人殺音效、CSS 搬移
   - [x] 狼人殺音效改用 `createSoundscape`（不經過壓縮器，聲音與原本相同）
   - [x] 甜點守衛戰、山中別館、默契字囊團的 CSS 移回各自的 App（主 CSS gzip 40.8KB → 31.2KB）
-- [ ] 階段 5：三個舊 App 接上共用框架、拆大檔
+- [x] 階段 5：三個舊 App 接上共用框架、拆大檔
+  - [x] 補整合測試：懂我再說、字元風暴（各 8 個），加進 PR 自動測試
+  - [x] 懂我再說、字元風暴：前端改用 `createGameClient`、後端改用 `createGameNamespace`（事件名稱不變；兩個工廠都支援沒有前綴的事件）
+  - [x] 分帳：只共用 socket 建立與重連（新增 `createGameSocket`），後端不動
+  - [x] 五個大檔拆開，拆出的程式檔都在 200 行以內；`useRoom` 斷線時移除頁面監聽器；清掉 `cs-layout.css` 沒人用的 class
 - [ ] 文件與規範（可隨時做）
 
 ---
@@ -159,7 +163,14 @@
 | `split-bill/pages/SplitBillRoomPage.vue` | 755 | 五個頁籤各一個元件 |
 | `server/know-me/index.js` | 735 | 資料存取與回合流程分開 |
 
-另外，`shared/composables/useRoom.js` 在 `document` 與 `window` 上註冊的監聽器沒有移除，每次重新建立 socket 都會多一組。目前有條件擋住，不會造成錯誤，接框架時一起補上清理。
+另外，`shared/composables/useRoom.js` 在 `document` 與 `window` 上註冊的監聽器沒有移除，每次重新建立 socket 都會多一組。目前有條件擋住，不會造成錯誤，接框架時一起補上清理。（已完成）
+
+**搬移時發現、還沒修的既有問題**（修了會改變行為，另開 PR）：
+
+- 字元風暴入口頁選的「主題」與「間諜」沒有生效：`server/room/index.js` 的 `room:create` 沒有把 `options` 存進房間快取，遊戲端讀不到。進房後由房主改主題是正常的。
+- 分帳按「離開帳本」時沒有等伺服器確認就斷線，而且先清掉房號才移除「最近帳本」，所以那筆紀錄會留著（`split-bill/composables/useBillActions.js` 的 `leave`）。
+
+字元風暴的房間頁仍維持「離開頁面不主動斷線」，見 1-1 的待決定事項。
 
 ---
 

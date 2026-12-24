@@ -14,26 +14,18 @@
 //      return { ...api, move: (to) => emit('move', { to }) }   // emit 自動補前綴與 roomId
 //    }
 //
+//  較早的遊戲（懂我再說、字元風暴）逐一收事件、沒有整份視圖，用 prefix: ''、roomHooks、extraState 接上。
+//
 //  對應的後端框架是 server/lib/gameNamespace.js（同一組 <prefix>:state / notice / error 慣例）。
 // ================================================================
 import { reactive, readonly } from 'vue'
-import { io } from 'socket.io-client'
 import { getOrCreatePlayerId } from '@/shared/data/identity.js'
-import { useRoom } from '@/shared/composables/useRoom.js'
-import { SERVER_URL } from '@/shared/api/config.js'
-
-const SOCKET_DEFAULTS = {
-  reconnectionDelay:    1000,
-  reconnectionDelayMax: 10000,
-  timeout:              10000,
-  transports: ['websocket', 'polling'],
-  autoConnect: false,
-}
+import { createGameSocket } from '@/shared/composables/createGameSocket.js'
 
 /**
  * @param {object} spec
- * @param {string} spec.namespace          Socket.io namespace（例：'/werewolf'）
- * @param {string} spec.prefix             事件前綴（例：'ww' → ww:state）
+ * @param {string} spec.namespace          Socket.io namespace（例：'/werewolf'；預設 namespace 用 ''）
+ * @param {string} spec.prefix             事件前綴（例：'ww' → ww:state；'' = 不加前綴）
  * @param {string} spec.appId              room:create 帶的 appId
  * @param {number} [spec.defaultMaxPlayers=6]
  * @param {'always'|'spectator'|false} [spec.syncOnJoin=false]
@@ -43,7 +35,11 @@ const SOCKET_DEFAULTS = {
  * @param {object}  [spec.extraState]      額外的反應式欄位（例：{ catalog: null }）
  * @param {(view, store) => void} [spec.applyView]  收到視圖時的處理，預設 store.view = view
  * @param {(socket, store) => void} [spec.registerExtra]  註冊遊戲專屬的其他事件
- * @param {(store) => void} [spec.onReset] 進房前與斷線時，重置遊戲專屬的非 store 狀態（例：shallowRef）
+ * @param {(store, reason: 'connect'|'disconnect') => void} [spec.onReset]
+ *        進房前與斷線時，重置遊戲專屬的狀態（例：shallowRef、extraState）
+ * @param {(store) => object} [spec.roomHooks]
+ *        房間事件的額外處理：onJoinAck(data)、onPlayersUpdated(players)、onHostChanged(newHostId)
+ * @param {{ create: string, join: string }} [spec.loadingTexts]  進房時的載入文字
  */
 export function createGameClient(spec) {
   const {
@@ -51,7 +47,8 @@ export function createGameClient(spec) {
     syncOnJoin = false, syncOnResume = false,
     socketOptions = {}, extraState = {},
     applyView = (view, store) => { store.view = view },
-    registerExtra, onReset,
+    registerExtra, onReset, roomHooks = () => ({}),
+    loadingTexts = { create: '建立房間中…', join: '加入房間中…' },
   } = spec
 
   const store = reactive({
@@ -65,15 +62,7 @@ export function createGameClient(spec) {
     ...extraState,
   })
 
-  let _socket = null
-  let _handlersRegistered = false
-  let _reconnectListenerAttached = false
-  let _currentRoom = null
-
-  function getSocket() {
-    if (!_socket) _socket = io(`${SERVER_URL}${namespace}`, { ...SOCKET_DEFAULTS, ...socketOptions })
-    return _socket
-  }
+  const eventName = name => (prefix ? `${prefix}:${name}` : name)
 
   function setError(code, message) {
     store.error = message
@@ -81,24 +70,24 @@ export function createGameClient(spec) {
     store.loading = false
   }
 
-  function registerGameHandlers(socket) {
-    if (_handlersRegistered) return
-    _handlersRegistered = true
-    socket.on(`${prefix}:state`, view => applyView(view, store))
-    socket.on(`${prefix}:notice`, ({ message }) => { store.notice = message })
-    socket.on(`${prefix}:error`, ({ code, message }) => setError(code, message))
-    registerExtra?.(socket, store)
-  }
+  const connection = createGameSocket({
+    namespace, socketOptions,
+    registerHandlers(socket) {
+      socket.on(eventName('state'), view => applyView(view, store))
+      socket.on(eventName('notice'), ({ message }) => { store.notice = message })
+      socket.on(eventName('error'), ({ code, message }) => setError(code, message))
+      registerExtra?.(socket, store)
+    },
+  })
 
   // 每次頁面掛載都會呼叫；socket、事件註冊、useRoom 實例都只建一次
   function use() {
-    const socket = getSocket()
-    registerGameHandlers(socket)
-
     const emit = (event, payload = {}) =>
-      socket.emit(`${prefix}:${event}`, { roomId: room.roomState.roomId, ...payload })
+      socket.emit(eventName(event), { roomId: room.roomState.roomId, ...payload })
 
-    const room = useRoom(socket, {
+    const extraHooks = roomHooks(store)
+    const { socket, room, disconnect: closeSocket } = connection.use({
+      ...extraHooks,
       onJoinAck(data) {
         store.loading = false
         store.error = ''
@@ -106,41 +95,33 @@ export function createGameClient(spec) {
         // join-ack 帶的是公開視圖；玩家稍後會再收到含自己資訊的 <prefix>:state
         if (data.gameState?.phase) applyView(data.gameState, store)
         if (syncOnJoin === 'always' || (syncOnJoin === 'spectator' && data.type === 'spectator')) {
-          socket.emit(`${prefix}:sync`, { roomId: data.room?.id ?? room.roomState.roomId })
+          socket.emit(eventName('sync'), { roomId: data.room?.id ?? room.roomState.roomId })
         }
+        extraHooks.onJoinAck?.(data)
       },
       ...(syncOnResume && { onResume() { emit('sync') } }),
       onKicked(reason) { store.kicked = reason || '你被房主踢出了房間' },
       onRoomError: setError,
     })
 
-    _currentRoom = room
-    if (!_reconnectListenerAttached) {
-      _reconnectListenerAttached = true
-      socket.on('connect', () => { _currentRoom?.rejoinOnReconnect() })
-    }
-
-    function connect(roomId, nickname, isCreating = false, maxPlayers = defaultMaxPlayers) {
+    // options：建房選項，由遊戲決定內容（room:create 的 options）
+    function connect(roomId, nickname, isCreating = false, maxPlayers = defaultMaxPlayers, options = {}) {
       const playerId = getOrCreatePlayerId()
       store.view = null
       store.kicked = ''
       store.loading = true
       store.error = ''
       store.errorCode = ''
-      store.loadingText = isCreating ? '建立房間中…' : '加入房間中…'
-      onReset?.(store)
-      if (isCreating) room.createRoom({ roomId, nickname, playerId, maxPlayers, appId })
+      store.loadingText = isCreating ? loadingTexts.create : loadingTexts.join
+      onReset?.(store, 'connect')
+      if (isCreating) room.createRoom({ roomId, nickname, playerId, maxPlayers, appId, options })
       else room.joinRoom({ roomId, nickname, playerId })
     }
 
     function disconnect() {
-      socket.disconnect()
-      _socket = null
-      _handlersRegistered = false
-      _reconnectListenerAttached = false
-      _currentRoom = null
+      closeSocket()
       store.view = null
-      onReset?.(store)
+      onReset?.(store, 'disconnect')
     }
 
     // 每個遊戲都有的部分；遊戲 composable 展開後再加上自己的動作

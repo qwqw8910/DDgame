@@ -53,7 +53,7 @@ vue-app/src/
 │   │   ├── manifest.js            ← 這個 App 的路由與首頁卡片（每個 App 都有）
 │   │   ├── pages/                 ← 該 App 的頁面元件
 │   │   ├── components/            ← 該 App 專屬 UI 元件
-│   │   ├── composables/           ← 該 App 專屬 composable（如 useSocket.js）
+│   │   ├── composables/           ← 該 App 專屬 composable（如 useKnowMe.js）
 │   │   └── data/                  ← 該 App 專屬靜態資料
 │   │
 │   ├── dinner-picker/             ← App: 今晚吃什麼
@@ -84,7 +84,8 @@ vue-app/src/
 │   ├── data/identity.js           ← localStorage UUID / 暱稱管理
 │   ├── composables/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
-│   │   ├── createGameClient.js    ← 遊戲 socket 用戶端工廠：socket、狀態、<prefix>:state/notice/error、重連
+│   │   ├── createGameSocket.js    ← App 的 socket：建立連線、事件只註冊一次、重連後回到房間（分帳直接用這個）
+│   │   ├── createGameClient.js    ← 遊戲 socket 用戶端工廠（建在 createGameSocket 上）：狀態、<prefix>:state/notice/error
 │   │   ├── createSfxEngine.js     ← Web Audio 合成音效引擎：偏好、解鎖、tone/noise/chord、震動
 │   │   ├── createSoundscape.js    ← 音效＋環境音兩個頻道（只要短音效就用 createSfxEngine）
 │   │   ├── createForcedTheme.js   ← App 固定用自己的主題，離開時還原
@@ -138,7 +139,7 @@ vue-app/src/
 | **路由 path** | 和目錄名稱一致 | `/game`（懂我再說例外，已建立）|
 | **Page 元件** | PascalCase + `Page` 結尾 | `IndexPage.vue`、`RoomPage.vue` |
 | **元件** | PascalCase + 功能描述 | `AnswerSection.vue`、`PlayerList.vue` |
-| **Composable** | camelCase + `use` 前綴 | `useSocket.js`、`useGeolocation.js` |
+| **Composable** | camelCase + `use` 前綴 | `useKnowMe.js`、`useGeolocation.js` |
 | **資料檔** | camelCase | `questions.js`、`constants.js` |
 
 ---
@@ -219,6 +220,7 @@ export default {
 ### Step 3：多人遊戲接上共用框架
 
 - 前端：`useMyNewApp()` 用 `shared/composables/createGameClient.js`，只列出遊戲動作（`emit('move', {...})` 會自動補前綴與 roomId）
+- 資料不是「一局遊戲」的房間制 App（例：分帳）改用 `shared/composables/createGameSocket.js`，自己註冊事件
 - 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
 - 房間頁：進房、暱稱、toast、離開用 `shared/composables/useRoomEntry.js`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
 - 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表；需要環境音用 `createSoundscape.js`
@@ -240,16 +242,16 @@ server/
 │   ├── socketGuard.js     ← 每條連線的限流與 payload 結構檢查（由 room 模組自動安裝）
 │   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
 ├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events）；細節見 room/README.md
-├── know-me/               ← 懂我再說（預設 namespace '/'；admin.js = 題庫管理 API /api/km/admin）
-├── character-storm/       ← namespace /character-storm（index.js、filterLogic.js、roleAssign.js、seed.js、sql/）
+├── know-me/               ← 懂我再說（預設 namespace '/'，事件沒有前綴；index.js 事件、rounds.js 回合流程、logic.js 純規則、store.js 資料存取；admin.js = 題庫管理 API /api/km/admin）
+├── character-storm/       ← namespace /character-storm（檔案分工見下方「字元風暴」一節）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
-├── werewolf/              ← 月夜村莊 / 狼人殺（index.js、gameLogic.js）
+├── werewolf/              ← 月夜村莊 / 狼人殺（index.js；gameLogic.js 彙整 logic/ 的規則：發牌、夜晚、天亮、白天、視圖…）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
 ├── gravity-run/sim/       ← 重力跑者確定性模擬核心（純 ESM .mjs、零依賴，前端以 Vite alias @gr-sim 共用；目前只有前端使用，M2 起後端驗證）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
-│   ├── helpers/           ← 測試共用工具（mockDb.js = 記憶體假 DB）
+│   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；socketRoom.js = 開 server 與記錄事件的 client）
 │   └── manual/            ← 需要真 server／Supabase 的手動腳本，npm test 不會跑
 ├── package.json
 └── README.md              ← 環境變數、部署、懂我再說事件總覽
@@ -307,8 +309,18 @@ VITE_SOCKET_URL=http://localhost:3000
 
 ```
 server/character-storm/
-├── index.js          ← Socket.io namespace /character-storm（主邏輯）
-└── filterLogic.js    ← 提示字元過濾與符號代換（validateHint / processHints）
+├── index.js          ← Socket.io namespace /character-storm：cs:* 事件
+├── hooks.js          ← 房間 hooks：進房／重連補發、離開、斷線、封存
+├── turns.js          ← 換題：抽題、輪替猜題者、跳題、結束
+├── rounds.js         ← 一題之內：收提示、收答案、揭曉
+├── state.js          ← 一局的狀態與給各角色看的內容
+├── roster.js         ← 玩家順序與在線名單
+├── timer.js          ← 階段倒數
+├── store.js          ← 題庫與玩家的資料存取
+├── config.js         ← 可調的秒數（測試會改短）
+├── filterLogic.js    ← 提示字元過濾與符號代換（validateHint / processHints）
+├── roleAssign.js、spy.js ← 提示字數分配、間諜
+└── admin.js、seed.js、sql/ ← 題庫管理 API、題庫種子與遷移
 ```
 
 #### Socket 事件列表
@@ -353,4 +365,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-10-19 — 對照實際目錄修正根目錄圖、`shared/`、後端結構與 App 清單（補 mountain-lodge）。*
+*最後更新：2026-12-24 — 補 `createGameSocket`，更新懂我再說、字元風暴、狼人殺的後端檔案分工。*

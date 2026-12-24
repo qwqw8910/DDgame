@@ -86,7 +86,7 @@
 
 - 人數不在 6～12 時,開始鈕鎖住並提示「需要 6～12 人才能開始」。
 - 最少 6 人,`rooms.max_players` 上限 12。
-- 配置定義於 `server/werewolf/gameLogic.js` 的 `BOARDS`,前端 `data/constants.js` 有一份同步副本(僅供大廳說明)。
+- 配置定義於 `server/werewolf/logic/rules.js` 的 `BOARDS`,前端 `data/constants.js` 有一份同步副本(僅供大廳說明)。
 
 ### 4.2 角色一覽
 
@@ -136,7 +136,7 @@
 - 白天投票**公開誰投誰**(已確認)。
 - 6 人新手局沒有獵人 / 守衛,神職只有 2 人;屠邊在小局偏向狼人,**需實測平衡**(見第 12 章驗證項目)。
 
-### 4.6 常見爭議規則的暫定值(集中於 `gameLogic.js` 頂部可改)
+### 4.6 常見爭議規則的暫定值(集中於 `logic/rules.js` 可改)
 
 | # | 問題 | 暫定值 |
 | --- | --- | --- |
@@ -358,8 +358,9 @@ lobby(大廳選板子、設定計時)
 ```
 server/werewolf/
 ├── index.js         ← namespace /werewolf,registerRoomHandlers + ww:* 事件 + 計時器排程
-├── gameLogic.js     ← 純函式:狀態機、板子、夜晚結算、投票計算、勝負判定、buildView
-└── (config 常數集中於 gameLogic.js 頂部,如 NIGHT_STEP_SECONDS、SPEAK_SECONDS、BOARDS)
+├── gameLogic.js     ← 彙整 logic/ 的對外 API(純函式)
+├── logic/           ← 狀態機、板子、夜晚結算、投票計算、勝負判定、buildView,一個主題一個檔
+└── (config 常數集中於 logic/rules.js,如 NIGHT_STEP_SECONDS、SPEAK_SECONDS、BOARDS)
 server/tests/
 ├── unit/werewolf/gameLogic.test.js       ← 夜晚結算(奶穿、毒殺不能開槍、守衛連守)、勝負、平票、buildView 不洩漏
 └── integration/werewolf.test.js          ← socket 整合:加入、發牌、夜晚一輪、重連補發

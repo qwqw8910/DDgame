@@ -37,6 +37,14 @@ before(async () => {
     hooks: kit => ({ onPlayerJoined(socket, roomId) { kit.ensureGame(roomId); socket.emit('b:custom'); } }),
     actions: { sync: ({ socket }) => socket.emit('b:custom-sync') },
   });
+  // 逐一廣播事件的舊遊戲：沒有前綴、沒有整份視圖、client 不帶 roomId
+  const plain = createGameNamespace(io, makeMockDb(), {
+    path: '/plain', appId: 'plain', prefix: '', GameError, newGame: () => ({}), roomIdOptional: true,
+  });
+  plain.register({ actions: {
+    ping: ({ roomId, socket }) => socket.emit('pong', { roomId }),
+    host_only: { host: '只有房主可以', run: ({ socket }) => socket.emit('done') },
+  } });
   await new Promise(r => httpServer.listen(0, r));
   port = httpServer.address().port;
 });
@@ -96,4 +104,25 @@ test('遊戲有定義時：完全取代預設行為', async () => {
   host.socket.emit('b:sync', { roomId });
   await until(() => host.events.includes('b:custom-sync'), '自訂 sync');
   assert.equal(host.views.length, 0, '預設的推送不會再執行');
+});
+
+test('沒有前綴、沒有 viewFor 的遊戲：不推送視圖，沒帶 roomId 就用目前的房間', async () => {
+  const roomId = 'GN0003';
+  const host = await client('plain', 'host');
+  host.socket.emit('ping', {}); // 還沒進房：忽略
+  create('plain', host, roomId);
+  await until(() => host.events.includes(EV.ROOM_JOIN_ACK), 'join-ack');
+  const guest = await client('plain', 'guest');
+  join(guest, roomId);
+  await until(() => guest.events.includes(EV.ROOM_JOIN_ACK), 'join-ack');
+
+  const got = [];
+  guest.socket.on('pong', d => got.push(d));
+  guest.socket.on('error', d => got.push(d));
+  guest.socket.emit('ping', {});
+  guest.socket.emit('ping', { roomId: 'OTHER' }); // 別的房間：忽略
+  guest.socket.emit('host_only');
+  await until(() => got.length === 2, '回應');
+  assert.deepEqual(got, [{ roomId }, { code: 'FORBIDDEN', message: '只有房主可以' }]);
+  assert.equal([...host.events, ...guest.events].includes('state'), false);
 });

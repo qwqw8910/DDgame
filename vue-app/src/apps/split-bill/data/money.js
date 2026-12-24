@@ -45,6 +45,9 @@ export const CURRENCIES = CURRENCY_LIST.map(([code, name]) => ({
 
 export const digitsOf = (code) => CURRENCIES.find(c => c.code === code)?.digits ?? 2
 
+/** 幣別代碼 → { code, label }；清單裡沒有的幣別直接顯示代碼 */
+export const currencyOf = (code) => CURRENCIES.find(c => c.code === code) ?? { code, label: code }
+
 /** 顯示：1234500 (USD) → "USD 12,345.00" */
 export function formatMoney(minor, code = 'TWD') {
   const d = digitsOf(code)

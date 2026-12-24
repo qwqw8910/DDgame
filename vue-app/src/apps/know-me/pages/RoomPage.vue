@@ -1,9 +1,9 @@
 <template>
     <div class="page-wrapper page-wrapper--scrollable bg-canvas font-text text-ink">
-        <ConnectionBanner :connected="state.connected" :active="!!state.room" />
+        <ConnectionBanner :connected="roomState.connected" :active="!!state.room" />
 
-        <RoomHeader class="sticky top-0" title="懂我再說" :room-id="state.roomId" :progress="headerProgress"
-            @leave="goHome" @invite="copyLink">
+        <RoomHeader class="sticky top-0" title="懂我再說" :room-id="roomState.roomId" :progress="headerProgress"
+            @leave="leave" @invite="copyLink">
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="state.players" :my-id="state.myPlayerId"
                     :host-id="state.room?.host_player_id" :is-host="state.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
@@ -18,15 +18,15 @@
         </div>
 
         <!-- 被踢出 / 無法加入 -->
-        <RoomBlocked v-else-if="blocked" :kicked="blocked.kicked" :message="blocked.message" @back="goLobby" />
+        <RoomBlocked v-else-if="blocked" :kicked="!!state.kicked" :message="blocked" @back="goLobby" />
 
         <!-- 暱稱遮罩（直接點邀請連結進來、或暱稱被用走了） -->
-        <RoomNicknameGate v-else-if="showNicknameOverlay" title="懂我再說" :room-id="pendingRoomId"
+        <RoomNicknameGate v-else-if="needNickname" title="懂我再說" :room-id="roomCode"
             :server-error="nicknameError" @submit="joinWithNickname" />
 
         <!-- 大廳 -->
         <main v-else-if="state.room?.status === 'waiting'" class="mx-auto flex w-full max-w-3xl flex-1 flex-col p-3">
-            <RoomLobby class="flex-1" :room-id="state.roomId" :players="state.players" :my-id="state.myPlayerId"
+            <RoomLobby class="flex-1" :room-id="roomState.roomId" :players="state.players" :my-id="state.myPlayerId"
                 :host-id="state.room.host_player_id" :is-host="state.isHost"
                 :min-players="MIN_PLAYERS" :max-players="state.room.max_players" ready-mode
                 @invite="copyLink" @start="startGame" @ready="setReady" />
@@ -69,7 +69,7 @@
                     :my-guess="state.myCurrentGuess" :players="state.players" :my-id="state.myPlayerId"
                     :subject-id="state.currentRound.subject_player_id" :topic-name="state.currentRound.topic_name"
                     :guess-submitted="state.guessSubmitted" :guess-total="state.guessTotal"
-                    :guess-submitted-ids="state.guessSubmittedIds" @submit-guess="handleSubmitGuess" />
+                    :guess-submitted-ids="state.guessSubmittedIds" @submit-guess="submitGuess" />
 
                 <!-- 揭曉 -->
                 <RevealSection v-else-if="state.currentRound?.status === 'revealing'" :question="state.currentQuestion"
@@ -109,10 +109,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { useSocket } from '../composables/useSocket.js'
-import { getOrCreatePlayerId, getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { ref, computed, watch } from 'vue'
+import { useKnowMe } from '../composables/useKnowMe.js'
+import { confetti } from '../data/confetti.js'
 import TopicSection from '../components/TopicSection.vue'
 import AnswerSection from '../components/AnswerSection.vue'
 import GuessSection from '../components/GuessSection.vue'
@@ -128,183 +127,52 @@ import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
-import { useToast } from '@/shared/composables/useToast.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 
 // 伺服器 start_game 的下限
 const MIN_PLAYERS = 2
 
-const router = useRouter()
-const route = useRoute()
-
-// ── UI 狀態 ───────────────────────────────────────────────────────
-const showNicknameOverlay = ref(false)
-const nicknameError = ref('')
-const pendingRoomId = ref((route.query.id || '').toString().toUpperCase())
-// 進不去房間 / 被踢出：{ kicked, message }
-const blocked = ref(null)
+const confirm = useConfirm()
 const submittedAnswerLocal = ref(null)
 const revealAnimDone = ref(false)
-const { toast, showToast } = useToast()
-const confirm = useConfirm()
 
-// ── Socket ────────────────────────────────────────────────────────
-const {
-    state,
-    connectAndJoin,
-    setReady,
-    startGame,
-    selectTopic,
-    submitAnswer,
-    submitGuess,
-    nextRound,
-    endGame,
-    restartGame,
-    kickPlayer,
-    transferHost,
-    sendReaction,
-    swapPreview,
-    confirmPreview,
-    setOnline,
-    leaveRoom,
-    disconnect,
-} = useSocket({
-    onRoomState() {
-        showNicknameOverlay.value = false
-        revealAnimDone.value = false
-    },
-    onJoinError(msg, code) {
-        // 已在房內的錯誤（例如踢人失敗）用 toast；進房時的錯誤才擋畫面
-        if (state.room) { showToast(msg, 'error'); return }
-        if (code === 'NICKNAME_TAKEN') {
-            nicknameError.value = msg
-            showNicknameOverlay.value = true
-            return
-        }
-        blocked.value = { kicked: false, message: msg }
-    },
-    onRoundRevealed({ currentRound }) {
+const game = useKnowMe({
+    onJoined() { revealAnimDone.value = false },
+    onRoundRevealed({ currentRound, guesses }) {
         revealAnimDone.value = false
         submittedAnswerLocal.value = null
         if (currentRound.subject_player_id === state.myPlayerId) return
-        const myGuess = state.guesses.find(g => g.player_id === state.myPlayerId)
-        if (myGuess?.is_correct) confetti()
+        if (guesses.find(g => g.player_id === state.myPlayerId)?.is_correct) confetti()
     },
     onAnswerAccepted(answer) {
         submittedAnswerLocal.value = answer
         showToast('答案已送出', 'success')
     },
-    onKicked() {
-        blocked.value = { kicked: true, message: '你被房主踢出了房間' }
-    },
-    onError(msg) {
-        showToast(msg, 'error')
-    },
-    onReconnect() {
-        // 首次連線也會觸發 connect，只有已在房內時才算「重新連線」
-        if (state.room) showToast('已重新連線', 'success', 2500)
-    },
+})
+const {
+    state, roomState, setReady, startGame, selectTopic, submitAnswer, submitGuess, nextRound, endGame, restartGame,
+    kickPlayer, transferHost, sendReaction, swapPreview, confirmPreview,
+} = game
+
+const {
+    roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave,
+} = useRoomEntry(game, {
+    lobbyRoute: 'home', roomRoute: 'room', maxFromUrl: true,
+    confirmLeave: () => state.room?.status !== 'playing'
+        || confirm({ title: '確定要離開房間嗎？', message: '遊戲還在進行中。', confirmText: '離開', danger: true }),
 })
 
-// ── Init ─────────────────────────────────────────────────────────
-onMounted(() => {
-    const roomId = pendingRoomId.value
-
-    if (!roomId) { router.push('/game'); return }
-
-    const playerId = getOrCreatePlayerId()
-    const nickname = (route.query.nickname || getSavedNickname() || '').toString()
-    // 從入口頁「建立房間」進來：帶 create=1 與人數上限，由 socket room:create 建房
-    const createMax = route.query.create === '1' ? Number(route.query.max) || 8 : null
-
-    if (nickname) {
-        // 建立後立刻把 create 參數從網址移除，避免 F5 重整時重建
-        if (createMax) router.replace({ name: 'room', query: { id: roomId, nickname } })
-        connectAndJoin(roomId, playerId, nickname, createMax)
-    } else {
-        showNicknameOverlay.value = true
-    }
-
-    document.addEventListener('visibilitychange', handleVisibility)
-    window.addEventListener('beforeunload', handleBeforeUnload)
+// 首次連線時還不在房內，不算「重新連線」
+watch(() => roomState.connected, (on) => {
+    if (on && roomState.inRoom) showToast('已重新連線', 'success', 2500)
 })
 
-onUnmounted(() => {
-    document.removeEventListener('visibilitychange', handleVisibility)
-    window.removeEventListener('beforeunload', handleBeforeUnload)
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
-})
-
-function handleVisibility() {
-    setOnline(document.visibilityState !== 'hidden')
-}
-function handleBeforeUnload() {
-    setOnline(false)
-}
-
-// ── 暱稱遮罩 ─────────────────────────────────────────────────────
-function joinWithNickname(nickname) {
-    saveNickname(nickname)
-    nicknameError.value = ''
-    showNicknameOverlay.value = false
-    connectAndJoin(pendingRoomId.value, getOrCreatePlayerId(), nickname)
-}
-
-// ── 頂列進度 ─────────────────────────────────────────────────────
 const headerProgress = computed(() => (state.room?.status === 'playing' && state.currentRound
     ? `第 ${state.currentRound.round_number} 回合` : ''))
 
-// ── 離開 ─────────────────────────────────────────────────────────
-function goLobby() {
-    disconnect()
-    router.push('/game')
-}
-async function goHome() {
-    if (state.room?.status === 'playing'
-        && !await confirm({ title: '確定要離開房間嗎？', message: '遊戲還在進行中。', confirmText: '離開', danger: true })) return
-    await leaveRoom()
-    goLobby()
-}
-
-// ── 動作包裝 ─────────────────────────────────────────────────────
 function handleSubmitAnswer(letter) {
     if (state.hasSubmittedAnswer) return
     submittedAnswerLocal.value = letter
     submitAnswer(letter)
-}
-
-function handleSubmitGuess(letter) {
-    submitGuess(letter)
-}
-
-async function copyLink() {
-    const url = `${location.origin}${location.pathname}#/room?id=${state.roomId}`
-    try {
-        await navigator.clipboard.writeText(url)
-        showToast('邀請連結已複製', 'success')
-    } catch {
-        showToast(`無法自動複製，請告訴朋友房號 ${state.roomId}`, 'error', 5000)
-    }
-}
-
-// ── Confetti 彩帶 ─────────────────────────────────────────────────
-function confetti() {
-    // 簡易彩帶：建立隨機色粒子
-    const container = document.createElement('div')
-    container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999'
-    document.body.appendChild(container)
-    const colors = ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6']
-    for (let i = 0; i < 60; i++) {
-        const el = document.createElement('div')
-        const x = Math.random() * 100
-        const delay = Math.random() * 0.5
-        el.style.cssText = `
-      position:absolute;top:-10px;left:${x}%;
-      width:8px;height:8px;border-radius:50%;
-      background:${colors[Math.floor(Math.random() * colors.length)]};
-      animation:confetti-fall 2s ${delay}s ease-in forwards;
-    `
-        container.appendChild(el)
-    }
-    setTimeout(() => container.remove(), 3000)
 }
 </script>

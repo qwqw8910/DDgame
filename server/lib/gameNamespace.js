@@ -30,6 +30,11 @@
 //  onPlayerJoined、onSpectatorUpgraded、sync 有預設行為（推送最新視圖），需要多做事才自己定義。
 //  handler 只在「socket 已在該房間、遊戲狀態存在」時被呼叫；host: true 另外檢查房主
 //  （host 也可以給字串，當作非房主時的錯誤訊息）。
+//
+//  較早的遊戲（懂我再說、字元風暴）逐一廣播事件、沒有「整份視圖」，用這些選項接上：
+//    prefix: ''             事件名稱不加前綴（start_game、error…）
+//    省略 viewFor           不推送 <prefix>:state，也沒有預設的 sync 與 onSpectatorUpgraded
+//    roomIdOptional: true   client 沒帶 roomId 時，用這條連線目前所在的房間
 // ================================================================
 
 const { registerRoomHandlers, socketsInRoom: roomSockets } = require('../room');
@@ -40,12 +45,13 @@ const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 function createGameNamespace(io, db, spec) {
   const {
     path, appId, prefix, tag = appId, GameError,
-    newGame, viewFor, disposeGame, spectatorsCanAct = false,
+    newGame, viewFor = null, disposeGame, spectatorsCanAct = false, roomIdOptional = false,
   } = spec;
-  if (!path || !prefix || !GameError || !newGame || !viewFor) {
-    throw new Error('[gameNamespace] path / prefix / GameError / newGame / viewFor 為必填');
+  if (!path || typeof prefix !== 'string' || !GameError || !newGame) {
+    throw new Error('[gameNamespace] path / prefix / GameError / newGame 為必填');
   }
 
+  const eventName = name => (prefix ? `${prefix}:${name}` : name);
   const ns = io.of(path);
   const games = {};
   let roomCache = null;
@@ -79,28 +85,28 @@ function createGameNamespace(io, db, spec) {
   }
 
   // ── 推送 ─────────────────────────────────────────────────────
-  const stateEvent = `${prefix}:state`;
+  const stateEvent = eventName('state');
 
   function emitState(socket, roomId = socket.data?.roomId) {
     const game = getGame(roomId);
-    if (!game) return;
+    if (!game || !viewFor) return;
     socket.emit(stateEvent, viewFor(roomId, game, socket));
   }
 
   // 每位連線者各自收到自己的視圖（隱藏資訊由 viewFor 決定）
   function pushState(roomId) {
     const game = getGame(roomId);
-    if (!game) return;
+    if (!game || !viewFor) return;
     if (game.names) refreshNames(roomId, game);
     for (const s of socketsInRoom(roomId)) s.emit(stateEvent, viewFor(roomId, game, s));
   }
 
   function notice(roomId, message) {
-    ns.to(roomId).emit(`${prefix}:notice`, { message });
+    ns.to(roomId).emit(eventName('notice'), { message });
   }
 
   function emitError(socket, code, message) {
-    socket.emit(`${prefix}:error`, { code, message });
+    socket.emit(eventName('error'), { code, message });
   }
 
   function fail(socket, err) {
@@ -136,11 +142,9 @@ function createGameNamespace(io, db, spec) {
       ensureGame(roomId);
       pushState(roomId);
     },
-    onSpectatorUpgraded(socket, roomId) {
-      pushState(roomId);
-    },
+    ...(viewFor && { onSpectatorUpgraded(socket, roomId) { pushState(roomId); } }),
   };
-  const defaultActions = {
+  const defaultActions = viewFor && {
     // 索取最新視圖（切回前景、觀戰者加入後）；觀戰者能不能用跟著 spectatorsCanAct
     sync: ({ roomId }) => pushState(roomId),
   };
@@ -153,7 +157,7 @@ function createGameNamespace(io, db, spec) {
 
     const handlers = Object.entries({ ...defaultActions, ...actions }).map(([name, def]) => {
       const { run, host = false, allowSpectator = spectatorsCanAct } = typeof def === 'function' ? { run: def } : def;
-      return { event: `${prefix}:${name}`, run, host, allowSpectator };
+      return { event: eventName(name), run, host, allowSpectator };
     });
 
     ns.on('connection', (socket) => {
@@ -169,7 +173,8 @@ function createGameNamespace(io, db, spec) {
       for (const { event, run, host, allowSpectator } of handlers) {
         socket.on(event, (payload = {}) => {
           try {
-            const c = ctxOf(payload.roomId, allowSpectator);
+            const roomId = payload.roomId ?? (roomIdOptional ? socket.data?.roomId : undefined);
+            const c = ctxOf(roomId, allowSpectator);
             if (!c) return;
             if (host && !isHost(c.roomId, c.playerId)) {
               throw new GameError('FORBIDDEN', typeof host === 'string' ? host : '只有房主可以這樣做');
