@@ -72,7 +72,7 @@
 
 ## 5. 劇本檔格式（草案）
 
-劇本放在後端（例如 `server/script-murder/scripts/office-murder.json`）。
+劇本放在後端（例如 `server/script-murder/scripts/office-murder/`）。
 **真相、別人的角色手冊、還沒解鎖的線索絕對不能送到前端**，後端依玩家身分與目前幕次，只推送他看得到的部分（每人視圖用 `gameNamespace` 的 per-player 推送）。
 
 ```jsonc
@@ -122,6 +122,8 @@
 ---
 
 ## 6. 程式結構（依 `docs/STRUCTURE.md`）
+
+> 這是當初的草案，現況見 [code-map.md](code-map.md)。
 
 ```
 server/script-murder/

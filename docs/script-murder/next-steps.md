@@ -6,8 +6,9 @@
 ## 專案位置
 
 - Repo：DDgame（前端 Vue 3 + Vite 在 `vue-app/`，後端 Node + Socket.io 在 `server/`）
-- 劇本殺後端：`server/script-murder/`（`engine.js` 狀態機、`view.js` 每人視圖裁切、`scripts/office-murder.json` 劇本全文）
+- 劇本殺後端：`server/script-murder/`（`engine/` 狀態機、`view.js` 每人視圖裁切、`scripts/office-murder/` 劇本全文）
 - 劇本殺前端：`vue-app/src/apps/script-murder/`
+- 找檔案先看 [code-map.md](code-map.md)（元件已依功能分資料夾，下表只寫檔名）
 - 先讀：[../script-murder-spec.md](../script-murder-spec.md)（實作規格）、[README.md](README.md)（設計）、[office-murder-portrait-prompts.md](office-murder-portrait-prompts.md)（出圖畫風與禁止清單）
 - `office-murder*.md` 含真相與線索全文
 
@@ -57,7 +58,7 @@
 ### B. 不需要出圖
 
 - ~~**B3 討論引導**~~：**不做**（2026-12-24 使用者決定）。做出來看過，在討論步驟列出關鍵問題會讓推理太容易。之後也不要加類似的提示。
-- **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine.js` 和 `view.js`，要補測試。
+- **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine/vote.js` 和 `view.js`，要補測試。
 - **B5 出示證據**：會改變玩法（目前規格刻意不讓玩家公開線索），**動工前先問使用者要不要做、規則怎麼定**。
 
 ### C. 已知尚未驗證

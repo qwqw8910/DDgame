@@ -12,14 +12,11 @@
 const { createGameNamespace } = require('../lib/gameNamespace');
 const P = require('../protocol/script-murder.json');
 const E = require('./engine');
+const { createBotDriver } = require('./bots');
 const { buildView } = require('./view');
 
 // 電腦玩家（單人測試用）：開發環境預設開啟；正式環境（NODE_ENV=production）預設關閉，可用 SM_DEV_BOTS=1 強制開啟
 const DEV_BOTS = process.env.SM_DEV_BOTS === '1' || process.env.NODE_ENV !== 'production';
-// 電腦動作的延遲倍率（整合測試設 0 加速）
-const BOT_DELAY = Number(process.env.SM_BOT_DELAY ?? 1);
-
-const pick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length)];
 
 function clearTimer(game) {
   if (game._timer) { clearTimeout(game._timer); game._timer = null; }
@@ -41,6 +38,7 @@ function registerNamespace(io, db) {
     }),
   });
   const { pushState, roomPlayers, getGame } = kit;
+  const driveBots = createBotDriver({ getGame, onActed: afterChange });
 
   const seatsNeeded = game => E.scriptOf(game).roles.length;
 
@@ -89,42 +87,6 @@ function registerNamespace(io, db) {
     if (!game.endsAt || Date.now() + 50 < game.endsAt) return afterChange(roomId, game); // 被延長過：重排
     try { E.tick(game); } catch (err) { console.error('[ScriptMurder timeout]', err); }
     afterChange(roomId, game);
-  }
-
-  // ── 電腦玩家 ─────────────────────────────────────────────────
-  // 每個步驟只排一次動作；排好的動作執行前會確認步驟沒變
-  const botKey = game => `${game.gameNo}|${game.phase}|${game.actIndex}|${game.step}`;
-
-  function driveBots(roomId, game) {
-    const key = botKey(game);
-    if (game._botKey === key) return;
-    game._botKey = key;
-    const plan = [];
-    const suspectsFor = pid => E.scriptOf(game).roles.filter(r => r.suspect && r.id !== game.roleOf[pid]).map(r => r.id);
-
-    for (const bot of game.bots) {
-      if (game.phase === 'act' && game.step === 'search') {
-        // 翻一張還沒人拿的卡；線索不能公開，內容只有電腦自己知道
-        plan.push(() => {
-          const avail = E.scriptOf(game).clues.filter(c => E.isSearchable(game, c) && !game.clues[c.id]);
-          if (!avail.length || (game.points[bot] ?? 0) <= 0) return;
-          E.searchClue(game, bot, pick(avail).id);
-        });
-      } else if (game.phase === 'act' && game.step === 'poll') {
-        plan.push(() => E.castPoll(game, bot, pick(suspectsFor(bot))));
-      } else if (game.phase === 'vote') {
-        plan.push(() => E.castVote(game, bot, pick(suspectsFor(bot))));
-      }
-    }
-
-    plan.forEach((fn, i) => {
-      const t = setTimeout(() => {
-        if (getGame(roomId) !== game || botKey(game) !== key) return;
-        try { fn(); } catch (err) { if (!(err instanceof E.GameError)) console.error('[ScriptMurder bot]', err); }
-        afterChange(roomId, game);
-      }, Math.round((800 + i * 700 + Math.random() * 800) * BOT_DELAY));
-      t.unref?.();
-    });
   }
 
   function backToLobby(roomId, game, message) {

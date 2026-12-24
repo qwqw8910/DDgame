@@ -2,7 +2,7 @@
 
 > ⚠️ 本文件含**完整真相**，不要給玩家看。
 >
-> - **成品以 JSON 為準**：`server/script-murder/scripts/office-murder.json`。
+> - **成品以 JSON 為準**：`server/script-murder/scripts/office-murder/`。
 > - 角色手冊 [office-murder-books.md](office-murder-books.md)、旁白與物證卡 [office-murder-clues.md](office-murder-clues.md) 都是從 JSON 產生的校對用文件。改劇本時請改 JSON，再重新產生這兩份。
 > - 地圖提示詞見 [office-murder-art-prompts.md](office-murder-art-prompts.md)；原始簡體劇本的繁體轉寫見 [office-murder-original.md](office-murder-original.md)；系統面設計見 [README.md](README.md)。
 

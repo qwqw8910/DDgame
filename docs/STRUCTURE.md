@@ -67,7 +67,7 @@ vue-app/src/
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
-│   ├── script-murder/             ← App: 劇本殺（後端：server/script-murder/，劇本 JSON 只在後端；素材 public/script-murder/<劇本>/；規格 docs/script-murder-spec.md）
+│   ├── script-murder/             ← App: 劇本殺（檔案地圖 docs/script-murder/code-map.md；後端：server/script-murder/，劇本只在後端；素材 public/script-murder/<劇本>/；規格 docs/script-murder-spec.md）
 │   ├── gravity-run/               ← App: 重力跑者（單人無盡＋同機 2～4 人，全離線；模擬核心 server/gravity-run/sim 以 @gr-sim 讀取；規格 docs/gravity-run-spec.md）
 │   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
@@ -86,6 +86,10 @@ vue-app/src/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
 │   │   ├── createGameClient.js    ← 遊戲 socket 用戶端工廠：socket、狀態、<prefix>:state/notice/error、重連
 │   │   ├── createSfxEngine.js     ← Web Audio 合成音效引擎：偏好、解鎖、tone/noise/chord、震動
+│   │   ├── createSoundscape.js    ← 音效＋環境音兩個頻道（只要短音效就用 createSfxEngine）
+│   │   ├── createForcedTheme.js   ← App 固定用自己的主題，離開時還原
+│   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、複製連結、離開
+│   │   ├── useMediaQuery.js、useNow.js ← 畫面寬度條件、倒數時鐘
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
 │       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
@@ -210,7 +214,8 @@ export default {
 
 - 前端：`useMyNewApp()` 用 `shared/composables/createGameClient.js`，只列出遊戲動作（`emit('move', {...})` 會自動補前綴與 roomId）
 - 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
-- 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表
+- 房間頁：進房、暱稱、toast、離開用 `shared/composables/useRoomEntry.js`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
+- 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表；需要環境音用 `createSoundscape.js`
 
 ### Step 4：開發完成後將 status 改為 `'beta'`（測試中）或 `'live'`
 

@@ -7,5 +7,6 @@
   "phaseLabels": { "lobby": "大廳", "reading": "閱讀手冊", "act": "進行中", "vote": "最終指認", "reveal": "真相" },
   "pollSec": 60,
   "voteSec": 180,
-  "extendSec": 120
+  "extendSec": 120,
+  "ambients": ["office"]
 }

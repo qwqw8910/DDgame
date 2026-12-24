@@ -1,0 +1,76 @@
+// ================================================================
+//  多人房間頁的共用流程：從網址進房、補暱稱、toast、複製邀請連結、離開
+//
+//    const game = useMyGame()              // createGameClient 做出來的用戶端
+//    const entry = useRoomEntry(game, { lobbyRoute: 'my-game', roomRoute: 'my-game-room' })
+//
+//  模板搭配 RoomNicknameGate（needNickname）、RoomBlocked（blocked）、AppToast（toast）。
+//  網址參數：id 房號、nickname 暱稱、create=1 建立新房（進房後立刻從網址拿掉，重新整理不會重建）。
+// ================================================================
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { useToast } from '@/shared/composables/useToast.js'
+
+/**
+ * @param {object} client  createGameClient().use().api（或展開它的遊戲 composable）
+ * @param {object} spec
+ * @param {string} spec.lobbyRoute  入口頁的路由名稱
+ * @param {string} spec.roomRoute   房間頁的路由名稱
+ * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
+ */
+export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true }) {
+  const { state, roomState } = client
+  const route = useRoute()
+  const router = useRouter()
+  const { toast, showToast } = useToast()
+
+  const roomCode = computed(() => (route.query.id || '').toUpperCase())
+
+  // 進房後的錯誤與通知用 toast；進房前的錯誤留給 RoomBlocked／RoomNicknameGate 顯示
+  watch(() => state.error, (m) => { if (m && roomState.room) { showToast(m, 'error'); client.clearError() } })
+  watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); client.clearNotice() } })
+
+  const askNickname = ref(false)
+  const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
+  const needNickname = computed(() => askNickname.value || nicknameTaken.value)
+  const nicknameError = computed(() => (nicknameTaken.value ? state.error : ''))
+  // 被踢出或無法加入時的訊息；空字串＝沒事
+  const blocked = computed(() => state.kicked || (!roomState.room && !nicknameTaken.value && state.error) || '')
+
+  function joinWithNickname(nickname) {
+    client.clearError()
+    saveNickname(nickname)
+    askNickname.value = false
+    client.connect(roomCode.value, nickname, false)
+  }
+
+  async function copyLink() {
+    if (await client.copyInviteLink()) showToast('邀請連結已複製', 'success')
+    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
+  }
+
+  function goLobby() {
+    client.disconnect()
+    router.push({ name: lobbyRoute })
+  }
+  async function leave() {
+    if (!await confirmLeave()) return
+    await client.leaveRoom()
+    goLobby()
+  }
+
+  onMounted(() => {
+    const id = roomCode.value
+    const nickname = route.query.nickname?.trim() || getSavedNickname()
+    const isCreating = route.query.create === '1'
+    if (!id) { router.push({ name: lobbyRoute }); return }
+    if (!nickname) { askNickname.value = true; return }
+    if (isCreating) router.replace({ name: roomRoute, query: { id, nickname } })
+    client.connect(id, nickname, isCreating)
+  })
+  // 瀏覽器返回鍵離開也要斷線，避免留下幽靈在線玩家
+  onUnmounted(() => client.disconnect())
+
+  return { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave }
+}

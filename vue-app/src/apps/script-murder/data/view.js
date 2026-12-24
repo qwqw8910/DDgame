@@ -1,0 +1,25 @@
+// 劇本殺 — 從視圖（sm:state）取常用資料；元件與 composable 都用這裡的，不要各自重寫
+// 視圖有哪些欄位見 server/script-murder/view.js
+
+// 遊戲進行中（讀手冊到最終指認）
+export const isPlaying = phase => ['reading', 'act', 'vote'].includes(phase)
+
+export const findRole = (view, roleId) => view?.script?.roles?.find(r => r.id === roleId) ?? null
+export const roleName = (view, roleId) => findRole(view, roleId)?.name ?? ''
+export const suspectsOf = view => (view?.script?.roles ?? []).filter(r => r.suspect)
+
+// 幕名：「第一幕：命案現場」→「第一幕」
+export const actShortTitle = (view, i) => view?.script?.acts?.[i]?.title.split('：')[0] ?? ''
+
+// 劇情與必說進行到的項目：{ kind: 'narration' | 'clue' | 'speak', … }；不在這個步驟時是 null
+export const briefItemOf = view => view?.brief?.items?.[view.brief.idx] ?? null
+export function isMyTurn(view, myId) {
+    const it = briefItemOf(view)
+    return it?.kind === 'speak' && !!myId && it.playerId === myId
+}
+
+// 某位玩家這一幕要說的必說（序幕只有自我介紹，沒有必說）
+export function mustSayNow(view) {
+    if (view?.phase !== 'act' || view.actIndex < 1) return []
+    return view.me?.book?.mustSay?.[view.actIndex] ?? []
+}

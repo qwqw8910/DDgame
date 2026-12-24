@@ -55,7 +55,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 懂我再說 | `/game`、`/room` | `server/know-me/`（題庫管理 API：`admin.js`） | [設計文件](docs/design/終極二選一_設計文件.md) |
 | 默契字囊團 | `/character-storm` | `server/character-storm/` | [設計文件](docs/design/默契字囊團_設計文件.md)、[UI 修正規格](docs/character-storm-ui-fixes-spec.md)、[詞庫](docs/character-storm-word-list.md)、[詞庫審查](docs/character-storm-word-audit.md) |
 | 山中別館殺人事件 | `/mountain-lodge` | `server/mountain-lodge/` | — |
-| 劇本殺 | `/script-murder` | `server/script-murder/`（劇本檔在 `scripts/*.json`，引擎在 `engine.js`） | [規格](docs/script-murder-spec.md)、[系統設計](docs/script-murder/README.md)、[辦公室謀殺案](docs/script-murder/office-murder.md) |
+| 劇本殺 | `/script-murder` | `server/script-murder/`（劇本在 `scripts/<劇本>/`，引擎在 `engine/`） | [規格](docs/script-murder-spec.md)、[檔案地圖](docs/script-murder/code-map.md)、[新增劇本](docs/script-murder/adding-a-script.md)、[系統設計](docs/script-murder/README.md)、[辦公室謀殺案](docs/script-murder/office-murder.md) |
 | 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md) |
 | 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |

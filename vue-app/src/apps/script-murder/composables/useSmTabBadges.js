@@ -6,6 +6,7 @@
 // 剛進房、重新整理時把當下已有的內容都當成看過，不會一進來就滿屏標記。
 import { computed, reactive, watch } from 'vue'
 import { hasSearchLeft } from '../data/search.js'
+import { isPlaying, isMyTurn } from '../data/view.js'
 
 /**
  * @param {import('vue').Ref<object|null>} view  sm:state 視圖
@@ -45,10 +46,9 @@ export function useSmTabBadges(view, visibleTabs, myId) {
     return computed(() => {
         const v = view.value
         const out = {}
-        if (!v || !['reading', 'act', 'vote'].includes(v.phase)) return out
+        if (!v || !isPlaying(v.phase)) return out
         const me = v.me
-        const item = v.brief?.items?.[v.brief.idx]
-        const myTurn = item?.kind === 'speak' && item.playerId === myId.value
+        const myTurn = isMyTurn(v, myId.value)
         const mustVote = !!me && ((v.phase === 'act' && v.step === 'poll' && !me.poll) || (v.phase === 'vote' && !me.vote))
         if (myTurn || mustVote) out.story = { kind: 'action', label: myTurn ? '輪到你發言' : '要投票' }
         if (me && v.phase === 'act' && v.step === 'search' && me.points > 0 && hasSearchLeft(v, myId.value)) out.search = { kind: 'action', label: `搜證中，剩 ${me.points} 點` }
