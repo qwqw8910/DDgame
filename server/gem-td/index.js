@@ -262,10 +262,6 @@ function registerNamespace(io, db) {
         pushState(roomId);
       },
 
-      onSpectatorUpgraded(socket, roomId) {
-        pushState(roomId);
-      },
-
       onPlayerLeft(roomId, playerId, reason) {
         const game = getGame(roomId);
         if (!game) return;

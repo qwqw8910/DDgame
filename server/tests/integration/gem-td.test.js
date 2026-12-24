@@ -9,43 +9,12 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { Server } = require('socket.io');
 const { io: ioc } = require('socket.io-client');
+const { makeMockDb } = require('../helpers/mockDb');
 const { registerNamespace } = require('../../gem-td/index');
 const { MAX_LEVEL } = require('../../gem-td/config');
 const L = require('../../gem-td/gameLogic');
 const { unpackView } = require('../../gem-td/wire');
 const { isWaypoint } = require('../../gem-td/logic/util');
-
-// ── Mock DB（rooms / players 兩張表）────────────────────────────
-function makeMockDb() {
-  const rooms = {};
-  const players = {};
-  return {
-    from(table) {
-      if (table === 'rooms') {
-        return {
-          select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => ({ data: rooms[id] ?? null }) }) }),
-          insert: (data) => { rooms[data.id] = data; return Promise.resolve({ error: null }); },
-          update: (u) => ({ eq: (_c, id) => { if (rooms[id]) Object.assign(rooms[id], u); return Promise.resolve({}); } }),
-        };
-      }
-      return {
-        select: () => ({
-          eq: (_c, roomId) => ({
-            order: () => Promise.resolve({
-              data: Object.values(players).filter(p => p.room_id === roomId), error: null,
-            }),
-          }),
-        }),
-        upsert: (data) => {
-          players[data.id] = { ...(players[data.id] || {}), ...data };
-          return { select: () => ({ single: async () => ({ data: players[data.id], error: null }) }) };
-        },
-        update: (u) => ({ eq: (_c, id) => { if (players[id]) Object.assign(players[id], u); return Promise.resolve({}); } }),
-        delete: () => { const f = {}; const q = { eq: (c, v) => { f[c] = v; return q; }, then: (res, rej) => { const p = players[f.id]; if (p && (f.room_id === undefined || p.room_id === f.room_id)) delete players[f.id]; return Promise.resolve({ error: null }).then(res, rej); } }; return q; },
-      };
-    },
-  };
-}
 
 let httpServer, io, port, games;
 const clients = [];

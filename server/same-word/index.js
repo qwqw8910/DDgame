@@ -181,15 +181,6 @@ function registerNamespace(io, db) {
         return game ? L.buildView(stripInternal(game), null) : null;
       },
 
-      onPlayerJoined(socket, roomId) {
-        kit.ensureGame(roomId);
-        pushState(roomId);
-      },
-
-      onSpectatorUpgraded(socket, roomId) {
-        pushState(roomId);
-      },
-
       onPlayerLeft(roomId, playerId, reason) {
         if (!getGame(roomId)) return;
         // 斷線：座位保留，逾時視為空白；重連後由 onPlayerJoined 補發視圖
@@ -204,9 +195,6 @@ function registerNamespace(io, db) {
     },
 
     actions: {
-      // 加入後索取自己的視圖（觀戰者不會觸發 onPlayerJoined）
-      sync: ({ roomId }) => pushState(roomId),
-
       // 房主在大廳調整設定（房間模組不保存建房 options）
       'set-options': { host: true, run({ roomId, game }, { options }) {
         if (game.phase !== 'waiting') throw new L.GameError('BAD_PHASE', '遊戲開始後不能改設定');

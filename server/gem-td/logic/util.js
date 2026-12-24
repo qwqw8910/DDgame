@@ -2,15 +2,9 @@
 
 // gem-td 遊戲邏輯：共用小工具與檢查
 
+const { GameError } = require('../../lib/gameError');
 const C = require('../config');
 const { findFullPath, findFullRoute } = require('../pathing');
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
 
 const keyOf = (x, y) => `${x},${y}`;
 

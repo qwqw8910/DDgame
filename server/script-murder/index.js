@@ -115,9 +115,6 @@ function registerNamespace(io, db) {
         if (game.phase === 'lobby') E.trimLobbyBots(game, roomPlayers(roomId).length);
         afterChange(roomId, game);
       },
-      onSpectatorUpgraded(socket, roomId) {
-        pushState(roomId);
-      },
       onPlayerLeft(roomId) {
         const game = getGame(roomId);
         if (!game) return;

@@ -2,14 +2,8 @@
 
 // 劇本殺引擎 — 狀態的形狀與查詢（其他引擎檔都只依賴這一支）
 
+const { GameError } = require('../../lib/gameError');
 const S = require('../scripts');
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
 
 function createGame() {
   return {

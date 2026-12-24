@@ -2,6 +2,7 @@
 
 // 建局、設定、共用常數與工具。前端也要用的常數在 server/protocol/same-word.json
 
+const { GameError } = require('../../lib/gameError');
 const SHARED = require('../../protocol/same-word.json');
 
 const MIN_PLAYERS = SHARED.minPlayers;
@@ -46,13 +47,6 @@ const DEFAULT_OPTIONS = SHARED.defaultOptions;
 
 // 默契稱號：依兩人同詞比例（value 0–100）。tierForValue 取第一個 min <= value 者
 const CHEMISTRY_TIERS = SHARED.chemistryTiers;
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
 
 // ── 小工具 ──────────────────────────────────────────────────────
 // FNV-1a：固定雜湊，讓並列排序可重現

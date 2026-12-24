@@ -9,43 +9,11 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { Server } = require('socket.io');
 const { io: ioc } = require('socket.io-client');
+const { makeMockDb } = require('../helpers/mockDb');
 const { registerNamespace } = require('../../werewolf/index');
 const L = require('../../werewolf/gameLogic');
 
 L.config.timeScale = 0.005; // 整局加速：夜晚每步約 0.1 秒、機器人幾毫秒內行動
-
-// ── Mock DB（rooms / players 兩張表）────────────────────────────
-function makeMockDb() {
-  const rooms = {};
-  const players = {};
-  return {
-    _players: players,
-    from(table) {
-      if (table === 'rooms') {
-        return {
-          select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => ({ data: rooms[id] ?? null }) }) }),
-          insert: (data) => { rooms[data.id] = data; return Promise.resolve({ error: null }); },
-          update: (u) => ({ eq: (_c, id) => { if (rooms[id]) Object.assign(rooms[id], u); return Promise.resolve({}); } }),
-        };
-      }
-      return {
-        select: () => ({
-          eq: (_c, roomId) => ({
-            order: () => Promise.resolve({
-              data: Object.values(players).filter(p => p.room_id === roomId), error: null,
-            }),
-          }),
-        }),
-        upsert: (data) => {
-          players[data.id] = { ...(players[data.id] || {}), ...data };
-          return { select: () => ({ single: async () => ({ data: players[data.id], error: null }) }) };
-        },
-        update: (u) => ({ eq: (_c, id) => { if (players[id]) Object.assign(players[id], u); return Promise.resolve({}); } }),
-        delete: () => { const f = {}; const q = { eq: (c, v) => { f[c] = v; return q; }, then: (res, rej) => { const p = players[f.id]; if (p && (f.room_id === undefined || p.room_id === f.room_id)) delete players[f.id]; return Promise.resolve({ error: null }).then(res, rej); } }; return q; },
-      };
-    },
-  };
-}
 
 let httpServer, io, port, db, kit;
 const clients = [];

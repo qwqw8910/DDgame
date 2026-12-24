@@ -16,6 +16,9 @@
 //  暫定規則（集中於本檔頂部，可改）見 docs/werewolf-spec.md 4.6。
 // ================================================================
 
+const { GameError } = require('../lib/gameError');
+const { shuffle } = require('../lib/shuffle');
+
 const MIN_PLAYERS = 1; // 房間層級的最低人數（用於踢人下限）；實際開局人數須符合 BOARDS
 const BOARD_SIZES = [6, 7, 8, 9, 10, 11, 12];
 
@@ -84,19 +87,6 @@ const config = {
 
 // 秒 → 毫秒（套用 timeScale）
 const ms = seconds => Math.round(seconds * 1000 * config.timeScale);
-
-class GameError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
-
-function shuffle(arr, rng = Math.random) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // ── 設定 / 大廳 ─────────────────────────────────────────────────
 function normalizeSettings(s = {}) {

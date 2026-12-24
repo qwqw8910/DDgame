@@ -6,6 +6,7 @@
 tests/
 ├── unit/<模組>/<被測檔>.test.js   ← 單元測試：只測純函式，不開 server、不連 DB
 ├── integration/<模組>.test.js     ← 整合測試：在記憶體開 Socket.io server + client，用假的 DB
+├── helpers/                       ← 測試共用工具（mockDb.js = rooms／players 的記憶體假 DB）
 └── manual/                        ← 手動腳本：要先啟動真的 server、要真的 Supabase，不會被 npm test 跑到
 ```
 
@@ -27,7 +28,7 @@ node --test --test-force-exit tests/integration/room.test.js
 
 - 新遊戲模組 `server/<模組>/`：
   - 規則純邏輯 `gameLogic.js` → `tests/unit/<模組>/gameLogic.test.js`
-  - Socket 事件流程 → `tests/integration/<模組>.test.js`，參考 `integration/same-word.test.js` 的寫法（`listen(0)` 取隨機 port，DB 用假的物件）
+  - Socket 事件流程 → `tests/integration/<模組>.test.js`，參考 `integration/same-word.test.js` 的寫法（`listen(0)` 取隨機 port，DB 用 `helpers/mockDb.js`）
 - 被測模組的路徑：單元測試用 `require('../../../<模組>/gameLogic')`，整合測試用 `require('../../<模組>/index')`。
 - 放進對應資料夾就會自動被 `npm test` 跑到，不需要改 `package.json`。
 - 新的整合測試檔要加進 `.github/workflows/test.yml` 的其中一組，PR 才會跑到；漏加時「整合測試分組檢查」會失敗。

@@ -17,6 +17,8 @@
 //    hWalls / vWalls：長度 64，索引 r*8+c，值 = 放板的座位（-1 = 沒有）
 // ================================================================
 
+const { GameError } = require('../lib/gameError');
+
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
 
@@ -39,13 +41,6 @@ const SEAT_DEFS = [
 const TURN_ORDERS = { 2: [0, 1], 4: [0, 2, 1, 3] };
 
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
 
 function resolveOptions(raw = {}) {
   const players = Number(raw.players);
