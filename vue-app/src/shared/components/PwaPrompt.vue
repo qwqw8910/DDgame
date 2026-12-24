@@ -11,11 +11,19 @@ const DISMISS_KEY = 'pwa-install-dismissed'
 // only reloaded when the player taps update.
 const LOAD_WINDOW_MS = 5000
 const CHECK_INTERVAL_MS = 30 * 60 * 1000
+// The browser delays activation (up to minutes) while the old worker still has work in flight, e.g.
+// images on the home page. Leaving the page releases it, so reload if nothing happens by then.
+const STALL_MS = 3000
+// Automatic updates may only do that once a minute, or a stuck worker would reload the page forever.
+const STALL_RELOAD_KEY = 'pwa-stall-reload-at'
+const STALL_RELOAD_GAP_MS = 60 * 1000
 const loadedAt = Date.now()
 const updateDismissed = ref(false)
+const updating = ref(false)
 const route = useRoute()
-let requested = false
-let activatedElsewhere = false
+let requested = false // the player tapped update
+let autoApply = null // { route, until }: an automatic update is only good for this page, for a moment
+let activated = false
 
 const { needRefresh, updateServiceWorker } = useRegisterSW({
   onRegisteredSW(_url, registration) {
@@ -31,17 +39,48 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
     if (Date.now() - loadedAt < LOAD_WINDOW_MS) applyUpdate()
   },
   // The new worker took control. Another tab may have triggered it, so don't reload a running game.
-  onNeedReload() {
-    if (requested || route.meta.autoUpdate) window.location.reload()
-    else activatedElsewhere = true
-  },
+  onNeedReload: onActivated,
 })
 
-function applyUpdate() {
-  // Already activated by another tab: there is no waiting worker left to message.
-  if (activatedElsewhere) return window.location.reload()
-  requested = true
+// Activation can come late; never reload a game the player has entered in the meantime.
+function mayReload() {
+  return requested || route.meta.autoUpdate || (autoApply?.route === route.name && Date.now() < autoApply.until)
+}
+
+function onActivated() {
+  activated = true
+  updating.value = false
+  if (mayReload()) window.location.reload()
+}
+
+async function applyUpdate({ byPlayer = false } = {}) {
+  if (updating.value) return
+  updating.value = true
+  if (byPlayer) requested = true
+  else autoApply = { route: route.name, until: Date.now() + STALL_MS + 500 }
+  setTimeout(() => {
+    updating.value = false
+    if (requested || (mayReload() && canStallReload())) window.location.reload()
+  }, STALL_MS)
+  const registration = await navigator.serviceWorker.getRegistration()
+  const waiting = registration?.waiting
+  // Already activated (e.g. by another tab): there is no waiting worker left to message.
+  if (activated || !waiting) return onActivated()
+  // Don't rely on onNeedReload alone: a page that no worker controls (first visit, hard reload)
+  // never gets "controllerchange", so watch the worker itself.
+  waiting.addEventListener('statechange', () => {
+    if (waiting.state === 'activated') onActivated()
+    else if (waiting.state === 'redundant') updating.value = false // replaced by an even newer version
+  })
   updateServiceWorker()
+}
+
+function canStallReload() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(STALL_RELOAD_KEY)) < STALL_RELOAD_GAP_MS) return false
+    sessionStorage.setItem(STALL_RELOAD_KEY, String(Date.now()))
+    return true
+  } catch { return false }
 }
 
 watch([needRefresh, () => route.name], () => {
@@ -67,8 +106,8 @@ function dismissInstall() {
     <div v-if="needRefresh && !updateDismissed" role="dialog"
       class="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-border-glow bg-card-solid px-4 py-3 text-sm text-heading shadow-lg">
       <span class="flex-1">有新版本可用</span>
-      <button type="button" class="rounded-lg bg-neon-rose px-3 py-1.5 font-medium text-white hover:bg-neon-rose-hover"
-        @click="applyUpdate">更新</button>
+      <button type="button" class="rounded-lg bg-neon-rose px-3 py-1.5 font-medium text-white hover:bg-neon-rose-hover disabled:cursor-default disabled:opacity-60"
+        :disabled="updating" @click="applyUpdate({ byPlayer: true })">{{ updating ? '更新中…' : '更新' }}</button>
       <button type="button" class="text-body hover:text-heading" aria-label="稍後再說" @click="updateDismissed = true">✕</button>
     </div>
     <div v-if="!installDismissed && canInstall" role="dialog"
