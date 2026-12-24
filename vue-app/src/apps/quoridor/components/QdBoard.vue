@@ -54,6 +54,7 @@
 
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { confirmState } from '@/shared/composables/useConfirm.js'
 import {
     N, W, CELL, BOARD_SIZE, SEAT_STYLES, cellPos, cellOf, wallRect, nearestWall, goalBar, wallOverlaps,
 } from '../data/constants.js'
@@ -210,7 +211,8 @@ function pickMove(i) {
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
 
 function onKey(e) {
-    if (!props.canMove || e.ctrlKey || e.metaKey || e.altKey) return
+    // 確認視窗開著時，按鍵是給視窗的，不能走子或放擋板
+    if (!props.canMove || confirmState.value.open || e.ctrlKey || e.metaKey || e.altKey) return
     const tag = e.target?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key

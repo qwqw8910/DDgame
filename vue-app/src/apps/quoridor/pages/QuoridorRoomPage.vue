@@ -3,13 +3,13 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="步步為營" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="goHome" @invite="handleCopyLink">
+            @leave="leave" @invite="copyLink">
             <template #actions="{ btnClass }">
                 <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
-                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass"
+                    :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => kickPlayer(id)" @transfer-host="id => transferHost(id)" />
             </template>
         </RoomHeader>
@@ -21,12 +21,11 @@
         </div>
 
         <!-- 被踢出 / 無法加入 -->
-        <RoomBlocked v-else-if="state.kicked || (state.error && !roomState.room && !nicknameTaken)" :kicked="!!state.kicked"
-            :message="state.kicked || state.error" @back="goLobby" />
+        <RoomBlocked v-else-if="blocked" :kicked="!!state.kicked" :message="blocked" @back="goLobby" />
 
         <!-- 暱稱遮罩 -->
-        <RoomNicknameGate v-else-if="showNicknameOverlay || nicknameTaken" :server-error="nicknameTaken ? state.error : ''"
-            title="步步為營" :room-id="(route.query.id || '').toUpperCase()" @submit="joinWithNickname" />
+        <RoomNicknameGate v-else-if="needNickname" :server-error="nicknameError"
+            title="步步為營" :room-id="roomCode" @submit="joinWithNickname" />
 
         <main v-else-if="roomState.room && view" class="relative z-10 mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 overflow-y-auto p-3">
             <RoomSpectatorBar v-if="!isPlayer && phase !== 'waiting'"
@@ -37,7 +36,7 @@
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
                 :min-players="opts.players" :max-players="opts.players"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-                @invite="handleCopyLink" @start="start" @join="upgradeFromSpectator">
+                @invite="copyLink" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
                     <p :id="playersLabelId" class="m-0 mb-2 text-base text-ink-muted">人數</p>
                     <ToggleGroupRoot type="single" :model-value="String(opts.players)" :disabled="!roomState.isHost" :loop="false"
@@ -132,17 +131,16 @@
             </template>
         </main>
 
+        <ConfirmDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, useId, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
 import { useQuoridor } from '../composables/useQuoridor.js'
 import { useQuoridorSfx } from '../composables/useQuoridorSfx.js'
-import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
@@ -155,17 +153,16 @@ import QdBoard from '../components/QdBoard.vue'
 import QdPlayerCard from '../components/QdPlayerCard.vue'
 import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4 } from '../data/constants.js'
 import AppToast from '@/shared/components/AppToast.vue'
-import { useToast } from '@/shared/composables/useToast.js'
+import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
+import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 
-const route = useRoute()
-const router = useRouter()
-
+const game = useQuoridor()
 const {
-    state, roomState, connect,
+    state, roomState,
     setOptions, start, move, placeWall, resign, restart,
-    clearError, clearNotice, disconnect, copyInviteLink,
-    kickPlayer, transferHost, leaveRoom, upgradeFromSpectator,
-} = useQuoridor()
+    kickPlayer, transferHost, upgradeFromSpectator,
+} = game
 
 const { playSfx, haptic, startSfx, stopSfx, isSfxMuted, toggleSfxMute } = useQuoridorSfx()
 
@@ -178,9 +175,6 @@ const segClass = on => `inline-flex h-9 cursor-pointer items-center justify-cent
 const choiceClass = 'flex min-h-11 flex-col items-start gap-1 rounded-inset border-0 p-3 text-left transition-[background-color,box-shadow] duration-150 ease-soft enabled:cursor-pointer disabled:cursor-default disabled:opacity-40 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand bg-fill shadow-[inset_0_0_0_1px_var(--color-hairline)] enabled:hover:bg-hairline data-[state=on]:bg-brand-soft data-[state=on]:shadow-[inset_0_0_0_2px_var(--color-brand)] data-[state=on]:enabled:hover:bg-brand-soft'
 const playersLabelId = useId()
 
-// ── Toast ─────────────────────────────────────────────────────────
-const { toast, showToast } = useToast()
-
 // ── 被拒的擋板（堵死路徑）閃紅 ────────────────────────────────────
 const denied = ref(null)
 let _deniedTimer = null
@@ -189,26 +183,6 @@ function flashDenied(w) {
     denied.value = { ...w, t: Date.now() }
     clearTimeout(_deniedTimer)
     _deniedTimer = setTimeout(() => { denied.value = null }, 900)
-}
-
-watch(() => state.error, (m) => {
-    if (!m || !roomState.room) return
-    if (state.errorCode === 'WALL_BLOCKS_PATH' && lastTry) flashDenied(lastTry)
-    if (view.value) playSfx('deny')
-    showToast(m, 'error')
-    clearError()
-})
-watch(() => state.notice, (m) => { if (m) { showToast(m, 'info'); clearNotice() } })
-
-// ── 暱稱遮罩 ──────────────────────────────────────────────────────
-const showNicknameOverlay = ref(false)
-// 進房時暱稱被用走了：留在遮罩上換一個，而不是丟到「無法進入」
-const nicknameTaken = computed(() => state.errorCode === 'NICKNAME_TAKEN' && !roomState.room)
-function joinWithNickname(nickname) {
-    clearError()
-    saveNickname(nickname)
-    showNicknameOverlay.value = false
-    connect((route.query.id || '').toUpperCase(), nickname, false)
 }
 
 // ── 視圖衍生資料 ──────────────────────────────────────────────────
@@ -230,6 +204,34 @@ const initials = computed(() => seats.value.map(s => Array.from(nameOfSeat(s))[0
 
 const canMove = computed(() => phase.value === 'playing' && view.value.mySeat >= 0 && view.value.mySeat === view.value.turn)
 const myWalls = computed(() => view.value?.wallsLeft?.[view.value.mySeat] ?? 0)
+
+// ── 進房、離開、確認 ──────────────────────────────────────────────
+const confirm = useConfirm()
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(game, {
+    lobbyRoute: 'quoridor', roomRoute: 'quoridor-room',
+    confirmLeave() {
+        // 已退場的人離開不影響對局，不用問
+        if (phase.value !== 'playing' || !isPlayer.value || view.value.active[view.value.mySeat] === false) return true
+        const message = opts.value.players === 4
+            ? '對局進行中離開，你的棋子會退場（擋板保留），其他人繼續比賽。'
+            : '對局進行中離開會視同認輸。'
+        return confirm({ title: '確定要離開嗎？', message, confirmText: '離開', danger: true })
+    },
+    onError(code) {
+        if (code === 'WALL_BLOCKS_PATH' && lastTry) flashDenied(lastTry)
+        if (view.value) playSfx('deny')
+    },
+})
+
+async function confirmResign() {
+    const message = opts.value.players === 4 ? '你的棋子會退場、擋板仍留在盤上，其他人繼續比賽，你只能觀戰。' : ''
+    if (await confirm({ title: '確定要投降嗎？', message, confirmText: '投降', danger: true })) resign()
+}
+async function confirmAbort() {
+    if (await confirm({ title: '要中止這局嗎？', message: '會回到大廳。', confirmText: '中止', danger: true })) restart()
+}
+// 確認視窗開著時局面仍會更新：對局結束或被踢出後，原本問的事已不成立，直接關掉
+watch([phase, () => state.kicked], () => settleConfirm(false))
 
 // ── 操作狀態 ──────────────────────────────────────────────────────
 const mode = ref('move')       // 'move' | 'wall'
@@ -309,21 +311,6 @@ function onDeny() {
     showToast(myWalls.value <= 0 ? '擋板用完了' : '這裡已經有擋板了', 'error', 1800)
 }
 
-function confirmResign() {
-    const msg = opts.value.players === 4
-        ? '確定要投降嗎？你的棋子會退場、擋板仍留在盤上，其他人繼續比賽，你只能觀戰。'
-        : '確定要投降嗎？'
-    if (confirm(msg)) resign()
-}
-function confirmAbort() {
-    if (confirm('要中止這局嗎？會回到大廳。')) restart()
-}
-
-async function handleCopyLink() {
-    if (await copyInviteLink()) showToast('邀請連結已複製', 'success')
-    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
-}
-
 // ── 音效 ──────────────────────────────────────────────────────────
 // 第一次收到狀態只記錄，不出聲（重新整理、重連時不要突然響一串）
 let seen = null
@@ -371,43 +358,9 @@ watch(() => roomState.players.length, (n, old) => {
     if (n > old && phase.value === 'waiting' && old > 0) playSfx('join')
 })
 
-// ── 離開 ──────────────────────────────────────────────────────────
-function goLobby() {
-    disconnect()
-    router.push({ name: 'quoridor' })
-}
-async function goHome() {
-    if (phase.value === 'playing' && isPlayer.value && view.value.active[view.value.mySeat] !== false) {
-        const msg = opts.value.players === 4
-            ? '對局進行中離開，你的棋子會退場（擋板保留），其他人繼續比賽。確定要離開嗎？'
-            : '對局進行中離開會視同認輸。確定要離開嗎？'
-        if (!confirm(msg)) return
-    }
-    await leaveRoom()
-    goLobby()
-}
-
-// ── 初始化 ────────────────────────────────────────────────────────
-onMounted(() => {
-    startSfx()
-
-    const roomId = (route.query.id || '').toUpperCase()
-    const nickname = route.query.nickname?.trim() || getSavedNickname()
-    const isCreating = route.query.create === '1'
-
-    if (!roomId) { router.push({ name: 'quoridor' }); return }
-    if (!nickname) {
-        showNicknameOverlay.value = true
-        return
-    }
-    // 建立房間後立刻把 create=1 從網址移除，避免 F5 重整時重建
-    if (isCreating) router.replace({ name: 'quoridor-room', query: { id: roomId, nickname } })
-    connect(roomId, nickname, isCreating)
-})
-
+onMounted(startSfx)
 onUnmounted(() => {
     stopSfx()
     clearTimeout(_deniedTimer)
-    disconnect() // 瀏覽器返回鍵離開頁面時也要斷線，避免留下幽靈在線玩家
 })
 </script>
