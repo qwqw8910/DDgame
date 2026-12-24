@@ -26,7 +26,7 @@
         <section :class="tile" :aria-labelledby="truthId">
             <h3 :id="truthId" :class="sectionTitle">真相</h3>
             <p v-for="(line, i) in v.narration" :key="i"
-                class="m-0 mb-2 text-lg leading-relaxed text-ink last:mb-0"><SmText :text="line" /></p>
+                :class="[storyText, 'm-0 mb-3 text-lg last:mb-0']"><SmText :text="line" /></p>
         </section>
 
         <section :class="tile" :aria-labelledby="tlId">
@@ -34,7 +34,7 @@
             <ol class="m-0 flex list-none flex-col p-0">
                 <li v-for="(t, i) in r.truth.timeline" :key="i" class="grid grid-cols-[5.5rem_1fr] gap-2 border-l-2 border-hairline py-1.5 pl-3">
                     <span class="font-medium tabular-nums text-brand">{{ t.t }}</span>
-                    <span class="text-base leading-relaxed text-ink"><SmText :text="t.text" /></span>
+                    <span :class="[storyText, 'text-base']"><SmText :text="t.text" /></span>
                 </li>
             </ol>
         </section>
@@ -57,7 +57,7 @@
 import { computed, useId } from 'vue'
 import SmText from './SmText.vue'
 import { FACTION_TEXT } from '../data/constants.js'
-import { tile, sectionTitle, smallBtn, primaryBtn } from '../data/ui.js'
+import { tile, sectionTitle, storyText, smallBtn, primaryBtn } from '../data/ui.js'
 
 const props = defineProps({
     view: { type: Object, required: true },

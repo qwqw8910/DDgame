@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-3">
         <section :class="tile">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h3 class="m-0 font-display text-xl font-normal text-ink">現場</h3>
+                <h3 :class="labelTitle">現場</h3>
                 <p v-if="v.me" class="m-0 text-base" :class="canSearch ? 'text-brand' : 'text-ink-muted'">
                     {{ canSearch ? `搜證點剩 ${v.me.points} 點` : '現在不是搜證時間' }}
                 </p>
@@ -59,7 +59,7 @@
 import { computed, ref, watch } from 'vue'
 import SmClueCard from './SmClueCard.vue'
 import { assetUrl } from '../data/constants.js'
-import { tile, sectionTitle, smallBtn } from '../data/ui.js'
+import { tile, sectionTitle, labelTitle, smallBtn } from '../data/ui.js'
 
 const props = defineProps({
     view: { type: Object, required: true },

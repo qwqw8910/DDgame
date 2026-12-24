@@ -5,4 +5,10 @@ export const secondaryBtn = `${btnBase} bg-raised text-ink shadow-(--shadow-tile
 export const ghostBtn = `${btnBase} bg-fill text-ink enabled:hover:bg-hairline`
 export const smallBtn = 'inline-flex min-h-9 pointer-coarse:min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 px-3.5 text-sm font-medium transition-[background-color,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 export const tile = 'rounded-tile bg-raised p-4 shadow-(--shadow-tile)'
-export const sectionTitle = 'm-0 mb-2 font-display text-xl font-normal text-ink'
+// 字體分工：襯線字（宋體）＝故事裡的聲音（劇本／幕名、角色名、旁白、必說、手冊、真相、物證）；
+//         無襯線字＝遊戲系統（提示、操作說明、區塊標籤、按鈕、倒數）。兩種字一眼就能分開。
+// 區塊標籤：系統的小標，無襯線、粗、拉開字距、次要色，不和故事標題搶
+export const labelTitle = 'm-0 font-text text-base font-semibold tracking-wider text-ink-muted'
+export const sectionTitle = `${labelTitle} mb-2`
+// 故事內文：襯線字、行距放寬（見 styles/sm-theme.css 的 .sm-story）
+export const storyText = 'sm-story text-ink'

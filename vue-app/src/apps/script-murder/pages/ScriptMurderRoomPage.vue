@@ -9,6 +9,7 @@
                 <SmStageBar layout="info" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId" />
             </template>
             <template #actions="{ btnClass }">
+                <SmSoundPanel :btn-class="btnClass" />
                 <button v-if="phase !== 'lobby' && isPlayer" type="button" :class="[btnClass, showNotes && 'bg-fill text-ink']"
                     :aria-pressed="showNotes" aria-label="我的備註" title="我的備註" @click="showNotes = !showNotes">
                     <RoomIcon name="pencil" />
@@ -204,6 +205,8 @@ import SmGuideModal from '../components/SmGuideModal.vue'
 import SmPrologue from '../components/SmPrologue.vue'
 import SmNotes from '../components/SmNotes.vue'
 import SmActCurtain from '../components/SmActCurtain.vue'
+import SmSoundPanel from '../components/SmSoundPanel.vue'
+import { useSmSound } from '../composables/useSmSound.js'
 import { useSmTheme } from '../composables/useSmTheme.js'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { STEP_LABELS, SM_SCRIPT } from '../data/constants.js'
@@ -235,7 +238,7 @@ const MID_TABS = TABS.filter(t => t.id === 'search' || t.id === 'clues')
 const midTab = ref('search')
 watch(tab, (t) => { if (t === 'search' || t === 'clues') midTab.value = t })
 const tabTrigger = 'relative min-h-10 cursor-pointer rounded-full border-0 bg-transparent text-base text-ink-muted transition-colors duration-150 data-[state=active]:bg-ink data-[state=active]:text-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
-const colTitle = 'm-0 mb-2 shrink-0 px-1 font-display text-lg font-normal text-ink-muted'
+const colTitle = 'm-0 mb-2 shrink-0 px-1 font-text text-base font-semibold tracking-wider text-ink-muted'
 
 const lgQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null
 const isDesktop = ref(!!lgQuery?.matches)
@@ -342,6 +345,23 @@ watch(() => view.value && `${view.value.gameNo}|${view.value.phase}|${view.value
         else if ((v.phase === 'act' && v.step === 'poll') || v.phase === 'vote') tab.value = 'story'
     }
 }, { immediate: true })
+
+// ── 聲音 ──────────────────────────────────────────────────────────
+// 環境音：遊戲進行中（讀手冊到投票）播辦公室低噪音；大廳、真相時停掉
+// 時鐘滴答：討論剩最後 1 分鐘時每秒一聲；揭曉：進入真相時一聲重音（重新整理、中途加入不播）
+const sound = useSmSound()
+watch(phase, (p) => sound.setAmbient(['reading', 'act', 'vote'].includes(p) ? 'office' : null), { immediate: true })
+let lastTick = null
+watch(now, () => {
+    const v = view.value
+    if (!v || v.phase !== 'act' || v.step !== 'discuss' || !v.endsAt) { lastTick = null; return }
+    const left = Math.ceil((v.endsAt - now.value) / 1000)
+    if (left > 60 || left <= 0 || left === lastTick) return
+    lastTick = left
+    sound.play('tick', { tock: left % 2 === 1 })
+})
+watch(phase, (p, before) => { if (p === 'reveal' && before && before !== 'lobby' && before !== 'reveal') sound.play('sting') })
+onUnmounted(() => sound.stopAll())
 
 function confirmAbort() {
     if (confirm('要中止這一局嗎？所有人會回到大廳。')) restart()
