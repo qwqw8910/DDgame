@@ -173,10 +173,6 @@ function registerNamespace(io, db) {
         pushState(roomId); // 新加入 / 重連的人拿到自己的視圖，其他人更新人數
       },
 
-      onSpectatorUpgraded(socket, roomId) {
-        pushState(roomId);
-      },
-
       onPlayerLeft(roomId, playerId, reason) {
         const game = getGame(roomId);
         if (!game) return;

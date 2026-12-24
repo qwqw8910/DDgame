@@ -27,6 +27,7 @@
 //
 //  actions 的 key 會自動加上前綴（start → qd:start）。handler 丟出的 GameError 會轉成
 //  `<prefix>:error` 回給該玩家，其餘錯誤記 log 並回 INTERNAL；async handler 一樣適用。
+//  onPlayerJoined、onSpectatorUpgraded、sync 有預設行為（推送最新視圖），需要多做事才自己定義。
 //  handler 只在「socket 已在該房間、遊戲狀態存在」時被呼叫；host: true 另外檢查房主
 //  （host 也可以給字串，當作非房主時的錯誤訊息）。
 // ================================================================
@@ -128,13 +129,29 @@ function createGameNamespace(io, db, spec) {
     broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
   }
 
+  // ── 預設的 hooks 與 actions（遊戲定義同名的就會覆寫）──────────
+  const defaultHooks = {
+    // 新加入／重連的人拿到自己的視圖，其他人更新人數
+    onPlayerJoined(socket, roomId) {
+      ensureGame(roomId);
+      pushState(roomId);
+    },
+    onSpectatorUpgraded(socket, roomId) {
+      pushState(roomId);
+    },
+  };
+  const defaultActions = {
+    // 索取最新視圖（切回前景、觀戰者加入後）；觀戰者能不能用跟著 spectatorsCanAct
+    sync: ({ roomId }) => pushState(roomId),
+  };
+
   // ── 註冊 ─────────────────────────────────────────────────────
   function register({ hooks = {}, actions = {}, onConnection } = {}) {
-    const result = registerRoomHandlers(ns, db, { appId, ...hooks });
+    const result = registerRoomHandlers(ns, db, { appId, ...defaultHooks, ...hooks });
     roomCache = result.roomCache;
     broadcast = result.broadcast;
 
-    const handlers = Object.entries(actions).map(([name, def]) => {
+    const handlers = Object.entries({ ...defaultActions, ...actions }).map(([name, def]) => {
       const { run, host = false, allowSpectator = spectatorsCanAct } = typeof def === 'function' ? { run: def } : def;
       return { event: `${prefix}:${name}`, run, host, allowSpectator };
     });

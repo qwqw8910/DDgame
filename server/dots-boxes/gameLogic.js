@@ -16,6 +16,8 @@
 //  格子 (r,c) 編號 = r*size + c，四邊 = 上 h(r,c)、下 h(r+1,c)、左 v(r,c)、右 v(r,c+1)
 // ================================================================
 
+const { GameError } = require('../lib/gameError');
+
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 2;
 
@@ -25,13 +27,6 @@ const DEFAULT_OPTIONS = { size: 4, mode: 'classic' };
 
 // 進階模式分值抽樣池：小分較多、5 分稀有
 const VALUE_POOL = [1, 1, 1, 2, 2, 2, 3, 3, 4, 5];
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
 
 function resolveOptions(raw = {}) {
   const size = Number(raw.size);

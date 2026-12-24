@@ -229,6 +229,8 @@ server/
 ├── protocol/              ← 前後端共用協定（room.json：房間事件名稱與錯誤碼）；前端以 @protocol 讀取
 ├── lib/
 │   ├── gameNamespace.js   ← 遊戲 namespace 共用框架（推送視圖、錯誤回報、房主檢查、計分、封存清理）
+│   ├── gameError.js       ← GameError：遊戲規則錯誤（code + 訊息），各遊戲共用
+│   ├── shuffle.js         ← 洗牌，可傳入 rng 讓測試固定亂數
 │   ├── socketGuard.js     ← 每條連線的限流與 payload 結構檢查（由 room 模組自動安裝）
 │   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
 ├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events）；細節見 room/README.md
@@ -241,6 +243,7 @@ server/
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
+│   ├── helpers/           ← 測試共用工具（mockDb.js = 記憶體假 DB）
 │   └── manual/            ← 需要真 server／Supabase 的手動腳本，npm test 不會跑
 ├── package.json
 └── README.md              ← 環境變數、部署、懂我再說事件總覽

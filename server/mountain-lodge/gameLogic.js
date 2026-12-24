@@ -16,6 +16,8 @@
 //    - 勝負：炸彈客在鍋爐室 → 炸彈客單獨獲勝（優先），否則看殺人魔
 // ================================================================
 
+const { GameError } = require('../lib/gameError');
+const { shuffle } = require('../lib/shuffle');
 const { computeAwards } = require('./awards');
 
 // 前後端共用的規則常數集中在 server/protocol/mountain-lodge.json（前端以 @protocol 讀取同一份）
@@ -66,15 +68,6 @@ const minPlayersForLevel = level => (isSoloTest() ? 1 : (LEVEL_PLAYERS[level]?.[
 const maxPlayersForLevel = level => LEVEL_PLAYERS[level]?.[1] ?? MAX_PLAYERS;
 // 只有本局有律師 / 富商時才需要開票階段
 const hasRevealPhase = level => rolesForLevel(level).some(k => REVEAL_ROLES.includes(k));
-
-function shuffle(arr, rng = Math.random) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // ── 設定 ────────────────────────────────────────────────────────
 function normalizeSettings({ level, discussionSeconds } = {}) {
@@ -491,13 +484,6 @@ function buildView(game, viewerId = null) {
     };
   }
   return view;
-}
-
-class GameError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
 }
 
 module.exports = {

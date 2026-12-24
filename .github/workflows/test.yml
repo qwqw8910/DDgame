@@ -50,7 +50,7 @@ jobs:
           - group: party
             files: same-word werewolf mountain-lodge
           - group: others
-            files: room dots-boxes quoridor script-murder split-bill socket-guard
+            files: room dots-boxes quoridor script-murder split-bill socket-guard game-namespace
     defaults:
       run:
         working-directory: server

@@ -71,15 +71,6 @@ function registerNamespace(io, db) {
         return L.buildView(core, null);
       },
 
-      onPlayerJoined(socket, roomId) {
-        kit.ensureGame(roomId);
-        pushState(roomId);
-      },
-
-      onSpectatorUpgraded(socket, roomId) {
-        pushState(roomId);
-      },
-
       onPlayerLeft(roomId, playerId, reason) {
         const game = kit.getGame(roomId);
         if (!game) return;
@@ -100,9 +91,6 @@ function registerNamespace(io, db) {
     },
 
     actions: {
-      // 加入後索取視圖（觀戰者不會觸發 onPlayerJoined）
-      sync: ({ roomId }) => pushState(roomId),
-
       'set-options': { host: true, run({ roomId, game }, { options }) {
         if (game.phase !== 'waiting') throw new L.GameError('BAD_PHASE', '遊戲開始後不能改設定');
         const next = L.resolveOptions({ ...game.options, ...(options ?? {}) });

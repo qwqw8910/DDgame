@@ -2,6 +2,7 @@
 
 // 劇本殺引擎 — 大廳：選劇本、電腦玩家、開局分配角色、回大廳
 
+const { shuffle } = require('../../lib/shuffle');
 const S = require('../scripts');
 const { GameError, emptyRound, scriptOf } = require('./state');
 
@@ -9,15 +10,6 @@ function selectScript(game, scriptId) {
   if (game.phase !== 'lobby') throw new GameError('BAD_PHASE', '遊戲開始後不能換劇本');
   if (!S.getScript(scriptId)) throw new GameError('NO_SCRIPT', '找不到這本劇本');
   game.scriptId = scriptId;
-}
-
-function shuffle(arr, rng) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
 }
 
 function startGame(game, playerIds, now = Date.now(), rng = Math.random, botIds = []) {
