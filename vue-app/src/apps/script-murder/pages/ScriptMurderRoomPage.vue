@@ -11,7 +11,7 @@
             <template #actions="{ btnClass }">
                 <SmSoundPanel :btn-class="btnClass" />
                 <button v-if="phase !== 'lobby' && isPlayer" type="button" :class="[btnClass, showNotes && 'bg-fill text-ink']"
-                    :aria-pressed="showNotes" aria-label="我的備註" title="我的備註" @click="showNotes = !showNotes">
+                    :aria-pressed="showNotes" aria-label="我的推理" title="我的推理" @click="showNotes = !showNotes">
                     <RoomIcon name="pencil" />
                 </button>
                 <button v-if="phase !== 'lobby' && view?.script?.prologue?.length" type="button" :class="btnClass"
@@ -32,8 +32,8 @@
         <!-- 規則與共同背景 -->
         <SmGuideModal v-model="showGuide" :script="view?.script" />
 
-        <!-- 個人備註（可拖曳的浮動視窗，只存在自己的瀏覽器） -->
-        <SmNotes v-if="phase !== 'lobby' && isPlayer" v-model="showNotes" :storage-key="`sm-notes:${roomState.roomId}:${view?.gameNo ?? 0}`" />
+        <!-- 我的推理：推理板＋筆記（電腦浮動視窗、手機底部面板，只存在自己的瀏覽器） -->
+        <SmNotes v-if="phase !== 'lobby' && isPlayer" v-model="showNotes" :view="view" :my-id="myId" :sheet="!isDesktop" :storage-key="`sm-notes:${roomState.roomId}:${view?.gameNo ?? 0}`" />
 
         <!-- 讀手冊前的故事前導（共同背景導讀） -->
         <SmPrologue v-model="showPrologue" :script="view?.script" :role-id="view?.me?.roleId ?? ''" @done="markPrologueSeen" />
@@ -214,6 +214,7 @@ import SmSoundPanel from '../components/SmSoundPanel.vue'
 import { useSmSound } from '../composables/useSmSound.js'
 import { useSmTheme } from '../composables/useSmTheme.js'
 import { useSmTabBadges } from '../composables/useSmTabBadges.js'
+import { useSmBoard, SM_BOARD } from '../composables/useSmBoard.js'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { STEP_LABELS, SM_SCRIPT } from '../data/constants.js'
 import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors.js'
@@ -281,6 +282,9 @@ provide(SM_NAMES, computed(() => buildNameIndex(view.value?.script)))
 provide(SM_CAST, computed(() => buildCast(view.value, roomState.myPlayerId)))
 // 線索卡要用的地點、幕次名稱
 provide(SM_SCRIPT, computed(() => view.value?.script ?? null))
+// 推理板：線索卡的「釘到推理板」和「我的推理」共用同一份；觀戰者沒有
+const board = useSmBoard(computed(() => (view.value?.me ? `sm-board:${roomState.roomId}:${view.value.gameNo}:${roomState.myPlayerId}` : '')))
+provide(SM_BOARD, computed(() => (view.value?.me ? board : null)))
 const showGuide = ref(false)
 
 // ── 故事前導：每局進入閱讀階段時跳一次；看過就記在 sessionStorage，重新整理不會再跳 ──

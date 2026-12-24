@@ -21,10 +21,11 @@
 | 物證文件版型（線索的 `kind`／`head`／`rows`／`hand`） | `SmEvidenceBody.vue` | #152 |
 | 真相分段演出（開票 → 兇手 → 真相 → 時間線重演 → 結算），電腦版寬螢幕排版 | `SmReveal.vue`、`SmRevealTimeline.vue`、`SmSuspicionChart.vue` | #152 |
 | 6 張角色立繪＋立繪元件（`roles[].portrait`、`victim.portrait`） | `SmPortrait.vue` | #153 |
-| A1 真相插畫 2 張（`truth.images`，揭曉後才送到前端） | `SmReveal.vue` | 分支 `feat/script-murder-act-art-search-map` |
-| A2 每一幕主視覺 4 張（`acts[].image`，只送目前這一幕的 `actImage`） | `SmActCurtain.vue`、`SmStory.vue` | 分支 `feat/script-murder-act-art-search-map` |
-| B1 搜證地圖（剩餘卡數、可深入標記、底部面板、搜證點圓點、查完提示） | `SmSearch.vue`、`SmSearchCards.vue`、`SmPoints.vue`、`data/search.js` | 分支 `feat/script-murder-act-art-search-map` |
+| A1 真相插畫 2 張（`truth.images`，揭曉後才送到前端） | `SmReveal.vue` | #154 |
+| A2 每一幕主視覺 4 張（`acts[].image`，只送目前這一幕的 `actImage`） | `SmActCurtain.vue`、`SmStory.vue` | #154 |
+| B1 搜證地圖（剩餘卡數、可深入標記、底部面板、搜證點圓點、查完提示） | `SmSearch.vue`、`SmSearchCards.vue`、`SmPoints.vue`、`data/search.js` | #154 |
 | 證詞版型（線索 D2）已截圖確認 | `SmEvidenceBody.vue` | — |
+| B2 推理板（勾選表、釘線索、每人一句話，只存在本機） | `SmBoard.vue`、`SmNotebook.vue`、`SmNotes.vue`、`SmPinMenu.vue`、`composables/useSmBoard.js` | 分支 `feat/script-murder-deduction-board` |
 
 ## 必守規則
 
@@ -55,8 +56,7 @@
 
 ### B. 不需要出圖
 
-- **B2 推理板**：把 `SmNotes.vue` 升級成「嫌疑人 × 動機／時機／手段」勾選表，並能把線索釘到某個嫌疑人底下。只存在本機。
-- **B3 討論引導**：劇本 JSON 加 `acts[].questions`，在討論步驟顯示本幕的關鍵問題。
+- ~~**B3 討論引導**~~：**不做**（2026-12-24 使用者決定）。做出來看過，在討論步驟列出關鍵問題會讓推理太容易。之後也不要加類似的提示。
 - **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine.js` 和 `view.js`，要補測試。
 - **B5 出示證據**：會改變玩法（目前規格刻意不讓玩家公開線索），**動工前先問使用者要不要做、規則怎麼定**。
 

@@ -138,15 +138,3 @@ watch(() => (searching.value ? `${v.value.gameNo}|${v.value.actIndex}` : ''), (k
     locId.value = first.id
 }, { immediate: true })
 </script>
-
-<style scoped>
-.sm-sheet[data-state="open"] { animation: sm-sheet-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.sm-sheet[data-state="closed"] { animation: sm-sheet-in 180ms ease-in reverse; }
-.sm-sheet-overlay[data-state="open"] { animation: sm-overlay-in 200ms ease-out; }
-.sm-sheet-overlay[data-state="closed"] { animation: sm-overlay-in 180ms ease-in reverse; }
-@keyframes sm-sheet-in { from { transform: translateY(100%); } }
-@keyframes sm-overlay-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-    .sm-sheet[data-state], .sm-sheet-overlay[data-state] { animation: none; }
-}
-</style>
