@@ -89,9 +89,12 @@ vue-app/src/
 │   │   ├── createSoundscape.js    ← 音效＋環境音兩個頻道（只要短音效就用 createSfxEngine）
 │   │   ├── createForcedTheme.js   ← App 固定用自己的主題，離開時還原
 │   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、複製連結、離開
+│   │   ├── useToast.js、useTheme.js ← toast（搭配 AppToast.vue）、深淺色切換
+│   │   ├── useDismiss.js          ← 選單、設定面板：點外面或按 Esc 關閉
 │   │   ├── useMediaQuery.js、useNow.js ← 畫面寬度條件、倒數時鐘
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
+│       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）…
 │       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
 │       ├── GameGuideModal.vue / GameGuideSection.vue ← 遊戲說明
 │       └── PwaPrompt.vue          ← PWA 更新提示 / 安裝按鈕

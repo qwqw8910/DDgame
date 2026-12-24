@@ -1,9 +1,5 @@
 <template>
     <div class="sb-theme h-[100dvh] overflow-x-hidden overflow-y-auto">
-        <button @click="toggleTheme" title="切換主題" class="theme-toggle fixed top-4 right-4 z-50">
-            {{ isDark ? '🌙' : '☀️' }}
-        </button>
-
         <RouterLink to="/"
             class="fixed top-4 left-4 z-50 flex items-center gap-1.5 text-base font-medium no-underline px-3 py-1.5 rounded-lg border backdrop-blur-sm transition-colors duration-150 text-body border-border bg-card hover:text-heading hover:border-border-glow">
             ← 甜甜的小秘密
@@ -81,9 +77,7 @@
             </p>
         </div>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
 
         <div v-if="wakeup" role="dialog" aria-live="polite"
             class="fixed inset-0 z-[200] grid place-items-center p-5 [background:rgba(2,8,23,0.7)]">
@@ -103,19 +97,11 @@ import { useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname, generateRoomId } from '@/shared/data/identity.js'
 import { SERVER_URL } from '@/shared/api/config.js'
 import { loadRecentRooms, rememberRoom } from '../data/recentRooms.js'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 import '../split-bill.css'
 
 const router = useRouter()
-
-const isDark = ref(true)
-function toggleTheme() {
-    const html = document.documentElement
-    const isLight = html.getAttribute('data-theme') === 'light'
-    const next = isLight ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
 
 const createNickname = ref('')
 const createRoomName = ref('')
@@ -125,13 +111,7 @@ const hasRoomFromUrl = ref(false)
 const busy = ref(false)
 const recent = ref([])
 
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '') {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, 3000)
-}
+const { toast, showToast } = useToast()
 
 // ── 伺服器冷啟動：先 ping /health，未醒就顯示等待框並重試 ─────────────
 const wakeup = ref(false)
@@ -167,7 +147,6 @@ function cancelWakeup() {
 }
 
 onMounted(() => {
-    isDark.value = document.documentElement.getAttribute('data-theme') !== 'light'
     const saved = getSavedNickname()
     if (saved) { createNickname.value = saved; joinNickname.value = saved }
     recent.value = loadRecentRooms()
@@ -184,7 +163,7 @@ onMounted(() => {
     }
 })
 
-onUnmounted(() => { clearTimeout(_retryTimer); clearTimeout(_toastTimer) })
+onUnmounted(() => clearTimeout(_retryTimer))
 
 async function go(query, nickname) {
     busy.value = true

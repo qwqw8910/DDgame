@@ -368,9 +368,7 @@
             </template>
         </SbModal>
 
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
@@ -391,6 +389,8 @@ import iconBack from '../assets/back.svg'
 import iconLink from '../assets/link.svg'
 import iconCopy from '../assets/copy.svg'
 import iconPlus from '../assets/plus.svg'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
 import '../split-bill.css'
 
 const route = useRoute()
@@ -445,25 +445,11 @@ watch([tabsEl, tab], async ([nav]) => {
 }, { flush: 'post' })
 onUnmounted(() => _tabRO?.disconnect())
 
-// ── 主題 / 導覽 ─────────────────────────────────────────────
-const isDark = ref(true)
-function toggleTheme() {
-    const html = document.documentElement
-    const next = html.getAttribute('data-theme') === 'light' ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
+// ── 導覽 ─────────────────────────────────────────────
 function goHome() { disconnect(); router.push({ name: 'split-bill' }) }
 
 // ── Toast ───────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '') {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, 3500)
-}
+const { toast, showToast } = useToast(3500)
 watch(() => bill.errorSeq, () => bill.error && showToast(bill.error, 'error'))
 watch(() => bill.kicked, (v) => { if (v) { forgetRoom(roomState.roomId); showToast('你已被移除', 'error'); setTimeout(goHome, 1200) } })
 watch(() => bill.roomDeleted, (v) => { if (v) { forgetRoom(roomState.roomId); showToast('管理員已刪除這個帳本', 'info'); setTimeout(goHome, 1200) } })
@@ -485,13 +471,11 @@ function joinWithName() {
     enter(n)
 }
 onMounted(() => {
-    isDark.value = document.documentElement.getAttribute('data-theme') !== 'light'
     if (!route.query.id) return goHome()
     const nickname = route.query.nickname?.trim() || getSavedNickname()
     if (nickname) enter(nickname)
     else needNickname.value = true
 })
-onUnmounted(() => clearTimeout(_toastTimer))
 
 // ── 派生資料 ────────────────────────────────────────────────
 const activeMembers = computed(() => bill.members.filter(m => !m.leftAt))

@@ -30,7 +30,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useDismiss } from '@/shared/composables/useDismiss.js'
 import { useWwSound } from '../composables/useWwSound.js'
 import { useWwNotify } from '../composables/useWwNotify.js'
 import { useWwVoice } from '../composables/useWwVoice.js'
@@ -42,6 +43,7 @@ const { notifySupported, notifyOn, toggleNotify } = useWwNotify()
 const { voiceSupported, voiceOn, voiceVol } = useWwVoice()
 const open = ref(false)
 const rootRef = ref(null)
+useDismiss(open, rootRef)
 const anyOn = computed(() => (sfxOn.value && sfxVol.value > 0) || (ambientOn.value && ambientVol.value > 0) || (voiceSupported && voiceOn.value && voiceVol.value > 0))
 
 const channels = [
@@ -50,17 +52,4 @@ const channels = [
     // 法官語音用瀏覽器內建的語音合成，不支援的瀏覽器不顯示
     ...(voiceSupported ? [{ key: 'voice', icon: '🗣️', label: '法官語音（念出主持台詞）', on: voiceOn, vol: voiceVol }] : []),
 ]
-
-function onOutside(e) {
-    if (open.value && rootRef.value && !rootRef.value.contains(e.target)) open.value = false
-}
-function onKey(e) { if (e.key === 'Escape') open.value = false }
-onMounted(() => {
-    document.addEventListener('pointerdown', onOutside)
-    document.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', onOutside)
-    document.removeEventListener('keydown', onKey)
-})
 </script>

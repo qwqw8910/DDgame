@@ -237,10 +237,7 @@
             {{ state.error }}
         </div>
 
-        <!-- Toast -->
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
 
         <CsPhaseBanner :flash="phaseFlash" />
         <CsResultOverlay :card="resultCard" />
@@ -282,6 +279,9 @@ import { fetchThemes, THEME_ALL } from '../data/themes.js'
 import { SYMBOL_COLORS } from '../data/playerLook.js'
 import CsIcon from '../components/CsIcon.vue'
 import CsRoomMenu from '../components/CsRoomMenu.vue'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
+import { useTheme } from '@/shared/composables/useTheme.js'
 import {
     GAME_PHASES, PHASE_KICKER, phaseLabel as phaseLabelOf, phaseHintText as phaseHintTextOf,
     phaseTitle, phaseDesc, phaseCueKey,
@@ -310,15 +310,7 @@ function handleSetTheme(id) {
 }
 
 // 主題切換
-const isDark = ref(true)
-function toggleTheme() {
-    const html = document.documentElement
-    const isLight = html.getAttribute('data-theme') === 'light'
-    const next = isLight ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
+const { isDark, toggleTheme } = useTheme()
 
 const {
     state,
@@ -615,14 +607,7 @@ watch(() => state.errorCode, (code) => {
 })
 
 // ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-
-function showToast(msg, type = '', duration = 3000) {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, duration)
-}
+const { toast, showToast } = useToast()
 
 // ── 工具 ──────────────────────────────────────────────────────────
 // 後端房間欄位為 max_players（snake_case）
@@ -879,7 +864,6 @@ const themePreference = parseInt(route.query.theme ?? String(THEME_ALL))
 
 // ── 初始化 ────────────────────────────────────────────────────────
 onMounted(() => {
-    isDark.value = document.documentElement.getAttribute('data-theme') !== 'light'
     startSfx()
     loadThemes()
     autoOpenGuide()

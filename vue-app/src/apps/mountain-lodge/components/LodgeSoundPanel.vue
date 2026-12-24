@@ -18,7 +18,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useDismiss } from '@/shared/composables/useDismiss.js'
 import { useSound } from '../composables/useSound.js'
 
 // 放在 RoomHeader 的 #actions 時傳入 btnClass，與其他頂列按鈕一致
@@ -27,22 +28,10 @@ defineProps({ btnClass: { type: String, default: '' } })
 const { sfxOn, sfxVol } = useSound()
 const open = ref(false)
 const rootRef = ref(null)
+useDismiss(open, rootRef)
 const anyOn = computed(() => sfxOn.value && sfxVol.value > 0)
 
 const channels = [
     { key: 'sfx', icon: '🔊', label: '音效', on: sfxOn, vol: sfxVol },
 ]
-
-function onOutside(e) {
-    if (open.value && rootRef.value && !rootRef.value.contains(e.target)) open.value = false
-}
-function onKey(e) { if (e.key === 'Escape') open.value = false }
-onMounted(() => {
-    document.addEventListener('pointerdown', onOutside)
-    document.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', onOutside)
-    document.removeEventListener('keydown', onKey)
-})
 </script>

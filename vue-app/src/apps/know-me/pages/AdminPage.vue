@@ -203,36 +203,23 @@
             </DialogPortal>
         </DialogRoot>
 
-        <!-- Toast -->
-        <Transition name="toast">
-            <div v-if="toast.show" :class="['toast', 'show', toast.type]">{{ toast.msg }}</div>
-        </Transition>
+        <AppToast :toast="toast" />
     </div>
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed } from 'vue'
 import { questionAdmin } from '../data/adminApi.js'
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose } from 'reka-ui'
+import AppToast from '@/shared/components/AppToast.vue'
+import { useToast } from '@/shared/composables/useToast.js'
+import { useTheme } from '@/shared/composables/useTheme.js'
 
 // ── 主題切換 ──────────────────────────────────────────────────────
-const isDark = ref(document.documentElement.getAttribute('data-theme') !== 'light')
-function toggleTheme() {
-    const html = document.documentElement
-    const next = html.getAttribute('data-theme') === 'light' ? 'mygame' : 'light'
-    html.setAttribute('data-theme', next)
-    localStorage.setItem('theme', next === 'light' ? 'light' : 'dark')
-    isDark.value = next !== 'light'
-}
+const { isDark, toggleTheme } = useTheme()
 
 // ── Toast ─────────────────────────────────────────────────────────
-const toast = ref({ show: false, msg: '', type: '' })
-let _toastTimer = null
-function showToast(msg, type = '') {
-    toast.value = { show: true, msg, type }
-    clearTimeout(_toastTimer)
-    _toastTimer = setTimeout(() => { toast.value.show = false }, 2500)
-}
+const { toast, showToast } = useToast(2500)
 
 // ── 登入（密碼只存在記憶體，重整即消失；讀寫全部經過後端 /api/km/admin）──
 const connected = ref(false)

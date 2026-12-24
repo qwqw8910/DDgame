@@ -159,7 +159,7 @@ server/quoridor/gameLogic.js         純規則（座標、擋板合法性、BFS�
 server/quoridor/index.js             Socket 轉接、房間 hooks
 server/tests/unit/quoridor/          規則單元測試
 server/tests/integration/quoridor.test.js   真 socket.io + 假 DB 的整局流程
-vue-app/src/apps/quoridor/           pages（LobbyPage、RoomPage）/ components（QdBoard、QdPlayerCard、QdSoundButton）/ composables（useQuoridor、useQuoridorSfx）/ data
+vue-app/src/apps/quoridor/           pages（LobbyPage、RoomPage）/ components（QdBoard、QdPlayerCard）/ composables（useQuoridor、useQuoridorSfx）/ data
 ```
 
 ### 需同步修改的既有檔案

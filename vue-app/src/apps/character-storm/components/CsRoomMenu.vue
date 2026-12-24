@@ -20,7 +20,8 @@
 
 <script setup>
 // 默契字囊團 — 房間選單：不常用、具破壞性的操作（退出／重新一局）收在這裡，不佔遊戲畫面
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ref } from 'vue'
+import { useDismiss } from '@/shared/composables/useDismiss.js'
 import CsIcon from './CsIcon.vue'
 
 defineProps({
@@ -31,22 +32,10 @@ const emit = defineEmits(['copy-link', 'restart', 'exit'])
 
 const open = ref(false)
 const rootRef = ref(null)
+useDismiss(open, rootRef)
 
 function pick(action) {
     open.value = false
     emit(action)
 }
-
-function onOutside(e) {
-    if (open.value && rootRef.value && !rootRef.value.contains(e.target)) open.value = false
-}
-function onKey(e) { if (e.key === 'Escape') open.value = false }
-onMounted(() => {
-    document.addEventListener('pointerdown', onOutside)
-    document.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', onOutside)
-    document.removeEventListener('keydown', onKey)
-})
 </script>
