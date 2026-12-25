@@ -2,30 +2,25 @@
     <div class="sm-room relative flex h-[100dvh] w-full flex-col overflow-hidden bg-canvas font-text text-ink pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
-        <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="desktopGame ? '' : headerProgress" :wide="desktopGame || desktopReveal"
-            @leave="entry.leave" @invite="entry.copyLink">
+        <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="desktopGame ? '' : progressText(view)" :wide="desktopGame || desktopReveal"
+            :show-theme="false" :show-invite="wideHeader" @leave="entry.leave" @invite="entry.copyLink">
             <!-- 電腦版：目前階段與提示放在左上角（手機版是內容區最上面那張卡） -->
             <template v-if="desktopGame" #info>
-                <SmStageBar layout="info" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId" />
+                <SmStageBar layout="info" v-bind="stage" />
             </template>
             <template #actions="{ btnClass }">
-                <SmSoundPanel :btn-class="btnClass" />
-                <button v-if="phase !== 'lobby' && isPlayer" type="button" :class="[btnClass, showNotes && 'bg-fill text-ink']"
-                    :aria-pressed="showNotes" aria-label="我的推理" title="我的推理" @click="showNotes = !showNotes">
-                    <RoomIcon name="pencil" />
-                </button>
-                <button v-if="phase !== 'lobby' && view?.script?.prologue?.length" type="button" :class="btnClass"
-                    aria-label="重看序章" title="重看序章" @click="showPrologue = true">
-                    <RoomIcon name="scroll" />
-                </button>
-                <button v-if="view" type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
-                    <RoomIcon name="book" />
-                </button>
+                <SmHeaderActions v-model:notes="showNotes" :btn-class="btnClass" :wide="wideHeader" :can-note="phase !== 'lobby' && isPlayer"
+                    :has-prologue="hasPrologue" @prologue="showPrologue = true" @guide="showGuide = true" />
             </template>
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="roomState.players" :my-id="roomState.myPlayerId"
                     :host-id="roomState.room?.host_player_id" :is-host="roomState.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
                     @kick="id => game.kickPlayer(id)" @transfer-host="id => game.transferHost(id)" />
+            </template>
+            <!-- 手機放不下全部按鈕：收進「更多」 -->
+            <template v-if="!wideHeader" #end="{ btnClass }">
+                <SmHeaderMenu :btn-class="btnClass" :room-id="roomState.roomId" :has-prologue="hasPrologue"
+                    @invite="entry.copyLink" @prologue="showPrologue = true" @guide="showGuide = true" />
             </template>
         </RoomHeader>
 
@@ -68,18 +63,22 @@
 
             <!-- ═════════ 遊戲中 ═════════ -->
             <template v-else>
-                <!-- 手機：上方進度卡片＋底部固定操作列；電腦：按鈕浮在畫面下方正中央 -->
-                <SmStageBar :layout="desktopGame ? 'actions' : 'tile'" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId"
-                    @ready="game.setReady" @next="game.next" @brief-next="game.briefNext" @extend="game.extend" />
-                <SmStageBar v-if="!desktopGame" layout="dock" :view="view" :now="now" :is-host="roomState.isHost" :my-id="myId"
-                    @ready="game.setReady" @next="game.next" @brief-next="game.briefNext" @extend="game.extend" @abort="confirmAbort" />
+                <!-- 手機：上方進度卡＋底部固定操作列；電腦：按鈕列放在中間欄最下面 -->
+                <template v-if="!desktopGame">
+                    <SmStageCard :view="view" :is-host="roomState.isHost" :my-id="myId" />
+                    <SmStageBar layout="dock" v-bind="stage" v-on="stageOn" />
+                </template>
 
                 <template v-if="isGm">
-                    <SmGmDesktop v-if="desktopGame" :view="view" :my-id="myId" :is-host="roomState.isHost" @abort="confirmAbort" />
+                    <SmGmDesktop v-if="desktopGame" :view="view" :my-id="myId" :is-host="roomState.isHost" @abort="confirmAbort">
+                        <template #actions><SmStageBar layout="actions" v-bind="stage" v-on="stageOn" /></template>
+                    </SmGmDesktop>
                     <SmGmMobile v-else :view="view" :my-id="myId" />
                 </template>
                 <SmGameDesktop v-else-if="desktopGame" v-model:mid-tab="midTab" :view="view" :game="game" :my-id="myId" :is-host="roomState.isHost"
-                    :badges="badges" @abort="confirmAbort" />
+                    :badges="badges" @abort="confirmAbort">
+                    <template #actions><SmStageBar layout="actions" v-bind="stage" v-on="stageOn" /></template>
+                </SmGameDesktop>
                 <SmGameMobile v-else v-model:tab="tab" :view="view" :game="game" :my-id="myId" :badges="badges" />
             </template>
         </main>
@@ -100,13 +99,13 @@ import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
-import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import { useMediaQuery } from '@/shared/composables/useMediaQuery.js'
 import { useNow } from '@/shared/composables/useNow.js'
 import SmLobby from '../components/room/SmLobby.vue'
 import SmStageBar from '../components/room/SmStageBar.vue'
+import SmStageCard from '../components/room/SmStageCard.vue'
 import SmGameDesktop from '../components/room/SmGameDesktop.vue'
 import SmGameMobile from '../components/room/SmGameMobile.vue'
 import SmGmDesktop from '../components/gm/SmGmDesktop.vue'
@@ -114,7 +113,8 @@ import SmGmMobile from '../components/gm/SmGmMobile.vue'
 import SmGuideModal from '../components/room/SmGuideModal.vue'
 import SmPrologue from '../components/room/SmPrologue.vue'
 import SmActCurtain from '../components/room/SmActCurtain.vue'
-import SmSoundPanel from '../components/room/SmSoundPanel.vue'
+import SmHeaderActions from '../components/room/SmHeaderActions.vue'
+import SmHeaderMenu from '../components/room/SmHeaderMenu.vue'
 import SmNotes from '../components/board/SmNotes.vue'
 import SmReveal from '../components/reveal/SmReveal.vue'
 import { useScriptMurder } from '../composables/useScriptMurder.js'
@@ -122,10 +122,11 @@ import { useSmTheme } from '../composables/useSmTheme.js'
 import { useSmTabs } from '../composables/useSmTabs.js'
 import { useSmPrologue } from '../composables/useSmPrologue.js'
 import { useSmRoomSound } from '../composables/useSmRoomSound.js'
+import { useSmHostActions } from '../composables/useSmHostActions.js'
 import { useSmBoard, SM_BOARD } from '../composables/useSmBoard.js'
-import { SM_SCRIPT } from '../data/constants.js'
+import { SM_SCRIPT, SM_NOW } from '../data/constants.js'
 import { SM_NAMES, SM_CAST, buildNameIndex, buildCast } from '../data/roleColors.js'
-import { isPlaying, actShortTitle, stepLabel } from '../data/view.js'
+import { isPlaying, progressText } from '../data/view.js'
 
 useSmTheme()
 const confirm = useConfirm()
@@ -153,9 +154,10 @@ const entry = useRoomEntry(game, {
 })
 const { roomCode, toast, needNickname, nicknameError, blocked } = entry
 
-async function confirmAbort() {
-    if (await confirm({ title: '要中止這一局嗎？', message: '所有人會回到大廳。', confirmText: '中止', danger: true })) game.restart()
-}
+const { goNext, confirmAbort } = useSmHostActions(game, view)
+// 進度列（SmStageBar）三種排法共用的資料與動作
+const stage = computed(() => ({ view: view.value, isHost: roomState.isHost, myId: myId.value }))
+const stageOn = { ready: game.setReady, next: goNext, briefNext: game.briefNext, extend: game.extend, abort: confirmAbort }
 
 // ── 給子元件共用的資料 ────────────────────────────────────────────
 // 角色名稱固定顏色：所有子元件的 SmText 共用同一份名稱索引（含別名）
@@ -164,12 +166,15 @@ provide(SM_NAMES, computed(() => buildNameIndex(view.value?.script)))
 provide(SM_CAST, computed(() => buildCast(view.value, myId.value)))
 // 線索卡要用的地點、幕次名稱
 provide(SM_SCRIPT, computed(() => view.value?.script ?? null))
+provide(SM_NOW, now)
 // 推理板：線索卡的「釘到推理板」和「我的推理」共用同一份；觀戰者沒有
 const board = useSmBoard(computed(() => (view.value?.me ? `sm-board:${roomState.roomId}:${view.value.gameNo}:${myId.value}` : '')))
 provide(SM_BOARD, computed(() => (view.value?.me ? board : null)))
 
 // ── 版面 ──────────────────────────────────────────────────────────
 const isDesktop = useMediaQuery('(min-width: 1024px)')
+// 頂列放得下所有按鈕
+const wideHeader = useMediaQuery('(min-width: 640px)')
 const desktopGame = computed(() => isDesktop.value && isPlaying(phase.value))
 // 真相頁在電腦上加寬（開票四欄、時間線左右分、結算兩欄，見 SmReveal）
 const desktopReveal = computed(() => isDesktop.value && phase.value === 'reveal')
@@ -178,15 +183,7 @@ const { tab, midTab, badges } = useSmTabs(view, myId, desktopGame)
 const showGuide = ref(false)
 const showNotes = ref(false)
 const { showPrologue, markPrologueSeen } = useSmPrologue(view, () => roomState.roomId)
-
-const headerProgress = computed(() => {
-    const v = view.value
-    if (!v || phase.value === 'lobby') return ''
-    if (phase.value === 'act') return `${actShortTitle(v, v.actIndex)}・${stepLabel(v)}`
-    if (phase.value === 'reading') return '閱讀手冊'
-    if (phase.value === 'vote') return '最終指認'
-    return '真相'
-})
+const hasPrologue = computed(() => phase.value !== 'lobby' && !!view.value?.script?.prologue?.length)
 
 useSmRoomSound({ view, now, myId })
 

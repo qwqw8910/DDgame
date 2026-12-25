@@ -11,7 +11,7 @@
                     <SmPortrait shape="card" :role-id="r.id" :size="5" class="max-lg:hidden" />
                     <span class="min-w-0 flex-1">
                         <span :class="[storyText, 'text-xl']"><SmText :text="r.name" /></span>
-                        <span class="ml-2 text-sm text-ink-muted lg:ml-0 lg:block">{{ r.title }}</span>
+                        <span class="block text-sm text-ink-muted">{{ r.title }}</span>
                     </span>
                     <span class="shrink-0 font-text text-2xl font-medium tabular-nums text-ink lg:mt-3 lg:text-5xl">{{ shownTally[r.id] ?? 0 }}<span class="ml-0.5 text-sm text-ink-muted">票</span></span>
                 </div>

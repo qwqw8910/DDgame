@@ -13,7 +13,7 @@
         </div>
         <p class="m-0 mt-6 font-display text-3xl text-ink">{{ headline }}</p>
         <p class="m-0 mt-2 text-base text-ink-muted"><SmText :text="detail" /></p>
-        <p v-if="myOutcome" class="m-0 mt-3 text-xl font-medium" :class="myOutcome.win ? 'text-brand-ink' : 'text-ink'">{{ myOutcome.text }}</p>
+        <SmOutcome v-if="myOutcome" :outcome="myOutcome" />
         <div class="mt-6 flex justify-end">
             <button type="button" :class="primaryBtn" @click="emit('next')">聽聽真相</button>
         </div>
@@ -24,6 +24,7 @@
 import { computed, useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
+import SmOutcome from './SmOutcome.vue'
 import { assetUrl } from '../../data/constants.js'
 import { roleColorVar } from '../../data/roleColors.js'
 import { tile, storyText, primaryBtn } from '../../data/ui.js'

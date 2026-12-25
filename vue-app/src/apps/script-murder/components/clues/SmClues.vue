@@ -3,7 +3,7 @@
         <section :class="tile" :aria-labelledby="mineId">
             <h3 :id="mineId" :class="sectionTitle">我手上的線索</h3>
             <p v-if="!mine.length" class="m-0 text-base text-ink-muted">還沒有。</p>
-            <div v-else class="flex flex-col gap-2">
+            <div v-else :class="clueGrid">
                 <SmClueCard v-for="c in mine" :key="c.id" :clue="c" :script-id="v.script.id" :my-id="myId" :names="v.names"
                     :can-search="canSearch" :points="v.me?.points ?? 0"
                     @deep="id => emit('deep', id)" />
@@ -13,7 +13,7 @@
         <section :class="tile" :aria-labelledby="pubId">
             <h3 :id="pubId" :class="sectionTitle">全員可見的道具（{{ shared.length }}）</h3>
             <p v-if="!shared.length" class="m-0 text-base text-ink-muted">還沒有。</p>
-            <div v-else class="flex flex-col gap-2">
+            <div v-else :class="clueGrid">
                 <SmClueCard v-for="c in shared" :key="c.id" :clue="c" :script-id="v.script.id" :my-id="myId" :names="v.names"
                     :can-search="canSearch" :points="v.me?.points ?? 0" @deep="id => emit('deep', id)" />
             </div>
@@ -33,7 +33,7 @@
 <script setup>
 import { computed, useId } from 'vue'
 import SmClueCard from './SmClueCard.vue'
-import { tile, sectionTitle } from '../../data/ui.js'
+import { tile, sectionTitle, clueGrid } from '../../data/ui.js'
 
 const props = defineProps({
     view: { type: Object, required: true },

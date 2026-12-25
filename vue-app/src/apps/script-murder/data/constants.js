@@ -19,3 +19,5 @@ export const FACTION_TEXT = {
 
 // 公開劇本資料（view.script）：房間頁 provide，線索卡等子元件拿地點、幕次名稱用
 export const SM_SCRIPT = Symbol('sm-script')
+// 房間頁的時鐘（useNow）：SmTimer 倒數用
+export const SM_NOW = Symbol('sm-now')

@@ -19,6 +19,8 @@ function tabFor(v) {
     if (v.phase !== 'act') return null
     if (v.step === 'brief' || v.step === 'poll') return 'story'
     if (v.step === 'search' && v.me) return 'search'
+    // 討論時要看著線索說話；序幕還沒有線索就不切
+    if (v.step === 'discuss' && v.me && v.clues?.some(c => c.text)) return 'clues'
     return null
 }
 

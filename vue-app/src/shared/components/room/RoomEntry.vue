@@ -12,7 +12,7 @@
                 <RouterLink to="/" :class="iconBtn" aria-label="回到首頁" title="回到首頁">
                     <RoomIcon name="back" />
                 </RouterLink>
-                <button type="button" :class="iconBtn" :aria-label="isDark ? '切換為淺色模式' : '切換為深色模式'"
+                <button v-if="showTheme" type="button" :class="iconBtn" :aria-label="isDark ? '切換為淺色模式' : '切換為深色模式'"
                     :title="isDark ? '切換為淺色模式' : '切換為深色模式'" @click="toggleTheme">
                     <RoomIcon :name="isDark ? 'sun' : 'moon'" />
                 </button>
@@ -128,6 +128,8 @@ const props = defineProps({
     rules: { type: Array, default: () => [] },
     create: { type: Function, required: true },
     join: { type: Function, required: true },
+    // 固定用自己主題的遊戲（createForcedTheme）關掉，原因同 RoomHeader
+    showTheme: { type: Boolean, default: true },
 })
 
 const route = useRoute()

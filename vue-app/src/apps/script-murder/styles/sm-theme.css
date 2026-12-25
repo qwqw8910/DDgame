@@ -36,8 +36,10 @@ html[data-app="script-murder"] {
 }
 
 /* 故事內文（旁白、序章、必說、手冊、真相）：襯線字、行距放寬、略拉字距，像在讀小說；
-   系統提示維持無襯線字（--font-text），兩者一眼分開 */
+   系統提示維持無襯線字（--font-text），兩者一眼分開。
+   超寬螢幕欄位很寬，一行最多 40 個字，太長眼睛換行會跳錯 */
 .sm-story {
+    max-width: 40em;
     font-family: var(--font-display);
     line-height: 1.85;
     letter-spacing: 0.02em;

@@ -102,7 +102,7 @@ const myTurn = computed(() => {
     return it?.kind === 'speak' && it.playerId === props.myId
 })
 
-const lineClass = sec => (sec.story ? [storyText, 'text-base'] : 'text-base leading-relaxed text-ink')
+const lineClass = sec => (sec.story ? [storyText, 'text-base'] : 'max-w-[40em] text-base leading-relaxed text-ink')
 
 // 角色手冊的固定段落（必說在上面的「這一幕要做的事」）
 const sections = computed(() => {

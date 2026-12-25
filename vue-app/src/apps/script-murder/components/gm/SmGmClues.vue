@@ -17,7 +17,7 @@
                         </span>
                         <span :class="['shrink-0 text-sm', c.out ? 'font-medium text-ink' : 'text-ink-muted']">{{ statusOf(c) }}</span>
                     </button>
-                    <SmClueCard v-if="opened.has(c.id)" class="mt-1.5" :clue="c" :script-id="view.script.id" :names="view.names" :pinnable="false" />
+                    <SmClueCard v-if="opened.has(c.id)" class="mt-1.5 max-w-2xl" :clue="c" :script-id="view.script.id" :names="view.names" :pinnable="false" />
                 </li>
             </ul>
         </section>
