@@ -53,8 +53,9 @@
         </section>
 
         <!-- 電腦版：卡片直接列在地圖下方 -->
-        <section v-if="!sheet && currentLoc" :class="tile" aria-live="polite">
-            <h3 :class="sectionTitle">{{ currentLoc.name }}</h3>
+        <section v-if="!sheet && currentLoc" ref="cardsRef" :class="[tile, 'overflow-hidden']" aria-live="polite">
+            <SmLocationScene compact :script-id="v.script.id" :location="currentLoc" :open="isOpen(currentLoc)" />
+            <h3 :class="[sectionTitle, 'relative']">{{ currentLoc.name }}</h3>
             <SmSearchCards :view="v" :location="currentLoc" :my-id="myId" @search="id => emit('search', id)" @deep="id => emit('deep', id)" />
         </section>
 
@@ -74,6 +75,7 @@
                         </DialogClose>
                     </header>
                     <div class="min-h-0 overflow-y-auto overscroll-contain p-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+                        <SmLocationScene :script-id="v.script.id" :location="currentLoc" :open="isOpen(currentLoc)" />
                         <SmSearchCards :view="v" :location="currentLoc" :my-id="myId" @search="id => emit('search', id)" @deep="id => emit('deep', id)" />
                     </div>
                 </DialogContent>
@@ -83,12 +85,13 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogClose } from 'reka-ui'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import SmPoints from './SmPoints.vue'
 import SmTimer from '../common/SmTimer.vue'
 import SmSearchCards from './SmSearchCards.vue'
+import SmLocationScene from './SmLocationScene.vue'
 import { assetUrl } from '../../data/constants.js'
 import { isSearching, tallyOf, hasSearchLeft } from '../../data/search.js'
 import { tile, sectionTitle, labelTitle, smallBtn } from '../../data/ui.js'
@@ -126,9 +129,13 @@ const mapLocations = computed(() => locations.value.filter(l => l.map === mapId.
 const listed = computed(() => [...mapLocations.value, ...locations.value.filter(l => !l.map)])
 const currentLoc = computed(() => locations.value.find(l => l.id === locId.value) ?? null)
 
+// 電腦版：卡片在地圖下面，點了地點就捲到剛好看得到（已經看得到就不動）
+const cardsRef = ref(null)
 function pick(id) {
     locId.value = id
-    if (props.sheet) sheetOpen.value = true
+    if (props.sheet) { sheetOpen.value = true; return }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    nextTick(() => cardsRef.value?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }))
 }
 
 // 換樓層時，如果選的地點不在這層就清掉

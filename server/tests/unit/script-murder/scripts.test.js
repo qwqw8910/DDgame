@@ -82,6 +82,37 @@ test('辦公室謀殺案：短片的時間都對得上真相時間線', () => {
   }
 });
 
+test('辦公室謀殺案：手冊記憶、手機紀錄、短片、真相時間線都由早到晚', () => {
+  const s = S.getScript('office-murder');
+  const lists = {
+    真相時間線: s.truth.timeline.map(e => e.t),
+    短片: s.truth.film.map(x => x.t),
+    ...Object.fromEntries(s.roles.map(r => [`${r.name}的記憶`, r.book.memory ?? []])),
+    ...Object.fromEntries(s.clues.filter(c => c.rows).map(c => [c.id, c.rows.map(x => x.t)])),
+  };
+  for (const [name, list] of Object.entries(lists)) {
+    const times = list.map(x => /^\d{2}:\d{2}/.exec(x ?? '')?.[0]).filter(Boolean);
+    assert.deepEqual(times, [...times].sort(), `${name} 的時間順序不對`);
+  }
+});
+
+test('驗證：地點的場景圖要是圖檔名，可以不寫', () => {
+  const s = S.getScript('office-murder');
+  const withImage = image => ({ ...s, locations: s.locations.map((l, i) => (i ? l : { ...l, image })) });
+  assert.doesNotThrow(() => S.validate(withImage(undefined)));
+  assert.throws(() => S.validate(withImage('../secret.json')), /地點 desk 的 image 要是圖檔名/);
+});
+
+test('辦公室謀殺案：用到的圖片都存在', () => {
+  const s = S.getScript('office-murder');
+  const dir = path.join(__dirname, '../../../../vue-app/public/script-murder', s.id);
+  const files = [
+    s.cover, s.victim.portrait, ...s.maps.map(m => m.image), ...s.locations.map(l => l.image), ...s.roles.map(r => r.portrait),
+    ...s.acts.map(a => a.image), ...s.clues.map(c => c.image), ...Object.values(s.truth.images), ...s.truth.film.map(x => x.image),
+  ].filter(Boolean);
+  assert.deepEqual(files.filter(f => !fs.existsSync(path.join(dir, f))), []);
+});
+
 test('辦公室謀殺案：秘密獨立成段，不混在「你知道的事」或目標裡', () => {
   for (const r of S.getScript('office-murder').roles.filter(x => x.suspect)) {
     assert.ok(r.book.secret?.length && r.book.dig?.length, `${r.id} 要有 secret 與 dig`);

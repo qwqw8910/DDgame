@@ -48,7 +48,7 @@
   "ambient": "office",                         // 選填：遊戲中的環境音，種類見 protocol 的 ambients；沒寫就沒有
   "maps": [{ "id": "3f", "name": "3F 採購部", "image": "map-3f.webp" }],
   "locations": [
-    { "id": "office", "name": "辦公室", "map": "3f", "x": 40, "y": 55, "fromAct": 1 }  // x/y：熱點在地圖上的百分比座標；沒有 map 的地點只出現在清單
+    { "id": "office", "name": "辦公室", "map": "3f", "x": 40, "y": 55, "fromAct": 1 }  // x/y：熱點在地圖上的百分比座標；沒有 map 的地點只出現在清單；選填 "image": "loc-office.webp" 是搜證時的場景圖，開局就送給所有人，不能畫出任何線索
   ],
   "roles": [{
     "id": "A", "name": "陳志遠", "title": "死者的同事",
@@ -70,6 +70,7 @@
   }],
   "acts": [{
     "id": 0, "title": "序幕", "narration": ["…"],
+    "image": "act-0.webp",                     // 選填：自我介紹的主視覺。主體放正中間（其他幕的主體放中間偏左，手機直式才不會切掉）
     "search": false, "discussSec": 180, "poll": false
   }, {
     "id": 1, "title": "第一幕：命案現場", "narration": ["…"],
@@ -92,7 +93,7 @@
 }
 ```
 
-`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續、結局短片的角色與地點存在。
+`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、`rows` 每列有 text、幕 id 連續、插畫是圖檔名、結局短片的角色與地點存在。
 
 物證內容只能有一個版本：`text`＋`head`／`rows`／`hand` 合起來才是一張卡的完整內容，不要在兩處重複寫同一件事。驗證失敗直接 throw（開發期就會發現）。
 
@@ -110,6 +111,7 @@
 |---|---|
 | `t` | 時鐘顯示的時間，會從上一個鏡頭的時間跳過來 |
 | `role` | 主角的角色 id，死者寫 `"victim"` |
+| `image` | 選填，整張插畫。主體放左半邊：電腦版右側會疊上主角立繪。有寫就不用 `loc`、`from`、`victimAt` |
 | `loc` | 事情發生的地點，要在平面圖上；有 `image` 時不用寫 |
 | `from` | 選填，頭像從平面圖的哪裡走過來，`[x, y]` 百分比 |
 | `victimAt` | 選填，死者頭像在哪個地點（要和 `loc` 同一張圖） |
