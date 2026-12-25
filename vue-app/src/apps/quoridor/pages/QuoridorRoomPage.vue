@@ -151,7 +151,8 @@ import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import RoomSoundButton from '@/shared/components/room/RoomSoundButton.vue'
 import QdBoard from '../components/QdBoard.vue'
 import QdPlayerCard from '../components/QdPlayerCard.vue'
-import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4 } from '../data/constants.js'
+import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4, preloadArt } from '../data/constants.js'
+import '../styles/quoridor.css'
 import AppToast from '@/shared/components/AppToast.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
@@ -359,6 +360,7 @@ watch(() => roomState.players.length, (n, old) => {
 })
 
 onMounted(startSfx)
+onMounted(preloadArt)
 onUnmounted(() => {
     stopSfx()
     clearTimeout(_deniedTimer)

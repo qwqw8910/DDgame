@@ -24,6 +24,7 @@ export const GAP = 14
 export const PAD = 26
 export const PITCH = CELL + GAP
 export const BOARD_SIZE = N * CELL + (N - 1) * GAP + PAD * 2
+export const BOARD_DEPTH = 12 // 棋盤下緣露出的側面厚度（只是畫面，不在座標與點擊範圍內）
 
 export const cellPos = (r, c) => ({ x: PAD + c * PITCH, y: PAD + r * PITCH })
 export const cellCenter = (r, c) => ({ x: PAD + c * PITCH + CELL / 2, y: PAD + r * PITCH + CELL / 2 })
@@ -68,15 +69,29 @@ export function wallOverlaps(hWalls, vWalls, o, r, c) {
     : v(r, c) || h(r, c) || v(r - 1, c) || v(r + 1, c)
 }
 
-// 座位樣式：設計系統只有一個主色，所以 2 人用主色玫瑰紅＋中性墨色，
-// 4 人再加既有的警告黃與次要灰；棋子上另外放暱稱首字，不單靠顏色辨識。
+// 座位樣式：紅、藍、黃、綠（色值在 styles/quoridor.css，與角色圖同色）。
+// 四個角色的輪廓不同，棋子上也有暱稱首字，不單靠顏色辨識。
 // class 都寫成完整字串，讓 Tailwind 掃得到。
 export const SEAT_STYLES = [
-  { fill: 'fill-brand', text: 'fill-on-brand', bg: 'bg-brand', ring: 'shadow-[inset_0_0_0_2px_var(--color-brand)]', soft: 'fill-brand/25', dot: 'fill-brand/60', glow: 'stroke-brand/40' },
-  { fill: 'fill-ink', text: 'fill-canvas', bg: 'bg-ink', ring: 'shadow-[inset_0_0_0_2px_var(--color-ink)]', soft: 'fill-ink/25', dot: 'fill-ink/50', glow: 'stroke-ink/35' },
-  { fill: 'fill-warning-ink', text: 'fill-canvas', bg: 'bg-warning-ink', ring: 'shadow-[inset_0_0_0_2px_var(--color-warning-ink)]', soft: 'fill-warning-ink/25', dot: 'fill-warning-ink/60', glow: 'stroke-warning-ink/40' },
-  { fill: 'fill-ink-muted', text: 'fill-canvas', bg: 'bg-ink-muted', ring: 'shadow-[inset_0_0_0_2px_var(--color-ink-muted)]', soft: 'fill-ink-muted/25', dot: 'fill-ink-muted/60', glow: 'stroke-ink-muted/40' },
+  { fill: 'fill-(--qd-red)', stroke: 'stroke-(--qd-red)', soft: 'fill-(--qd-red)/45', bg: 'bg-(--qd-red) text-white', ring: 'shadow-[inset_0_0_0_3px_var(--qd-red)]' },
+  { fill: 'fill-(--qd-blue)', stroke: 'stroke-(--qd-blue)', soft: 'fill-(--qd-blue)/45', bg: 'bg-(--qd-blue) text-white', ring: 'shadow-[inset_0_0_0_3px_var(--qd-blue)]' },
+  { fill: 'fill-(--qd-yellow)', stroke: 'stroke-(--qd-yellow)', soft: 'fill-(--qd-yellow)/60', bg: 'bg-(--qd-yellow) text-(--qd-line)', ring: 'shadow-[inset_0_0_0_3px_var(--qd-ring-yellow)]' },
+  { fill: 'fill-(--qd-green)', stroke: 'stroke-(--qd-green)', soft: 'fill-(--qd-green)/45', bg: 'bg-(--qd-green) text-(--qd-line)', ring: 'shadow-[inset_0_0_0_3px_var(--qd-ring-green)]' },
 ]
+
+// ── 圖片（public/quoridor/；原圖與轉檔腳本在 docs/assets/quoridor-source/）──
+const artUrl = name => `${import.meta.env.BASE_URL}quoridor/${name}.webp`
+export const WOOD_URL = artUrl('wood')
+// 0 紅色嫩葉、1 藍色圓帽、2 黃色熊耳、3 綠色尖帽
+export const pawnUrl = seat => artUrl(`pawn-${seat}`)
+
+// 在等待室先下載好，開局時棋盤與棋子才不會晚一步出現
+let _preloaded = false
+export function preloadArt() {
+  if (_preloaded || typeof Image === 'undefined') return
+  _preloaded = true
+  for (const url of [WOOD_URL, ...SEAT_STYLES.map((_, seat) => pawnUrl(seat))]) { const img = new Image(); img.src = url }
+}
 
 // 4 人局座位在棋盤上的位置（座位 0/1/2/3 = 下／上／左／右）；回合順序順時針 下 → 左 → 上 → 右
 export const SEAT_POSITION = ['下方', '上方', '左方', '右方']
