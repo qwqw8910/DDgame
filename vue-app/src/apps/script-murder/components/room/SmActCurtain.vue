@@ -7,7 +7,7 @@
         <Transition name="sm-curtain">
             <div v-if="card" class="sm-on-dark pointer-events-auto fixed inset-0 z-[70] grid cursor-pointer place-items-center overflow-hidden bg-black px-6 text-white"
                 role="status" aria-live="assertive" @pointerdown.stop @click="close">
-                <img v-if="cover" :src="cover" alt="" :class="['sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover', card.image ? 'opacity-45 max-sm:object-[35%_50%]' : 'opacity-15']" />
+                <img v-if="cover" :src="cover" alt="" :class="['sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover', card.image ? 'opacity-45' : 'opacity-15', card.image && !card.centered && 'max-sm:object-[35%_50%]']" />
                 <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,black_85%)]" />
                 <div class="relative z-10 flex flex-col items-center text-center">
                     <p class="sm-curtain-in m-0 text-sm tracking-[0.5em] text-white/55" style="animation-delay: 150ms">{{ card.eyebrow }}</p>
@@ -34,7 +34,7 @@ const props = defineProps({
 
 const HOLD_MS = 2800
 const card = ref(null)
-// 有本幕主視覺就用它，沒有（自我介紹、最終指認、真相）用封面墊底
+// 有本幕主視覺就用它，沒有（最終指認、真相，或劇本沒給圖）用封面墊底
 const cover = computed(() => assetUrl(props.view?.script?.id, card.value?.image || props.view?.script?.cover))
 
 // 目前所在的「段落」：自我介紹、第 N 幕、最終指認、真相
@@ -44,10 +44,11 @@ const segment = computed(() => {
     return v.phase === 'act' ? `${v.gameNo}|act|${v.actIndex}` : `${v.gameNo}|${v.phase}`
 })
 
+// 手機直式只看得到圖的一小條：各幕主視覺的主體偏左，自我介紹的主體在正中間（centered）
 function cardFor(v) {
     const title = v.script?.title ?? ''
     // 序幕旁白在讀手冊前看過了，這裡開始的是自我介紹
-    if (v.phase === 'act' && v.actIndex === 0) return { eyebrow: title, title: '自我介紹', subtitle: '' }
+    if (v.phase === 'act' && v.actIndex === 0) return { eyebrow: title, title: '自我介紹', subtitle: '', image: v.actImage ?? '', centered: true }
     if (v.phase === 'act') {
         const [head, sub] = (v.script?.acts?.[v.actIndex]?.title ?? '').split('：')
         return { eyebrow: title, title: head, subtitle: sub ?? '', image: v.actImage ?? '' }

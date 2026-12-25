@@ -76,6 +76,7 @@ function checkLocations(s, fail) {
   for (const l of s.locations ?? []) {
     if (!l.id || ids.has(l.id)) fail(`地點 id 重複或缺少：${l.id}`);
     if (l.map && !mapIds.has(l.map)) fail(`地點 ${l.id} 參照不存在的地圖 ${l.map}`);
+    if (l.image != null && !IMAGE_FILE.test(l.image)) fail(`地點 ${l.id} 的 image 要是圖檔名`);
     ids.add(l.id);
   }
 }

@@ -3,7 +3,7 @@
     <!-- fired：演到最後一句字幕，特效（重擊、關燈、失去顏色）在這時發生 -->
     <div :class="['sm-film-scene', { 'is-hit': fired && shot.fx === 'hit' }]" aria-hidden="true">
         <div class="sm-film-frame">
-            <div class="sm-film-camera" :style="cameraStyle">
+            <div :class="['sm-film-camera', { 'is-art': shot.image, 'is-drained': shot.image && fired && shot.fx === 'drain' }]" :style="cameraStyle">
                 <img :src="assetUrl(script.id, shot.image || map?.image)" alt="" class="block size-full object-cover" />
                 <template v-if="loc">
                     <span v-if="victimPos" :class="['sm-film-marker transition-[filter] duration-700', { grayscale: fired }]" :style="markerStyle(victimPos)">
@@ -70,6 +70,9 @@ const markerStyle = ([x, y], from) => ({ left: `${x}%`, top: `${y}%`, '--x0': `$
     border-radius: 0.6rem;
 }
 .sm-film-camera { position: absolute; inset: 0; transform: scale(1.3); animation: sm-film-push 9s ease-out; }
+/* 整張插畫：主體常在畫面邊緣，推近少一點才不會切掉；失去顏色時整張一起褪 */
+.sm-film-camera.is-art { transform: scale(1.1); transition: filter 3500ms ease-out; }
+.sm-film-camera.is-drained { filter: grayscale(1) brightness(0.6); }
 .sm-film-marker { position: absolute; transform: translate(-50%, -50%); scale: 0.7; }
 .sm-film-walk { animation: sm-film-walk 1300ms cubic-bezier(0.4, 0, 0.2, 1) 300ms backwards; }
 

@@ -34,6 +34,7 @@
 | UI 檢查第一批：手機投票卡移到分頁上方、手機頂列收進「更多」、拿掉深淺色按鈕、面板裡看得到倒數、換幕過場蓋過面板、最終指認與「結束投票」要確認、1024px 三欄不再被切掉 | `SmVote.vue`、`SmGameMobile.vue`、`SmHeaderMenu.vue`、`SmHeaderActions.vue`、`SmTimer.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-ui-polish` |
 | UI 檢查第二批：自由討論自動切到線索、手機進度卡縮成一行、點「準備好」人數看還在等誰、電腦按鈕列改放中間欄最下面不蓋內容、沒開放的地點寫出第幾幕開放、序章可以用鍵盤（焦點、方向鍵、Esc） | `useSmTabs.js`、`SmStageCard.vue`、`useSmHint.js`、`SmReadyList.vue`、`SmStageBar.vue`、`SmSearch.vue`、`SmPrologue.vue` | 分支 `feat/script-murder-ui-polish` |
 | UI 檢查第三批：「你贏了」改綠底打勾、輸了灰底打叉，倒數最後 30 秒變實心色塊，人物表和開票頁的職稱不再被切斷或斷行，超寬螢幕一行最多 40 字、線索卡兩張並排 | `SmOutcome.vue`、`SmTimer.vue`、`SmCast.vue`、`SmRevealVote.vue`、`sm-theme.css`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-ui-polish` |
+| 場景圖（本機 ComfyUI 生成，沒花 Figma 點數）：結局短片 5 個鏡頭換成插畫（原 A5）、10 個搜證地點各一張（`locations[].image`）、自我介紹過場改成偵訊室；短片與時間線 16:50 的「咖啡」改成保溫杯，和手冊、物證 L16 一致。劇本 v2.4：對過四個人每一段時間的去向，補上空檔、修掉說不通的動機與物證，3F 地圖拿掉舊版血跡（見 [office-murder.md](office-murder.md) 第 4.1 節） | `SmLocationScene.vue`、`SmSearch.vue`、`SmFilmScene.vue`、`SmActCurtain.vue`、[office-murder-scene-prompts.md](office-murder-scene-prompts.md) | 分支 `feat/script-murder-scene-art` |
 
 ## 必守規則
 
@@ -41,7 +42,7 @@
 2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。主持人的全部內容（`view.gm`）也只能從這裡給，條件是「看的人就是 `game.gmId`」。
 3. 字體分工：故事內容用襯線字（`font-display`、`.sm-story`），系統提示與按鈕用無襯線字。
 4. 圖片裡不放任何文字；中文由程式疊上去。
-5. **Figma AI 點數很有限**（Starter 方案）：
+5. **先用本機 ComfyUI 生圖**（不花點數，做法見 [office-murder-scene-prompts.md](office-murder-scene-prompts.md)），本機做不到再用 Figma。**Figma AI 點數很有限**（Starter 方案）：
    - 生圖前先列出要生什麼、要用幾次，經使用者同意才生。
    - 盡量一次生成合照或多格分鏡，再裁成多張。
    - 先用 `gemini-3.1-flash-lite-image` 試稿，確定再用 `gpt-image-2.5-flare`。
@@ -63,7 +64,7 @@
 - **A3（選做）重生合照二**：讓王建德站在中間。他目前在合照最左邊，裁切後頭看起來比其他人稍大。
 - **A4（謹慎）公開物證照片**：例如 P2 碎掉的石頭擺件。圖必須和文字完全一致，否則不做。
 
-- **A5（選做）結局短片的動作插畫**：下藥、砸石頭、甩開手等 3～4 張，放進 `truth.film[].image` 就會取代那個鏡頭的平面圖。目前平面圖上一開始就有屍體輪廓和碎石頭，換成插畫也能避開這點。
+- **A6（選做）最終指認的過場圖**：目前用封面墊底。試過「四份一樣的檔案夾」，模型只畫出兩份，像在暗示嫌疑人剩兩個，沒有採用。
 
 ### B. 不需要出圖
 

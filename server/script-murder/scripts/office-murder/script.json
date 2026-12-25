@@ -33,16 +33,16 @@
     { "id": "1f", "name": "1F", "image": "map-1f.webp" }
   ],
   "locations": [
-    { "id": "desk", "name": "死者的辦公桌", "map": "3f", "x": 15, "y": 44, "fromAct": 1 },
-    { "id": "body", "name": "屍體", "map": "3f", "x": 36, "y": 44, "fromAct": 1 },
-    { "id": "cabinet", "name": "中間的文件櫃", "map": "3f", "x": 52, "y": 40, "fromAct": 1 },
-    { "id": "archive", "name": "檔案室", "map": "2f", "x": 20, "y": 24, "fromAct": 2 },
-    { "id": "toilet", "name": "2F 廁所", "map": "2f", "x": 12, "y": 80, "fromAct": 2 },
-    { "id": "pantry", "name": "2F 茶水間", "map": "2f", "x": 40, "y": 80, "fromAct": 2 },
-    { "id": "locker", "name": "1F 更衣室", "map": "1f", "x": 18, "y": 60, "fromAct": 2 },
-    { "id": "meeting", "name": "會議室", "map": "2f", "x": 58, "y": 24, "fromAct": 3 },
-    { "id": "bag", "name": "林雅雯的隨身包", "map": null, "fromAct": 3 },
-    { "id": "stairs4f", "name": "4F 樓梯間", "map": null, "fromAct": 3 }
+    { "id": "desk", "name": "死者的辦公桌", "map": "3f", "x": 15, "y": 44, "fromAct": 1, "image": "loc-desk.webp" },
+    { "id": "body", "name": "屍體", "map": "3f", "x": 36, "y": 44, "fromAct": 1, "image": "loc-body.webp" },
+    { "id": "cabinet", "name": "中間的文件櫃", "map": "3f", "x": 52, "y": 40, "fromAct": 1, "image": "loc-cabinet.webp" },
+    { "id": "archive", "name": "檔案室", "map": "2f", "x": 20, "y": 24, "fromAct": 2, "image": "loc-archive.webp" },
+    { "id": "toilet", "name": "2F 廁所", "map": "2f", "x": 12, "y": 80, "fromAct": 2, "image": "loc-toilet.webp" },
+    { "id": "pantry", "name": "2F 茶水間", "map": "2f", "x": 40, "y": 80, "fromAct": 2, "image": "loc-pantry.webp" },
+    { "id": "locker", "name": "1F 更衣室", "map": "1f", "x": 18, "y": 60, "fromAct": 2, "image": "loc-locker.webp" },
+    { "id": "meeting", "name": "會議室", "map": "2f", "x": 58, "y": 24, "fromAct": 3, "image": "loc-meeting.webp" },
+    { "id": "bag", "name": "林雅雯的隨身包", "map": null, "fromAct": 3, "image": "loc-bag.webp" },
+    { "id": "stairs4f", "name": "4F 樓梯間", "map": null, "fromAct": 3, "image": "loc-stairs4f.webp" }
   ],
   "roles": ["A", "B", "C", "D", "DET"],
   "voteNarration": ["時間到。請指認真正害死李無義的人：不是動過手的人，而是造成致命那一下的人。偵探擁有兩票，其他人各一票。得票最多的人，將被視為兇手。"],

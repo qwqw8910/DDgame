@@ -36,7 +36,7 @@ test('劇本驗證：辦公室謀殺案通過，壞劇本會被擋', () => {
   assert.throws(() => S.validate(bad3), /kind 不合法/);
   const bad4 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
   bad4.truth.timeline[1].loc = 'roof';
-  assert.throws(() => S.validate(bad4), /時間線 16:45 參照不存在的地點/);
+  assert.throws(() => S.validate(bad4), new RegExp(`時間線 ${bad4.truth.timeline[1].t} 參照不存在的地點`));
 });
 
 test('立繪：portrait 選填、要是圖檔名，公開資料會帶出去（沒有就是 null）', () => {
