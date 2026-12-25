@@ -22,7 +22,10 @@
 | 電腦玩家 | 後端 `bots.js` |
 | 前後端共用常數（秒數、步驟名稱、環境音種類） | `server/protocol/script-murder.json` |
 | 送出的動作 | 前端 `composables/useScriptMurder.js` |
-| 步驟提示文字、有哪些按鈕 | 前端 `composables/useStageBar.js`（畫面 `components/room/SmStageBar.vue`） |
+| 步驟提示文字、有哪些按鈕 | 前端 `composables/useStageBar.js`（畫面：電腦頂列與按鈕列、手機底部列 `components/room/SmStageBar.vue`；手機上方進度卡 `SmStageCard.vue`，什麼時候攤開在 `useSmHint.js`；「還在等誰」名單 `SmReadyList.vue`） |
+| 頂列有哪些按鈕 | 前端 `components/room/SmHeaderActions.vue`；手機（小於 640px）收進 `SmHeaderMenu.vue` |
+| 投票卡（階段投票點了就送出、最終指認要再確認） | 前端 `components/story/SmVote.vue`；手機放在分頁上方（`SmGameMobile.vue`），電腦在中間欄 |
+| 房主操作要不要先確認 | 前端 `composables/useSmHostActions.js` |
 | 換步驟時自動切到哪個分頁 | 前端 `composables/useSmTabs.js`；紅點與數字在 `useSmTabBadges.js` |
 | 什麼時候出聲 | 前端 `composables/useSmRoomSound.js`；音色在 `data/sounds.js` |
 | 從視圖取角色、嫌疑人、輪到誰 | 前端 `data/view.js`（不要在元件裡重寫） |
@@ -45,7 +48,7 @@
 | `board/` | 我的推理：推理板、筆記、釘選 |
 | `gm/` | 主持人畫面：電腦三欄／手機分頁、角色與手冊、全部線索、真相 |
 | `reveal/` | 真相六段：開票、兇手、真相、重演（結局短片）、時間線、結算 |
-| `common/` | 到處都會用的 `SmText`（人名上色）、`SmPortrait`（立繪） |
+| `common/` | 到處都會用的 `SmText`（人名上色）、`SmPortrait`（立繪）、`SmTimer`（倒數，剩不到 30 秒變實心色塊） |
 
 ## 其他遊戲也能用的
 
@@ -60,4 +63,8 @@
 
 - 一個檔案一個職責，盡量在 200 行以內；超過就先想能不能拆。
 - 引擎分檔的相依方向：`state` ← `lobby`／`brief`／`search`／`vote` ← `flow`，不要反過來。外面一律 `require('./engine')`。
+- 圖層（z-index）：底部操作列 30、頂列 40、底部面板與選單 50、釘選選單 60、換幕過場 70。新的浮層照這個順序排。
+- 全站樣式把 `span` 設成 16px，不會跟著外層的 `text-sm` 變小；要小字就直接寫在 `span` 上。
+- 超寬螢幕一行最多 40 個字：故事內文寫在 `sm-theme.css` 的 `.sm-story`，其他長段落自己加 `max-w-[40em]`；線索卡清單用 `ui.js` 的 `clueGrid`，夠寬就兩張並排。
+- 主色是血紅，留給兇手、主要按鈕和快沒時間；「你贏了」這類好消息用 `success`（`reveal/SmOutcome.vue`）。
 - 程式裡不寫死某一本劇本的內容（日期、地點、角色名、票數），一律從劇本資料來。

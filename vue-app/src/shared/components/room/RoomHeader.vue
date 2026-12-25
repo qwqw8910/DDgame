@@ -1,7 +1,7 @@
 <template>
     <!--
       房間頂列（所有遊戲同一套順序）：
-      ← 離開 ｜ 遊戲名 + 房號・進度 ｜ #actions（遊戲專屬按鈕） ｜ 邀請 ｜ #players（玩家面板） ｜ 深淺色
+      ← 離開 ｜ 遊戲名 + 房號・進度 ｜ #actions（遊戲專屬按鈕） ｜ 邀請 ｜ #players（玩家面板） ｜ 深淺色 ｜ #end（選用：收合選單）
       slot 會拿到 btnClass，遊戲專屬按鈕套用它就和其他按鈕一致。
     -->
     <header class="relative z-40 shrink-0 border-b border-hairline bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
@@ -30,15 +30,16 @@
 
             <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
                 <slot name="actions" :btn-class="btnClass" />
-                <button type="button" :class="btnClass" aria-label="複製邀請連結" title="複製邀請連結" @click="emit('invite')">
+                <button v-if="showInvite" type="button" :class="btnClass" aria-label="複製邀請連結" title="複製邀請連結" @click="emit('invite')">
                     <RoomIcon name="link" />
                 </button>
                 <slot name="players" :btn-class="btnClass" />
-                <button type="button" :class="btnClass" :aria-label="isDark ? '切換為淺色模式' : '切換為深色模式'"
+                <button v-if="showTheme" type="button" :class="btnClass" :aria-label="isDark ? '切換為淺色模式' : '切換為深色模式'"
                     :title="isDark ? '切換為淺色模式' : '切換為深色模式'" @click="toggleTheme">
                     <!-- 顯示「按下去會變成的」模式，與首頁一致 -->
                     <RoomIcon :name="isDark ? 'sun' : 'moon'" />
                 </button>
+                <slot name="end" :btn-class="btnClass" />
             </div>
         </div>
     </header>
@@ -55,6 +56,10 @@ defineProps({
     progress: { type: String, default: '' },
     // 滿版：內容不限寬（電腦版三欄等滿版畫面用）
     wide: { type: Boolean, default: false },
+    // 遊戲把邀請放到自己的選單裡時關掉（例如手機頂列放不下）
+    showInvite: { type: Boolean, default: true },
+    // 固定用自己主題的遊戲（createForcedTheme）關掉：切了只會讓配色混在一起，還會改到全站偏好
+    showTheme: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['leave', 'invite'])

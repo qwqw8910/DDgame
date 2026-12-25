@@ -1,9 +1,9 @@
 <template>
     <!-- 主持人・電腦版：左 流程、中 線索／真相、右 角色手冊（排法同玩家的 SmGameDesktop） -->
-    <div class="grid min-h-0 flex-1 grid-cols-[minmax(300px,1fr)_minmax(380px,1.25fr)_minmax(320px,1fr)] gap-3">
+    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
         <section class="flex min-h-0 flex-col" aria-labelledby="sm-gm-story">
             <h2 id="sm-gm-story" :class="colTitle">流程</h2>
-            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 pb-24">
+            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 pb-3">
                 <SmVote v-if="view.phase === 'vote'" :view="view" mode="vote" />
                 <SmStory :view="view" :my-id="myId" />
                 <div v-if="isHost" class="flex justify-center pt-2">
@@ -17,13 +17,14 @@
             <TabsList class="mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-full bg-raised p-1 shadow-(--shadow-tile)" aria-label="線索與真相">
                 <SmTabTrigger v-for="t in MID" :key="t.id" :tab="t" :active="t.id === mid" />
             </TabsList>
-            <TabsContent value="clues" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24"><SmGmClues :view="view" /></TabsContent>
-            <TabsContent value="truth" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24"><SmGmTruth v-model:shown="truthShown" :view="view" /></TabsContent>
+            <TabsContent value="clues" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3"><SmGmClues :view="view" /></TabsContent>
+            <TabsContent value="truth" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3"><SmGmTruth v-model:shown="truthShown" :view="view" /></TabsContent>
+            <slot name="actions" />
         </TabsRoot>
 
         <section class="flex min-h-0 flex-col" aria-labelledby="sm-gm-roles">
             <h2 id="sm-gm-roles" :class="colTitle">角色與手冊</h2>
-            <div class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24"><SmGmRoles :view="view" :truth-shown="truthShown" /></div>
+            <div class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3"><SmGmRoles :view="view" :truth-shown="truthShown" /></div>
         </section>
     </div>
 </template>

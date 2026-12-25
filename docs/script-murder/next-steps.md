@@ -1,7 +1,7 @@
 # 《辦公室謀殺案》後續優化交接
 
 > 給接手繼續優化劇本殺的人或 AI。做完一項就更新本文件（移到「已完成」、補上 PR 編號）。
-> 最後更新：2026-12-24。
+> 最後更新：2026-12-25。
 
 ## 專案位置
 
@@ -30,7 +30,10 @@
 | 手冊校對：新增「你的秘密」「你的能力」「你要挖的」三段（`book.secret`／`ability`／`dig`），修正標籤矛盾與劇透 | `roles/*.json`、`data/bookHints.js`、`SmBook.vue` | #170 |
 | 開場順序：序章 → 序幕旁白 → 手冊 → 自我介紹（`script.opening`） | `SmPrologue.vue`、`data/narration.js`、`engine/brief.js` | #171 |
 | 房主可以當主持人：不參加遊戲、看得到全部、帶流程（2026-12-24 使用者決定主持人看得到全部） | `gmPanel.js`、`components/gm/`、`SmGmSetting.vue` | #173 |
-| 結局短片「重演」：7 個鏡頭約 69 秒，用現有立繪、平面圖和真相插畫，沒有另外生圖（`truth.film`，揭曉後才送到前端） | `SmFilm*.vue`、`SmRevealFilm.vue`、`useFilmPlayer.js`、`data/film.js` | 分支 `feat/script-murder-finale-film` |
+| 結局短片「重演」：7 個鏡頭約 69 秒，用現有立繪、平面圖和真相插畫，沒有另外生圖（`truth.film`，揭曉後才送到前端） | `SmFilm*.vue`、`SmRevealFilm.vue`、`useFilmPlayer.js`、`data/film.js` | #174 |
+| UI 檢查第一批：手機投票卡移到分頁上方、手機頂列收進「更多」、拿掉深淺色按鈕、面板裡看得到倒數、換幕過場蓋過面板、最終指認與「結束投票」要確認、1024px 三欄不再被切掉 | `SmVote.vue`、`SmGameMobile.vue`、`SmHeaderMenu.vue`、`SmHeaderActions.vue`、`SmTimer.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-ui-polish` |
+| UI 檢查第二批：自由討論自動切到線索、手機進度卡縮成一行、點「準備好」人數看還在等誰、電腦按鈕列改放中間欄最下面不蓋內容、沒開放的地點寫出第幾幕開放、序章可以用鍵盤（焦點、方向鍵、Esc） | `useSmTabs.js`、`SmStageCard.vue`、`useSmHint.js`、`SmReadyList.vue`、`SmStageBar.vue`、`SmSearch.vue`、`SmPrologue.vue` | 分支 `feat/script-murder-ui-polish` |
+| UI 檢查第三批：「你贏了」改綠底打勾、輸了灰底打叉，倒數最後 30 秒變實心色塊，人物表和開票頁的職稱不再被切斷或斷行，超寬螢幕一行最多 40 字、線索卡兩張並排 | `SmOutcome.vue`、`SmTimer.vue`、`SmCast.vue`、`SmRevealVote.vue`、`sm-theme.css`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-ui-polish` |
 
 ## 必守規則
 
@@ -66,6 +69,9 @@
 - ~~**B3 討論引導**~~：**不做**（2026-12-24 使用者決定）。做出來看過，在討論步驟列出關鍵問題會讓推理太容易。之後也不要加類似的提示。
 - **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine/vote.js` 和 `view.js`，要補測試。
 - **B5 出示證據**：會改變玩法（目前規格刻意不讓玩家公開線索），**動工前先問使用者要不要做、規則怎麼定**。
+
+- **B6 UI 檢查剩下的項目**（2026-12-25 用 game-ui-ux 檢查，劇本殺三批 17 項都修完了，剩別的遊戲）：
+  - 月夜村莊、山中別館也固定用自己的主題，頂列卻還有深淺色按鈕，還沒確認配色會不會壞。要拿掉就傳 `:show-theme="false"` 給 `RoomHeader`／`RoomEntry`。
 
 ### C. 已知尚未驗證
 

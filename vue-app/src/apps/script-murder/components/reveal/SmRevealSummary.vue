@@ -3,7 +3,7 @@
         <p class="m-0 text-base text-ink-muted">{{ view.script.title }}</p>
         <h2 class="m-0 mt-1 font-display text-3xl font-normal text-ink">{{ headline }}</h2>
         <p class="m-0 mt-2 text-base text-ink-muted"><SmText :text="detail" /></p>
-        <p v-if="myOutcome" class="m-0 mt-3 text-xl font-medium" :class="myOutcome.win ? 'text-brand-ink' : 'text-ink'">{{ myOutcome.text }}</p>
+        <SmOutcome v-if="myOutcome" :outcome="myOutcome" />
     </section>
 
     <div class="grid items-start gap-3 lg:grid-cols-2">
@@ -44,6 +44,7 @@
 import { useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
+import SmOutcome from './SmOutcome.vue'
 import SmSuspicionChart from './SmSuspicionChart.vue'
 import { FACTION_TEXT } from '../../data/constants.js'
 import { tile, sectionTitle } from '../../data/ui.js'

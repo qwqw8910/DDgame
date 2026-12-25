@@ -1,10 +1,12 @@
 <template>
     <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。
-         只在「遊戲中真的換幕」時出現，重新整理、斷線重連不會重播 -->
+         只在「遊戲中真的換幕」時出現，重新整理、斷線重連不會重播。
+         圖層要高過手機的底部面板（z-50）和釘選選單（z-60）；面板開著時 body 不收點擊，所以這裡自己打開，
+         pointerdown 不往外傳，點掉過場才不會連面板一起關掉 -->
     <Teleport to="body">
         <Transition name="sm-curtain">
-            <div v-if="card" class="sm-on-dark fixed inset-0 z-40 grid cursor-pointer place-items-center overflow-hidden bg-black px-6 text-white"
-                role="status" aria-live="assertive" @click="close">
+            <div v-if="card" class="sm-on-dark pointer-events-auto fixed inset-0 z-[70] grid cursor-pointer place-items-center overflow-hidden bg-black px-6 text-white"
+                role="status" aria-live="assertive" @pointerdown.stop @click="close">
                 <img v-if="cover" :src="cover" alt="" :class="['sm-curtain-cover pointer-events-none absolute inset-0 size-full object-cover', card.image ? 'opacity-45 max-sm:object-[35%_50%]' : 'opacity-15']" />
                 <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,black_85%)]" />
                 <div class="relative z-10 flex flex-col items-center text-center">

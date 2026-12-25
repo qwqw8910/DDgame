@@ -9,6 +9,7 @@
                 <header class="flex shrink-0 items-center gap-3 border-b border-hairline py-2 pr-2 pl-4">
                     <DialogTitle class="m-0 flex-1 font-text text-lg font-semibold text-ink">我的推理</DialogTitle>
                     <span class="text-sm text-ink-faint">只有你看得到</span>
+                    <SmTimer :ends-at="view.endsAt" />
                     <DialogClose aria-label="關閉"
                         class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
                         <RoomIcon name="close" />
@@ -45,6 +46,7 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogClose } from 'reka-ui'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import SmNotebook from './SmNotebook.vue'
+import SmTimer from '../common/SmTimer.vue'
 
 const props = defineProps({
     storageKey: { type: String, required: true }, // 每一局一份，例如 sm-notes:<房號>:<局數>

@@ -25,7 +25,7 @@
             <section v-if="truth.notes.length" :class="tile" :aria-labelledby="`${uid}-notes`">
                 <h3 :id="`${uid}-notes`" :class="sectionTitle">記憶誤差的由來</h3>
                 <ul class="m-0 flex flex-col gap-1.5 pl-5">
-                    <li v-for="(n, i) in truth.notes" :key="i" class="text-base leading-relaxed text-ink-muted"><SmText :text="n" /></li>
+                    <li v-for="(n, i) in truth.notes" :key="i" class="max-w-[40em] text-base leading-relaxed text-ink-muted"><SmText :text="n" /></li>
                 </ul>
             </section>
         </template>

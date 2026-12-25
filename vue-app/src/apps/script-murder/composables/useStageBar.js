@@ -1,4 +1,4 @@
-// 劇本殺 — 進度列的內容：標題、提示、倒數、有哪些按鈕（畫面在 components/room/SmStageBar.vue）
+// 劇本殺 — 進度列的內容：標題、提示、有哪些按鈕（畫面在 components/room/SmStageBar.vue）
 // 每個步驟的提示文字和按鈕規則都在這裡改
 import { computed } from 'vue'
 import { EXTEND_MIN, FACTION_TEXT } from '../data/constants.js'
@@ -6,7 +6,7 @@ import { primaryBtn, ghostBtn, smallBtn } from '../data/ui.js'
 import { roleName, briefItemOf, isMyTurn, stepLabel } from '../data/view.js'
 
 /**
- * @param {object} props  view、now、isHost、myId（SmStageBar 的 props）
+ * @param {object} props  view、isHost、myId（SmStageBar 的 props）
  * @param {(event: 'ready'|'next'|'briefNext'|'extend'|'abort', payload?: any) => void} emit
  */
 export function useStageBar(props, emit) {
@@ -76,16 +76,11 @@ export function useStageBar(props, emit) {
         return ''
     })
 
-    const remaining = computed(() => (v.value.endsAt ? Math.max(0, Math.ceil((v.value.endsAt - props.now) / 1000)) : null))
-    const remainingText = computed(() => {
-        const s = remaining.value ?? 0
-        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-    })
-
+    // 正在等大家按準備的步驟：讀手冊、搜證、自由討論
+    const awaitingReady = computed(() => !briefItem.value && (v.value.phase === 'reading' || (v.value.phase === 'act' && v.value.step !== 'poll')))
     const showReady = computed(() => {
         if (!isPlayer.value) return false
-        if (briefItem.value) return myTurn.value // 劇情與必說：只有輪到發言的人有按鈕，其他由房主推進
-        return v.value.phase === 'reading' || (v.value.phase === 'act' && v.value.step !== 'poll')
+        return briefItem.value ? myTurn.value : awaitingReady.value // 劇情與必說：只有輪到發言的人有按鈕，其他由房主推進
     })
     const meReady = computed(() => !!v.value.me?.ready)
     const readyLabel = computed(() => {
@@ -99,27 +94,28 @@ export function useStageBar(props, emit) {
     const canExtend = computed(() => v.value.phase === 'act' && ['search', 'discuss'].includes(v.value.step))
     const nextLabel = computed(() => (v.value.phase === 'vote' ? '結束投票' : briefItem.value ? '跳過整段' : '下一步'))
 
-    // 按鈕列（卡片與浮動列共用）：準備／我說完了、人數、房主的延長、下一個、下一步
+    // 按鈕列（電腦的按鈕列與手機底部列共用）：準備／我說完了、人數、房主的延長、下一個、下一步
     const buttons = computed(() => {
         const list = []
         if (showReady.value) {
             if (briefItem.value?.kind === 'speak') list.push({ key: 'say', label: '我說完了', cls: primaryBtn, primary: true, run: () => emit('ready', true) })
             else list.push({ key: 'ready', label: meReady.value ? '取消' : readyLabel.value, cls: meReady.value ? ghostBtn : primaryBtn, primary: true, pressed: meReady.value, run: () => emit('ready', !meReady.value) })
-            if (!briefItem.value) list.push({ key: 'count', text: `${readyCount.value} / ${onlineCount.value} 人準備好` })
+            if (!briefItem.value) list.push({ key: 'count', text: dockStatus.value })
         } else if (v.value.gm && !briefItem.value) list.push({ key: 'count', text: dockStatus.value })
         if (props.isHost) {
-            if (list.length) list.push({ key: 'gap' })
             const small = smallBtn + ' bg-fill text-ink hover:bg-hairline'
-            if (canExtend.value) list.push({ key: 'extend', label: `+${EXTEND_MIN} 分鐘`, cls: small, run: () => emit('extend') })
+            if (canExtend.value) list.push({ key: 'extend', label: `+${EXTEND_MIN} 分鐘`, cls: small, host: true, run: () => emit('extend') })
             // 劇情與必說的主要按鈕；輪到房主自己發言時用「我說完了」就好
             if (briefItem.value && !myTurn.value) {
-                list.push({ key: 'brief', label: briefItem.value.kind === 'speak' ? '換下一位' : '下一個', cls: briefItem.value.kind === 'speak' && !briefItem.value.bot ? small : primaryBtn, primary: true, run: () => emit('briefNext') })
+                list.push({ key: 'brief', label: briefItem.value.kind === 'speak' ? '換下一位' : '下一個', cls: briefItem.value.kind === 'speak' && !briefItem.value.bot ? small : primaryBtn, primary: true, host: true, run: () => emit('briefNext') })
             }
-            list.push({ key: 'next', label: nextLabel.value, cls: small, run: () => emit('next') })
+            list.push({ key: 'next', label: nextLabel.value, cls: small, host: true, run: () => emit('next') })
         }
         return list
     })
     const hasActions = computed(() => buttons.value.length > 0)
+    // 電腦按鈕列：自己的一組、房主的一組，放不下時整組換行
+    const buttonGroups = computed(() => [buttons.value.filter(b => !b.host), buttons.value.filter(b => b.host)].filter(g => g.length))
 
     // 手機底部列：主要按鈕直接放；延長、下一步、中止收進房主選單
     const primaryButtons = computed(() => buttons.value.filter(b => b.primary).map(b => ({ ...b, cls: b.cls === primaryBtn || b.cls === ghostBtn ? b.cls : ghostBtn })))
@@ -129,7 +125,7 @@ export function useStageBar(props, emit) {
         items.push({ key: 'abort', label: '中止這一局', danger: true, run: () => emit('abort') })
         return items
     })
-    // 底部列左側的狀態：準備人數或現在輪到誰
+    // 狀態文字（手機底部列左側、電腦按鈕旁）：準備人數或現在輪到誰
     const dockStatus = computed(() => {
         const it = briefItem.value
         if (it?.kind === 'speak') {
@@ -144,7 +140,7 @@ export function useStageBar(props, emit) {
     })
 
     return {
-        eyebrow, title, titleFont, hint, remaining, remainingText,
-        buttons, hasActions, primaryButtons, menuItems, dockStatus,
+        eyebrow, title, titleFont, hint,
+        buttonGroups, hasActions, primaryButtons, menuItems, dockStatus, awaitingReady,
     }
 }

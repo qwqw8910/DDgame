@@ -1,10 +1,11 @@
 <template>
-    <!-- 電腦版（≥1024px）：滿版三欄，左 劇情、中 搜證／線索、右 手冊；每欄各自捲動、位置固定（同甜點守衛戰） -->
-    <div class="grid min-h-0 flex-1 grid-cols-[minmax(300px,1fr)_minmax(380px,1.25fr)_minmax(320px,1fr)] gap-3">
+    <!-- 電腦版（≥1024px）：滿版三欄，左 劇情、中 搜證／線索、右 手冊；每欄各自捲動、位置固定（同甜點守衛戰）。
+         欄寬不設下限：1024px 時三欄加間距剛好塞滿，設了下限右欄會被切掉 -->
+    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
         <section class="flex min-h-0 flex-col" aria-labelledby="sm-col-story">
             <h2 id="sm-col-story" :class="colTitle">流程</h2>
-            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 pb-24">
-                <SmStory :view="view" :my-id="myId" :show-must-say="false" :show-poll="false" @poll="game.poll" />
+            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 pb-3">
+                <SmStory :view="view" :my-id="myId" :show-must-say="false" :show-poll="false" />
                 <div v-if="isHost" class="flex justify-center pt-2">
                     <button type="button" :class="secondaryBtn" @click="emit('abort')">中止這一局</button>
                 </div>
@@ -21,17 +22,18 @@
             <TabsList class="mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-full bg-raised p-1 shadow-(--shadow-tile)" aria-label="搜證與線索">
                 <SmTabTrigger v-for="t in MID_TABS" :key="t.id" :tab="t" :badge="badges[t.id]" :active="t.id === midTab" />
             </TabsList>
-            <TabsContent value="search" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+            <TabsContent value="search" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3">
                 <SmSearch :view="view" :my-id="myId" @search="game.search" @deep="game.deep" />
             </TabsContent>
-            <TabsContent value="clues" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+            <TabsContent value="clues" class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3">
                 <SmClues :view="view" :my-id="myId" @deep="game.deep" />
             </TabsContent>
+            <slot name="actions" />
         </TabsRoot>
 
         <section class="flex min-h-0 flex-col" aria-labelledby="sm-col-book">
             <h2 id="sm-col-book" :class="colTitle">手冊</h2>
-            <div class="min-h-0 flex-1 overflow-y-auto pr-1 pb-24">
+            <div class="min-h-0 flex-1 overflow-y-auto pr-1 pb-3">
                 <SmBook :view="view" :my-id="myId" />
             </div>
         </section>

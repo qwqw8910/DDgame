@@ -2,7 +2,7 @@
     <RoomEntry title="劇本殺" eyebrow="多人推理"
         tagline="每個人拿到一本角色手冊，劇情分幕推進、一邊搜證一邊推理，最後指認兇手。流程由系統自動主持。"
         create-note="劇本在房間裡選，人數依劇本而定。"
-        :rules="RULES" :create="createRoom" :join="joinRoom" />
+        :rules="RULES" :create="createRoom" :join="joinRoom" :show-theme="false" />
 </template>
 
 <script setup>

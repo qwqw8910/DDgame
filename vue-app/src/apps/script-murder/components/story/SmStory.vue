@@ -34,8 +34,8 @@
             </ul>
         </section>
 
-        <!-- 階段投票 -->
-        <SmVote v-if="showPoll && v.phase === 'act' && v.step === 'poll'" :view="v" mode="poll" @choose="id => emit('poll', id)" />
+        <!-- 階段投票的進度：只有主持人在這裡看，玩家的投票卡放在更顯眼的位置 -->
+        <SmVote v-if="showPoll && v.phase === 'act' && v.step === 'poll'" :view="v" mode="poll" />
 
         <SmPollHistory :view="v" />
         <SmCast :view="v" />
@@ -60,9 +60,8 @@ const props = defineProps({
     view: { type: Object, required: true },
     myId: { type: String, default: '' },
     showMustSay: { type: Boolean, default: true }, // 電腦版三欄時必說放在右欄手冊，這裡不重複
-    showPoll: { type: Boolean, default: true },    // 電腦版三欄時投票放在中間欄
+    showPoll: { type: Boolean, default: true },    // 玩家的投票卡：電腦在中間欄、手機在分頁上方
 })
-const emit = defineEmits(['poll'])
 
 const flowId = useId(); const clueId = useId(); const mustId = useId()
 

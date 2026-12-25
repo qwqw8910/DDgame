@@ -16,12 +16,24 @@ export const actShortTitle = (view, i) => view?.script?.acts?.[i]?.title.split('
 // 目前步驟的名稱；序幕的「劇情與必說」只有輪流自我介紹
 export const stepLabel = view => (view?.actIndex === 0 && view.step === 'brief' ? '自我介紹' : STEP_LABELS[view?.step] ?? '')
 
+// 頂列的進度文字；大廳不顯示
+export function progressText(view) {
+    if (!view || view.phase === 'lobby') return ''
+    if (view.phase === 'act') return `${actShortTitle(view, view.actIndex)}・${stepLabel(view)}`
+    return { reading: '閱讀手冊', vote: '最終指認' }[view.phase] ?? '真相'
+}
+
 // 劇情與必說進行到的項目：{ kind: 'narration' | 'clue' | 'speak', … }；不在這個步驟時是 null
 export const briefItemOf = view => view?.brief?.items?.[view.brief.idx] ?? null
 export function isMyTurn(view, myId) {
     const it = briefItemOf(view)
     return it?.kind === 'speak' && !!myId && it.playerId === myId
 }
+
+// 倒數：剩幾秒（不倒數時是 null）、顯示成 m:ss；剩 HURRY_SEC 秒以內變成實心色塊（SmTimer.vue）
+export const HURRY_SEC = 30
+export const secondsLeft = (endsAt, now) => (endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : null)
+export const clockText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 
 // 某位玩家這一幕要說的必說（序幕只有自我介紹，沒有必說）
 export function mustSayNow(view) {
