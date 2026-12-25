@@ -64,7 +64,7 @@ vue-app/src/
 │   ├── story-canvas/              ← App: 故事關係圖
 │   ├── ladder/                    ← App: 爬樓梯抽籤（純前端；結果編碼在網址裡，data/codec.js）
 │   ├── mountain-lodge/            ← App: 山中別館殺人事件（後端：server/mountain-lodge/）
-│   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）
+│   ├── gem-td/                    ← App: 甜點守衛戰（後端：server/gem-td/；規格 docs/gem-td-spec.md）。擺盤模式（單人、離線）：檔名有 plates 的檔案，規則以 @gt-plates 讀取；規格 docs/gem-td-plates-spec.md
 │   ├── werewolf/                  ← App: 月夜村莊（狼人殺）（後端：server/werewolf/；規格 docs/werewolf-spec.md）
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
@@ -260,6 +260,7 @@ server/
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
 ├── werewolf/              ← 月夜村莊 / 狼人殺（index.js；gameLogic.js 彙整 logic/ 的規則：發牌、夜晚、天亮、白天、視圖…）
 ├── gem-td/                ← 甜點守衛戰（index.js、gameLogic.js、waveSim.js、pathing.js、config.js）
+│   └── plates/            ← 擺盤模式的確定性規則（純 ESM .mjs、零依賴，前端以 Vite alias @gt-plates 共用；目前只有前端使用）；balance.mjs = 平衡模擬
 ├── dots-boxes/            ← 點格棋（index.js、gameLogic.js；接共用框架的最小範例）
 ├── quoridor/              ← 步步為營（index.js、gameLogic.js）
 ├── same-word/             ← 同詞相遇（index.js；gameLogic.js 彙整 logic/ 的規則；prompts.js、relayThemes.js = 題庫）
@@ -317,7 +318,7 @@ VITE_SOCKET_URL=http://localhost:3000
 | `ladder` | 爬樓梯抽籤 | 🟢 live | `/ladder`, `/ladder/result`, `/ladder/verify` |
 | `mountain-lodge` | 山中別館殺人事件 | 🟢 live | `/mountain-lodge`, `/mountain-lodge/room` |
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
-| `gem-td` | 甜點守衛戰 | 🟢 live | `/gem-td`, `/gem-td/room` |
+| `gem-td` | 甜點守衛戰 | 🟢 live | `/gem-td`, `/gem-td/room`, `/gem-td/plates` |
 | `same-word` | 同詞相遇 | 🟢 live | `/same-word`, `/same-word/room` |
 | `dots-boxes` | 點格棋 | 🟢 live | `/dots-boxes`, `/dots-boxes/room` |
 | `quoridor` | 步步為營 | 🟡 beta | `/quoridor`, `/quoridor/room` |
@@ -394,4 +395,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-12-24 — 補齊 App 清單與前後端目錄圖；`<style scoped>` 改為有條件可用。*
+*最後更新：2026-12-25 — 甜點守衛戰新增擺盤模式（`/gem-td/plates`、`server/gem-td/plates/`、`@gt-plates`）。*

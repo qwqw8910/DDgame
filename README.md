@@ -40,7 +40,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 山中別館殺人事件 | 傳牌、說謊、推理 | live |
 | 劇本殺 | 多幕推進、搜證、輪流發言；首本《辦公室謀殺案》（5 人本），可加電腦玩家單人試玩 | beta |
 | 月夜村莊 | 6～12 人狼人殺（角色依人數自動配置），系統擔任法官；含搗亂者角色、音效與日夜轉場 | beta |
-| 甜點守衛戰 | 1～6 人塔防：蓋迷宮、合成甜點、守住蛋糕（致敬寶石 TD） | live |
+| 甜點守衛戰 | 1～6 人塔防：蓋迷宮、合成甜點、守住蛋糕（致敬寶石 TD）；另有單人、離線可玩的擺盤模式 | live |
 | 同詞相遇 | 2–12 人每題同時寫一個詞，同詞人越多分越高，最後有合作終局與默契榜 | live |
 | 點格棋 | 2 人線上對戰，4×4／5×5 盤面，普通與進階（格內有分數）兩種計分 | live |
 | 步步為營 | 2～4 人線上對戰，9×9 棋盤走到對面底線，可放擋板拉長對手的路（跳棋、禁止堵死） | beta |
@@ -59,7 +59,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 山中別館殺人事件 | `/mountain-lodge` | `server/mountain-lodge/` | — |
 | 劇本殺 | `/script-murder` | `server/script-murder/`（劇本在 `scripts/<劇本>/`，引擎在 `engine/`） | [規格](docs/script-murder-spec.md)、[檔案地圖](docs/script-murder/code-map.md)、[新增劇本](docs/script-murder/adding-a-script.md)、[系統設計](docs/script-murder/README.md)、[辦公室謀殺案](docs/script-murder/office-murder.md) |
 | 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md) |
-| 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
+| 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[擺盤模式規格](docs/gem-td-plates-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |
 | 點格棋 | `/dots-boxes` | `server/dots-boxes/` | [規格](docs/dots-boxes-spec.md) |
 | 步步為營 | `/quoridor` | `server/quoridor/`（純邏輯在 `gameLogic.js`） | [規格](docs/quoridor-spec.md) |
@@ -74,6 +74,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 
 ## 近期更新
 
+- 「甜點守衛戰」新增擺盤模式：三盤挑一盤拖到桌上，蓋迷宮、合成變身，單人、離線可玩，三種桌子大小。
 - 新增「劇本殺」（beta）：多幕推進、搜證、輪流發言，首本《辦公室謀殺案》；開發環境可用電腦玩家補位單人試玩。
 - 新增「月夜村莊」（狼人殺）：6／9／12 人板子，系統擔任法官；9／12 人局加入「搗亂者」（發牌時指定一人必須說的台詞）；Web Audio 合成音效與環境音、日夜眼皮轉場、角色牌與背景素材。
 - 新增「步步為營」（Quoridor，2～4 人線上對戰，beta）：9×9 棋盤、跳棋、擋板與堵路驗證，Web Audio 合成音效；房主可選 2 人或 4 人局：4 人從四邊出發、每人 5 片擋板、順時針輪流，中途投降或離開的人棋子退場、擋板保留，剩最後一人獲勝。

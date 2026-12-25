@@ -1,0 +1,56 @@
+/* 擺盤模式：木桌底色、動畫與描邊字。顏色沿用 gem-td.css 的 --gt-* 變數，排版寫在元件的 utility */
+@layer components {
+  .gtp-root {
+    background: linear-gradient(#D7A56C, #B97F48);
+    -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none;
+  }
+  .gtp-root::before { /* 木板接縫 */
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(94, 56, 24, 0.16) 0 2px, transparent 2px 92px);
+  }
+  /* 白盤子：卡片、按鈕共用的深色框 */
+  .gtp-box { border: 2px solid var(--gt-ink); background: var(--gt-surface); color: var(--gt-ink); }
+  .gtp-press { cursor: pointer; transition: transform 0.12s, background-color 0.15s; }
+  .gtp-press:active:not(:disabled) { transform: scale(0.96); }
+  .gtp-press:focus-visible, .gtp-plate:focus-visible { outline: 3px solid var(--gt-accent); outline-offset: 2px; }
+  @media (hover: hover) { .gtp-press:hover:not(:disabled):not(.gtp-main):not(.gtp-ready) { background-color: var(--gt-accent-soft); } }
+
+  .gtp-canvas { display: block; filter: drop-shadow(0 6px 0 rgba(74, 44, 42, 0.22)); }
+  /* 壓在桌面與木板上的大字：白邊或陰影，任何底色都讀得到 */
+  .gtp-stroke { color: var(--gt-ink); -webkit-text-stroke: 7px #fff; paint-order: stroke fill; }
+  .gtp-shadow { color: #fff; text-shadow: 0 1px 3px rgba(74, 44, 42, 0.9); }
+  .gtp-next img { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+
+  .gtp-plate { cursor: grab; touch-action: none; }
+  .gtp-plate--own { border-color: #C58A00; box-shadow: 0 0 0 3px var(--gt-gold); }
+  .gtp-plate--in { animation: gtp-deal 0.32s backwards cubic-bezier(0.2, 1.4, 0.4, 1); }
+  .gtp-cookie { border: 2px solid #8F5524; border-radius: 24%; background: #EFBE7C; }
+  .gtp-ready { background: #2F7FD1; color: #fff; animation: gtp-glow 1s infinite alternate; }
+  .gtp-low { animation: gtp-beat 0.7s infinite; }
+  .gtp-bump { animation: gtp-bump 0.16s; }
+  .gtp-banner { opacity: 0; animation: gtp-banner 1.5s; }
+  .gtp-rise { animation: gtp-rise 0.28s cubic-bezier(0.2, 1.3, 0.4, 1); }
+  .gtp-size-map { background: repeating-conic-gradient(#F7C9D3 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+  .gtp-hand {
+    border: 5px solid #fff; border-radius: 50%; background: rgba(214, 48, 90, 0.75); box-shadow: 0 2px 10px rgba(74, 44, 42, 0.5);
+    animation: gtp-hand 1.9s ease-in-out infinite;
+  }
+
+  @keyframes gtp-beat { 50% { background: #FFD3DC; transform: scale(1.05); } }
+  @keyframes gtp-deal { from { opacity: 0; transform: translateY(26px) scale(0.9); } }
+  @keyframes gtp-glow { to { box-shadow: 0 0 0 4px #BFE6F7; } }
+  @keyframes gtp-bump { 40% { transform: scale(1.35); } }
+  @keyframes gtp-rise { from { opacity: 0; transform: translateY(24px) scale(0.95); } }
+  @keyframes gtp-banner {
+    0% { opacity: 0; transform: scale(0.6); } 15% { opacity: 1; transform: scale(1.08); }
+    25%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-20px); }
+  }
+  @keyframes gtp-hand {
+    0% { opacity: 0; transform: translate(var(--ax), var(--ay)) scale(1.3); } 20% { opacity: 1; transform: translate(var(--ax), var(--ay)); }
+    75% { opacity: 1; transform: translate(var(--bx), var(--by)); } 100% { opacity: 0; transform: translate(var(--bx), var(--by)) scale(1.3); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gtp-plate--in, .gtp-ready, .gtp-low, .gtp-bump, .gtp-rise { animation: none; }
+    .gtp-hand { animation-duration: 6s; }
+  }
+}

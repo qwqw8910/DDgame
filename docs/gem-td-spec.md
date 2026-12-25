@@ -4,6 +4,7 @@
 程式與路由沿用 `gem-td` 命名：內部的 gem 就是畫面上的甜點，stone 是餅乾牆，monster 是蟲子。美術進度見 `docs/gem-td-art-plan.md`。
 
 - 前端：`vue-app/src/apps/gem-td/`，路由 `/gem-td`、`/gem-td/room`
+- 單人的「擺盤模式」（`/gem-td/plates`）是另一套規則，見 `docs/gem-td-plates-spec.md`；本文件只寫房間制的三種模式
 - 後端：`server/gem-td/`，namespace `/gem-td`，`rooms.app_id = 'gem-td'`
 - 房間管理全部走 `server/room` 的 hooks，沒有修改共用模組
 - 所有數值都在 `server/gem-td/config.js`，前端的名稱、數值、配方由 `gt:catalog` 下發

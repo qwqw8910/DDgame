@@ -84,6 +84,16 @@ export default defineConfig({
             },
           },
           {
+            // 甜點守衛戰的圖（public/gem-td/）：玩過一次後離線也能玩擺盤模式。檔名沒有 hash，所以先用舊的、背景更新
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/gem-td/') && url.pathname.endsWith('.webp'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'gem-td-assets',
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Same-origin lodge assets only; Socket.io / Supabase / API calls are never cached.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/mountain-lodge/'),
             handler: 'CacheFirst',
@@ -120,8 +130,10 @@ export default defineConfig({
       '@protocol': fileURLToPath(new URL('../server/protocol', import.meta.url)),
       // 重力跑者的確定性模擬核心（純 ESM），前端預測與後端驗證共用同一份程式
       '@gr-sim': fileURLToPath(new URL('../server/gravity-run/sim', import.meta.url)),
+      // 甜點守衛戰「擺盤模式」的規則（純 ESM），之後伺服器重算分數用同一份
+      '@gt-plates': fileURLToPath(new URL('../server/gem-td/plates', import.meta.url)),
     },
   },
-  // 允許 dev server 讀取 vue-app 以外的 ../server/protocol、../server/gravity-run/sim
+  // 允許 dev server 讀取 vue-app 以外的 ../server 底下的共用檔（protocol、gravity-run/sim、gem-td/plates）
   server: { fs: { allow: ['..'] } },
 })
