@@ -54,6 +54,7 @@
    - 前端：`cd vue-app && npx vite build`
    - 實際在瀏覽器玩：開發環境大廳有「單人試玩（電腦補滿）」。手機 390px 和電腦 1440px 都要看。
    - 不要動使用者自己開的 dev server，另開 port。例如後端用 `PORT=5599 CORS_ORIGIN=http://localhost:5181 node server.js`，前端用 `VITE_SOCKET_URL=http://localhost:5599 npx vite --port 5181`。
+8. 遊戲進度會存檔，伺服器重啟後接回同一局（`index.js` 的 `snapshot`）。`game` 裡只放能轉成 JSON 的資料，不要用 `Map`／`Set`。改了狀態格式、舊存檔會讀錯時，把 `snapshot.version` 加 1；進行中的房間會回到大廳。
 
 ## 優化方向（建議順序）
 

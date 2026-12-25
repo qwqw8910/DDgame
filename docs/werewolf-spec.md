@@ -348,7 +348,7 @@ lobby(大廳選板子、設定計時)
 | Socket namespace | `/werewolf` |
 | 遊戲事件前綴 | `ww:*` |
 | 路由 | `/werewolf`(大廳)、`/werewolf/room`(房間) |
-| Supabase | 沿用 `rooms` / `players`,`app_id = 'werewolf'`,`players.score` = 累計勝場;**不新增資料表**;牌桌狀態只存記憶體,server 重啟後房間回到大廳(與山中別館相同) |
+| Supabase | 沿用 `rooms` / `players`,`app_id = 'werewolf'`,`players.score` = 累計勝場;牌桌狀態在記憶體,變動時存進共用的 `game_snapshots`,server 重啟後接回同一局(`server/lib/gameSnapshots.js`) |
 | 分享連結 | `#/werewolf?room=XXXXXX` |
 | 人數 | `rooms.max_players` 6–12 |
 | Portal 登記 | `apps/portal/data/tools.js` 新增 `werewolf`,初期 `status: 'beta'` |
@@ -453,7 +453,7 @@ vue-app/src/apps/werewolf/
 
 | 風險 | 說明 | 對策 |
 | --- | --- | --- |
-| 夜晚計時器穩定度 | 計時器在伺服器端,Render 免費方案可能休眠或重啟 | 階段截止時間存狀態;重啟後房間回大廳(與其他遊戲一致);大廳提示「長局請保持分頁開啟」;`keepalive.yml` 已存在 |
+| 夜晚計時器穩定度 | 計時器在伺服器端,Render 免費方案可能休眠或重啟 | 階段截止時間存狀態;重啟後接回同一局,這一步至少再留 30 秒;大廳提示「長局請保持分頁開啟」;`keepalive.yml` 已存在 |
 | 局長與離開率 | 30–60 分鐘,玩家可能中途離開 | 離開不中止局;座位轉「離開 = 出局」;房主可選「由 bot 代打」(Phase 3) |
 | 時間差洩漏 | 見 5.3 | 固定步驟時長 + 假面板 + 隨機抖動;單元測試驗證「有 / 無角色者收到的事件序列相同」 |
 | 平衡性 | 6 人屠邊偏向狼人;無警長時好人資訊偏少 | 提供「屠城 / 屠邊」開關;Phase 1 蒐集勝率,Phase 3 再調板子 |

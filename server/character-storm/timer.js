@@ -17,16 +17,16 @@ function clearTimer(game) {
   game.timerEndsAt = null;
 }
 
-// target：要通知的對象（全房）；graceMs：倒數歸零後再等一下才由伺服器代為結算
-function startTimer(target, game, onExpire, graceMs = 0) {
+// target：要通知的對象（全房）；graceMs：倒數歸零後再等一下才由伺服器代為結算；ms：倒數多久
+function startTimer(target, game, onExpire, graceMs = 0, ms = config.timerMs) {
   clearTimer(game);
-  game.timerEndsAt = Date.now() + config.timerMs;
+  game.timerEndsAt = Date.now() + ms;
   emitTimer(target, game);
   game._timerHandle = setTimeout(async () => {
     game._timerHandle = null;
     game.timerEndsAt  = null;
     try { await onExpire(); } catch (err) { console.error('[CS timer]', err.message); }
-  }, config.timerMs + graceMs);
+  }, ms + graceMs);
 }
 
 function clearOfflineSkip(game) {

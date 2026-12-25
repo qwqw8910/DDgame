@@ -14,6 +14,7 @@
 //      viewFor: (roomId, game, socket) => L.buildView(game, socket.data.playerId),
 //      disposeGame: game => clearTimers(game),   // 可選：房間封存時清計時器
 //      spectatorsCanAct: true,                    // 可選：觀戰者能不能送遊戲事件（預設 false）
+//      snapshot: { version: 1, resume(roomId, game) { ... } },   // 可選：重啟後接回進度，見下方
 //    });
 //
 //    kit.register({
@@ -35,10 +36,17 @@
 //    prefix: ''             事件名稱不加前綴（start_game、error…）
 //    省略 viewFor           不推送 <prefix>:state，也沒有預設的 sync 與 onSpectatorUpgraded
 //    roomIdOptional: true   client 沒帶 roomId 時，用這條連線目前所在的房間
+//
+//  snapshot：有填就會把遊戲狀態存檔，伺服器重啟後接回（lib/gameSnapshots.js）。狀態必須能轉成 JSON（不能有 Map／Set）。
+//    version   狀態的格式改到舊存檔讀不了時加 1，舊存檔會被放棄；只是多一個有預設值的欄位不用加
+//    resume    接回後呼叫：重新排計時器，截止時間先過一次 kit.graceDeadline()，讓大家有時間連回來
+//    omit      不用存的欄位名稱（例：冷卻時間）
+//  動作、hooks、pushState 之後會自動存檔；計時器裡改了狀態又沒有呼叫 pushState 的，自己呼叫 kit.touch(roomId)。
 // ================================================================
 
 const { registerRoomHandlers, socketsInRoom: roomSockets } = require('../room');
 const EV = require('../room/events');
+const { createGameResume, graceDeadline } = require('./gameResume');
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -56,6 +64,7 @@ function createGameNamespace(io, db, spec) {
   const games = {};
   let roomCache = null;
   let broadcast = null;
+  let adoptNewer = null;
 
   // ── 房間資訊 ─────────────────────────────────────────────────
   const entryOf = roomId => roomCache?.getEntry(roomId) ?? null;
@@ -67,8 +76,12 @@ function createGameNamespace(io, db, spec) {
 
   // ── 連線 ─────────────────────────────────────────────────────
   const socketsInRoom = roomId => roomSockets(ns, roomId);
-  const isConnected = (roomId, playerId) => socketsInRoom(roomId).some(s => s.data.playerId === playerId);
-  const onlinePlayerIds = roomId => socketsInRoom(roomId).filter(s => !s.data.isSpectator).map(s => s.data.playerId);
+  // 伺服器剛重啟、正在重連的人也算在線（room/restore.js），寬限時間過後才當成斷線
+  const awaitingIds = roomId => [...(entryOf(roomId)?.awaiting ?? [])];
+  const isConnected = (roomId, playerId) =>
+    socketsInRoom(roomId).some(s => s.data.playerId === playerId) || awaitingIds(roomId).includes(playerId);
+  const onlinePlayerIds = roomId =>
+    [...socketsInRoom(roomId).filter(s => !s.data.isSpectator).map(s => s.data.playerId), ...awaitingIds(roomId)];
 
   // ── 遊戲狀態 ─────────────────────────────────────────────────
   const getGame = roomId => games[roomId] ?? null;
@@ -86,6 +99,12 @@ function createGameNamespace(io, db, spec) {
 
   // ── 推送 ─────────────────────────────────────────────────────
   const stateEvent = eventName('state');
+  // 狀態變動後稍後存檔；重啟後由 resume 接回（沒填 spec.snapshot 就什麼都不做）
+  const resume = createGameResume(db, { ...spec, tag }, games, {
+    entryOf, roomPlayers, socketsInRoom, onlinePlayerIds, setRoomStatus, pushState,
+    adoptNewer: roomId => adoptNewer?.(roomId),
+  });
+  const { touch } = resume;
 
   function emitState(socket, roomId = socket.data?.roomId) {
     const game = getGame(roomId);
@@ -97,6 +116,7 @@ function createGameNamespace(io, db, spec) {
   function pushState(roomId) {
     const game = getGame(roomId);
     if (!game || !viewFor) return;
+    touch(roomId);
     if (game.names) refreshNames(roomId, game);
     for (const s of socketsInRoom(roomId)) s.emit(stateEvent, viewFor(roomId, game, s));
   }
@@ -151,9 +171,10 @@ function createGameNamespace(io, db, spec) {
 
   // ── 註冊 ─────────────────────────────────────────────────────
   function register({ hooks = {}, actions = {}, onConnection } = {}) {
-    const result = registerRoomHandlers(ns, db, { appId, ...defaultHooks, ...hooks });
+    const result = registerRoomHandlers(ns, db, resume.wrapHooks({ appId, ...defaultHooks, ...hooks }));
     roomCache = result.roomCache;
     broadcast = result.broadcast;
+    adoptNewer = result.adoptNewer;
 
     const handlers = Object.entries({ ...defaultActions, ...actions }).map(([name, def]) => {
       const { run, host = false, allowSpectator = spectatorsCanAct } = typeof def === 'function' ? { run: def } : def;
@@ -180,7 +201,8 @@ function createGameNamespace(io, db, spec) {
               throw new GameError('FORBIDDEN', typeof host === 'string' ? host : '只有房主可以這樣做');
             }
             const out = run(c, payload);
-            if (out && typeof out.then === 'function') out.catch(err => fail(socket, err));
+            touch(c.roomId);
+            if (out && typeof out.then === 'function') out.then(() => touch(c.roomId), err => fail(socket, err));
           } catch (err) { fail(socket, err); }
         });
       }
@@ -194,6 +216,7 @@ function createGameNamespace(io, db, spec) {
         if (roomCache.getEntry(roomId)) continue;
         try { disposeGame?.(games[roomId]); } catch (err) { console.error(`[${tag} sweep]`, err); }
         delete games[roomId];
+        resume.forget(roomId);
       }
     }, SWEEP_INTERVAL_MS);
     sweep.unref();
@@ -208,7 +231,7 @@ function createGameNamespace(io, db, spec) {
     get broadcast() { return broadcast; },
     entryOf, roomPlayers, roomSpectators, hostOf, isHost, setRoomStatus,
     socketsInRoom, isConnected, onlinePlayerIds,
-    getGame, ensureGame, refreshNames,
+    getGame, ensureGame, refreshNames, touch, graceDeadline,
     emitState, pushState, notice, emitError, fail, offerSeatToSpectators, awardScores,
   };
   return kit;

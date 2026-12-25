@@ -8,7 +8,7 @@
 //  使用既有的 Supabase rooms / players 表：
 //    - rooms.app_id = 'mountain-lodge'，max_players = 房主選的人數（3–6）
 //    - players.score = 累計勝場（每局結算後勝方 +1）
-//  牌桌狀態只存在記憶體（與懂我再說相同）；server 重啟後房間會回到大廳。
+//  牌桌狀態在記憶體，變動時存檔；server 重啟後接回同一局（lib/gameSnapshots.js）。
 //
 //  伺服器只會把玩家「有權看到的內容」推給該玩家（見 gameLogic.buildView），
 //  他人角色牌在結算前永不離開伺服器。觀戰者一律不能操作。
@@ -45,6 +45,7 @@ function registerNamespace(io, db) {
     GameError: L.GameError,
     newGame: () => ({ ...L.createLobby(), names: {}, _timer: null, _afkTimer: null, _afkActor: null }),
     disposeGame,
+    snapshot: { version: 1, resume },
     viewFor: (roomId, game, socket) => L.buildView(game, socket.data.isSpectator ? null : socket.data.playerId),
   });
   const { pushState, roomPlayers, getGame, notice } = kit;
@@ -89,12 +90,27 @@ function registerNamespace(io, db) {
   }
 
   // ── 階段推進 ─────────────────────────────────────────────────
-  function enterDiscussion(roomId, game) {
+  // 有時限的階段：依 game.endsAt 排計時器，時間到進下一階段
+  function armPhaseTimer(roomId, game) {
     clearTimer(game);
+    const onExpire = { discussion: enterVoting, voting: endVoting, reveal: finishGame }[game.phase];
+    if (!onExpire) return;
+    game._timer = setTimeout(() => onExpire(roomId, game), Math.max(0, game.endsAt - Date.now()));
+    game._timer.unref();
+  }
+
+  // 伺服器重啟後接回：重排計時器。傳牌階段的 endsAt 是解鎖時間，不用延長
+  function resume(roomId, game) {
+    if (game.phase !== 'passing') game.endsAt = kit.graceDeadline(game.endsAt);
+    clearAfk(game);
+    armPhaseTimer(roomId, game);
+    syncAfk(roomId, game);
+  }
+
+  function enterDiscussion(roomId, game) {
     clearAfk(game);
     L.beginDiscussion(game);
-    game._timer = setTimeout(() => enterVoting(roomId, game), game.discussionSeconds * 1000);
-    game._timer.unref();
+    armPhaseTimer(roomId, game);
     pushState(roomId);
   }
 
@@ -102,9 +118,7 @@ function registerNamespace(io, db) {
     clearTimer(game);
     if (game.phase !== 'discussion') return;
     L.beginVoting(game);
-    // 投票時限：時間到未投的人視為棄票，直接開票
-    game._timer = setTimeout(() => endVoting(roomId, game), L.config.votingSeconds * 1000);
-    game._timer.unref();
+    armPhaseTimer(roomId, game); // 時間到未投的人視為棄票，直接開票
     pushState(roomId);
     maybeFinishVoting(roomId, game);
   }
@@ -116,10 +130,8 @@ function registerNamespace(io, db) {
       finishGame(roomId, game);
       return;
     }
-    clearTimer(game);
     L.beginReveal(game);
-    game._timer = setTimeout(() => finishGame(roomId, game), L.REVEAL_SECONDS * 1000);
-    game._timer.unref();
+    armPhaseTimer(roomId, game);
     pushState(roomId);
   }
 

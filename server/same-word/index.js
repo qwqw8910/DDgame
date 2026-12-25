@@ -7,7 +7,7 @@
 //  共用的推送／錯誤回報／封存清理由 lib/gameNamespace 處理。
 //  rooms.app_id = 'same-word'，max_players = 2–12。
 //  規則全在 gameLogic.js（純函式）；本檔只負責：事件 → gameLogic、計時器、每人專屬視圖推送。
-//  遊戲狀態只存在記憶體；server 重啟後房間會回到大廳。
+//  遊戲狀態在記憶體，變動時存檔；server 重啟後接回同一局（lib/gameSnapshots.js）。
 //
 //  房間模組不保存建房 options，所以遊戲設定（計時、題目輪數…）由房主在大廳用 sw:set-options 設定。
 // ================================================================
@@ -36,6 +36,7 @@ function registerNamespace(io, db) {
     spectatorsCanAct: true, // gameLogic 自己檢查是否為本局玩家
     newGame: () => ({ ...L.createGame(), names: {}, _timer: null }),
     disposeGame: clearTimers,
+    snapshot: { version: 1, resume },
     viewFor(roomId, game, socket) {
       const view = L.buildView(stripInternal(game), socket.data.playerId);
       view.names = game.names;
@@ -121,6 +122,19 @@ function registerNamespace(io, db) {
       pushState(roomId);
     }, Math.max(0, game.relay.voteEndsAt - Date.now()));
     game._timer.unref?.();
+  }
+
+  // 伺服器重啟後接回：截止時間順延，再重排目前階段的計時器
+  function resume(roomId, game) {
+    game.roundEndsAt = kit.graceDeadline(game.roundEndsAt);
+    game.autoNextAt = kit.graceDeadline(game.autoNextAt);
+    if (game.relay) {
+      game.relay.turnEndsAt = kit.graceDeadline(game.relay.turnEndsAt);
+      game.relay.voteEndsAt = kit.graceDeadline(game.relay.voteEndsAt);
+    }
+    if (game.phase === 'writing') scheduleWriting(roomId, game);
+    else if (game.phase === 'revealed') scheduleAutoNext(roomId, game);
+    else scheduleTurn(roomId, game); // 接句與投票；其他階段不排
   }
 
   // 書寫中有人斷線、而在線的人都送出了：倒數縮短到 OFFLINE_GRACE_MS，給斷線者短暫重連機會

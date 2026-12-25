@@ -35,7 +35,7 @@ function createRoster(kit) {
   }
   const emitRole = (sock, player) => sock.emit('cs:role-assigned', { role: player.role, quota: player.quota });
 
-  return { room, isOnline, onlineProviders, eachSocket, playerList, emitSpyRole, emitRole };
+  return { touch: kit.touch, room, isOnline, onlineProviders, eachSocket, playerList, emitSpyRole, emitRole };
 }
 
 module.exports = { createRoster };

@@ -6,7 +6,8 @@
 //  房間管理全部委託給 server/room，共用推送／錯誤／計分／封存清理由 lib/gameNamespace 處理。
 //  rooms.app_id = 'script-murder'，max_players = protocol.roomMaxPlayers（座位數 = 所選劇本的人數）。
 //  伺服器擔任主持：依 game.endsAt 排計時器，到點或「在線玩家全員準備／投完」時自動推進。
-//  劇本全文只在後端；每人看到什麼由 view.js 決定。遊戲狀態只存記憶體。
+//  劇本全文只在後端；每人看到什麼由 view.js 決定。
+//  遊戲狀態在記憶體，變動時存檔；server 重啟後接回同一局（lib/gameSnapshots.js）。
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');
@@ -29,6 +30,7 @@ function registerNamespace(io, db) {
     spectatorsCanAct: false,
     newGame: () => ({ ...E.createGame(), names: {}, _timer: null, _scored: false, _botKey: null }),
     disposeGame: clearTimer,
+    snapshot: { version: 1, resume },
     viewFor: (roomId, game, socket) => buildView(game, {
       viewerId: socket.data.isSpectator ? null : socket.data.playerId,
       names: game.names,
@@ -66,14 +68,24 @@ function registerNamespace(io, db) {
     }
   }
 
+  function armTimer(roomId, game) {
+    clearTimer(game);
+    if (!game.endsAt || (game.phase !== 'act' && game.phase !== 'vote')) return;
+    const gameNo = game.gameNo;
+    game._timer = setTimeout(() => onTimeout(roomId, game, gameNo), Math.max(0, game.endsAt - Date.now()));
+    game._timer.unref?.();
+  }
+
+  // 伺服器重啟後接回：重排計時器；電腦玩家在第一個人連回來時繼續（onPlayerJoined → afterChange）
+  function resume(roomId, game) {
+    game.endsAt = kit.graceDeadline(game.endsAt);
+    game._botKey = null;
+    armTimer(roomId, game);
+  }
+
   function afterChange(roomId, game) {
     autoAdvance(roomId, game);
-    clearTimer(game);
-    if (game.endsAt && (game.phase === 'act' || game.phase === 'vote')) {
-      const gameNo = game.gameNo;
-      game._timer = setTimeout(() => onTimeout(roomId, game, gameNo), Math.max(0, game.endsAt - Date.now()));
-      game._timer.unref?.();
-    }
+    armTimer(roomId, game);
     if (game.phase === 'reveal' && !game._scored) {
       game._scored = true;
       kit.setRoomStatus(roomId, 'waiting');

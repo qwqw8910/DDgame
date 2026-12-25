@@ -51,7 +51,7 @@ function createTurns(roster, rounds, store) {
 
   function finish(roomId, game) {
     clearTimer(game);
-    game.status = 'finished'; game.roundPhase = null;
+    game.status = 'finished'; game.roundPhase = null; game.round2Pending = false;
     room(roomId).emit('cs:finished', { players: playerList(roomId, game) });
   }
 
@@ -66,6 +66,7 @@ function createTurns(roster, rounds, store) {
     game.round2Hints = {};
     game.symbolMap   = {};
     game.roundPhase  = 'round1';
+    game.round2Pending = false;
 
     const assignments = assignRoles(game.players, game.currentGuesserIndex);
     for (const { id, role, quota } of assignments) {

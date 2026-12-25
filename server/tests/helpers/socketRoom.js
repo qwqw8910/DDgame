@@ -4,6 +4,7 @@
 const http = require('node:http');
 const { Server } = require('socket.io');
 const { io: ioc } = require('socket.io-client');
+const { managers } = require('../../lib/gameSnapshots');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -25,7 +26,9 @@ async function until(fn, label = 'condition', ms = 5000) {
 async function startServer({ path, appId, register }) {
   const httpServer = http.createServer();
   const io = new Server(httpServer);
+  const existing = new Set(managers);
   register(io);
+  const own = [...managers].filter(m => !existing.has(m)); // 這台伺服器的存檔
   await new Promise(r => httpServer.listen(0, r));
   const url = `http://localhost:${httpServer.address().port}${path}`;
   const sockets = [];
@@ -47,18 +50,24 @@ async function startServer({ path, appId, register }) {
     return p;
   }
 
-  async function create(roomId, name, { maxPlayers = 8, options } = {}) {
+  // 帶 secret 的 client（新版頁面）由伺服器算出 playerId，進房後以 join-ack 為準
+  async function enter(p, event, payload) {
+    p.send(event, payload);
+    await until(() => p.last('room:join-ack') || p.last('room:error'), `${p.name} 進房結果`);
+    p.id = p.last('room:join-ack')?.myPlayerId ?? p.id;
+    return p;
+  }
+
+  async function create(roomId, name, { maxPlayers = 8, options, secret } = {}) {
     const p = await connect(name);
-    p.send('room:create', { roomId, nickname: name, playerId: p.id, maxPlayers, appId, options });
+    await enter(p, 'room:create', { roomId, nickname: name, playerId: p.id, secret, maxPlayers, appId, options });
     await p.wait('room:join-ack');
     return p;
   }
 
-  async function join(roomId, name) {
+  async function join(roomId, name, { secret, playerId } = {}) {
     const p = await connect(name);
-    p.send('room:join', { roomId, nickname: name, playerId: p.id });
-    await until(() => p.last('room:join-ack') || p.last('room:error'), `${name} 進房結果`);
-    return p;
+    return enter(p, 'room:join', { roomId, nickname: name, playerId: playerId ?? p.id, secret });
   }
 
   function close() {
@@ -67,7 +76,14 @@ async function startServer({ path, appId, register }) {
     httpServer.close();
   }
 
-  return { create, join, close };
+  // 模擬程序被結束：先存檔（flush: false = 當機，來不及存），連線直接中斷，伺服器端不會執行斷線處理
+  async function kill({ flush = true } = {}) {
+    if (flush) await Promise.all(own.map(m => m.flush()));
+    for (const s of io.of(path).sockets.values()) s.removeAllListeners('disconnect');
+    close();
+  }
+
+  return { create, join, close, kill };
 }
 
 module.exports = { startServer, until, sleep };

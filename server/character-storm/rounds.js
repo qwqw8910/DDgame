@@ -5,11 +5,11 @@
 const { processHints } = require('./filterLogic');
 const spyLogic = require('./spy');
 const S = require('./state');
-const { clearTimer, startTimer } = require('./timer');
+const { remainingMs, clearTimer, startTimer } = require('./timer');
 const { ROUND2_QUOTA, config } = require('./config');
 
 function createRounds(roster) {
-  const { room, onlineProviders, eachSocket, playerList, emitRole } = roster;
+  const { touch, room, onlineProviders, eachSocket, playerList, emitRole } = roster;
 
   function beginHints(roomId, game, isRound2) {
     eachSocket(S.providersOf(game), sock => sock.emit('cs:word-revealed', S.wordPayload(game)));
@@ -17,12 +17,20 @@ function createRounds(roster) {
   }
 
   function beginRound2(roomId, game) {
-    game.round2Hints = {};
-    game.roundPhase  = 'round2';
+    game.round2Hints   = {};
+    game.round2Pending = false;
+    game.roundPhase    = 'round2';
     for (const p of S.providersOf(game)) p.quota = ROUND2_QUOTA;
     room(roomId).emit('cs:round2-start', { players: playerList(roomId, game) });
     eachSocket(game.players, emitRole);
     beginHints(roomId, game, true);
+    touch(roomId);
+  }
+
+  // 第一輪猜錯：停一下再進第二輪
+  function round2Soon(roomId, game) {
+    game.round2Pending = true;
+    setTimeout(() => { if (game.round2Pending) beginRound2(roomId, game); }, config.round2DelayMs);
   }
 
   // ── 提示結束：處理撞字 → 發結果 → 開始作答倒數 ───────────────
@@ -51,11 +59,16 @@ function createRounds(roster) {
     game[isRound2 ? 'cachedRound2Result' : 'cachedRound1Result'] = cache;
     eachSocket(game.players, (sock, player) => sock.emit(`cs:${game.roundPhase}`, S.buildResultPayload(cache, player)));
 
-    // 作答倒數；猜題者斷線或卡住時代交空白，避免全房卡死
+    awaitGuess(roomId, game);
+    touch(roomId);
+  }
+
+  // 作答倒數；猜題者斷線或卡住時代交空白，避免全房卡死
+  function awaitGuess(roomId, game, ms) {
     const phase = game.roundPhase;
     startTimer(room(roomId), game, () => {
       if (game.roundPhase === phase) resolveGuess(roomId, game, '');
-    }, config.guessGraceMs);
+    }, config.guessGraceMs, ms);
   }
 
   // 在線的提示者都出牌了就提早結束倒數（離線的人不等）
@@ -88,22 +101,34 @@ function createRounds(roster) {
       // 揭曉時公布撞字：哪些字被代換成符號、誰用過
       collisions: showWord ? S.collectCollisions(game) : null,
     });
-    if (!showWord) setTimeout(() => beginRound2(roomId, game), config.round2DelayMs);
+    if (!showWord) round2Soon(roomId, game);
+    touch(roomId);
   }
 
   // 猜題者離開／長時間斷線 → 本題作廢，交給房主按「下一位」
   function abortTurn(roomId, game) {
     clearTimer(game);
-    game.guesserLeft = true;
-    game.roundPhase  = 'revealing';
+    game.guesserLeft   = true;
+    game.round2Pending = false;
+    game.roundPhase    = 'revealing';
     room(roomId).emit('cs:guess-result', {
       correct: false, answer: '', word: game.currentWord?.word ?? null,
       author: game.currentWord?.author ?? null, wasRound2: true, a: 0, b: 0,
       skipped: true,
     });
+    touch(roomId);
   }
 
-  return { beginHints, endHintsIfDone, resolveGuess, abortTurn };
+  // 伺服器重啟後接回：重排目前階段的倒數。題目與提示由重連時的 resend 補發（hooks.js）
+  function resume(roomId, game, minMs) {
+    const phase = game.roundPhase;
+    const ms = Math.max(remainingMs(game), minMs);
+    if (S.HINT_PHASES.includes(phase)) startTimer(room(roomId), game, () => endHints(roomId, game, phase === 'round2'), 0, ms);
+    else if (S.ANSWER_PHASES.includes(phase)) awaitGuess(roomId, game, ms);
+    else if (game.round2Pending) round2Soon(roomId, game);
+  }
+
+  return { beginHints, endHintsIfDone, resolveGuess, abortTurn, resume };
 }
 
 module.exports = { createRounds };

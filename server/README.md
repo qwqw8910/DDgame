@@ -11,10 +11,12 @@ Socket.io + Express 即時遊戲伺服器，搭配 Supabase 作為資料庫。�
 | `server.js` | 入口：Express / Socket.io 初始化與**遊戲註冊表 `GAMES`**（新增遊戲在這裡加一行） |
 | `lib/gameNamespace.js` | 房間制遊戲的共用框架：每人視圖推送、`<prefix>:error` 回報、房主檢查、勝場計分、封存清理。新遊戲的 `index.js` 只寫 hooks 與 actions（範例：`dots-boxes/index.js`） |
 | `lib/socketGuard.js` | 每條連線的限流（預設 40 個事件爆量、每秒補 20）與 payload 結構檢查；由 `room` 模組在 connection 時自動安裝，違規回 `room:error`（`RATE_LIMITED` / `BAD_PAYLOAD`） |
+| `lib/gameSnapshots.js`、`lib/gameResume.js` | 遊戲進度存檔：狀態變動後 1 秒內存進 `game_snapshots`，關機前再存一次，重啟後接回同一局。要先執行 `sql/004_game_snapshots.sql`；沒有這張表時遊戲照常，只是重啟會回到大廳。甜點守衛戰還不支援 |
+| `lib/processGuard.js` | 漏接的錯誤只記錄，不讓所有房間一起斷線；收到 `SIGTERM` 時存檔後才結束 |
 | `lib/adminAuth.js` | 管理 API 的密碼驗證（`x-admin-password`，每 IP 15 分鐘最多錯 10 次） |
 | `protocol/room.json` | 前後端共用的房間事件名稱與錯誤碼（前端以 `@protocol/room.json` 讀取，見 `protocol/README.md`） |
-| `room/` | 共用房間模組（建房、加入、重連、觀戰、房主轉移） |
-| `sql/` | 需要手動在 Supabase 執行的 SQL（例：`003_revoke_anon_writes.sql` 收回前端 anon key 的寫入權限） |
+| `room/` | 共用房間模組（建房、加入、身分核對、重連、觀戰、房主轉移） |
+| `sql/` | 需要手動在 Supabase 執行的 SQL（`003_revoke_anon_writes.sql` 收回前端 anon key 的寫入權限；`004_game_snapshots.sql` 建立遊戲進度存檔表） |
 
 ---
 

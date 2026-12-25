@@ -1,8 +1,13 @@
 // ================================================================
 //  玩家身份識別 — localStorage + UUID
+//
+//  secret 才是「我是這個人」的證明：只在進房時送給伺服器，不能顯示或放進網址。
+//  伺服器用它算出公開的 playerId（server/room/identity.js），以 join-ack 的 myPlayerId 為準；
+//  這裡的 playerId 只用來接回更新前就入座的位子。
 // ================================================================
 
 const PLAYER_ID_KEY = 'udc_player_id'
+const PLAYER_SECRET_KEY = 'udc_player_secret'
 const NICKNAME_KEY  = 'udc_nickname'
 
 export const PLAYER_EMOJIS = ['🦊','🐱','🐻','🐼','🐸','🦁','🐯','🦄','🐧','🐨','🦝','🐺']
@@ -21,22 +26,32 @@ export const PLAYER_COLORS = [
   'linear-gradient(135deg,#fddb92,#d1fdff)',
 ]
 
-export function getOrCreatePlayerId() {
-  let id = localStorage.getItem(PLAYER_ID_KEY)
-  if (!id) {
-    id = (typeof crypto.randomUUID === 'function')
-      ? crypto.randomUUID()
-      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-          const r = Math.random() * 16 | 0
-          return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16)
-        })
-    localStorage.setItem(PLAYER_ID_KEY, id)
-  }
-  return id
+// 用 getRandomValues 而不是 randomUUID：後者在非 https（區網試玩）不存在
+function randomUuid() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40 // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80 // variant
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
+function getOrCreate(key) {
+  let value = localStorage.getItem(key)
+  if (!value) {
+    value = randomUuid()
+    localStorage.setItem(key, value)
+  }
+  return value
+}
+
+export const getOrCreatePlayerId = () => getOrCreate(PLAYER_ID_KEY)
+export const getOrCreatePlayerSecret = () => getOrCreate(PLAYER_SECRET_KEY)
+
 // 主動退出房間時呼叫：丟掉舊身分，下次進房就是全新的人
-export function resetPlayerId() { localStorage.removeItem(PLAYER_ID_KEY) }
+export function resetPlayerId() {
+  localStorage.removeItem(PLAYER_ID_KEY)
+  localStorage.removeItem(PLAYER_SECRET_KEY)
+}
 
 export function getSavedNickname() { return localStorage.getItem(NICKNAME_KEY) || '' }
 export function saveNickname(n)    { localStorage.setItem(NICKNAME_KEY, n) }

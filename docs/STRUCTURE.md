@@ -84,7 +84,7 @@ vue-app/src/
 ├── shared/                        ← 跨 App 共用邏輯（被 2 個以上 App 使用才放這裡）
 │   ├── api/config.js              ← 後端 URL 等共用設定（讀 VITE_* 環境變數）
 │   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
-│   ├── data/identity.js           ← localStorage UUID / 暱稱管理
+│   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱
 │   ├── composables/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
 │   │   ├── createGameSocket.js    ← App 的 socket：建立連線、事件只註冊一次、重連後回到房間（分帳直接用這個）
@@ -250,8 +250,11 @@ server/
 │   ├── gameError.js       ← GameError：遊戲規則錯誤（code + 訊息），各遊戲共用
 │   ├── shuffle.js         ← 洗牌，可傳入 rng 讓測試固定亂數
 │   ├── socketGuard.js     ← 每條連線的限流與 payload 結構檢查（由 room 模組自動安裝）
+│   ├── gameSnapshots.js   ← 遊戲進度存檔（game_snapshots 表）：重啟、部署後接回同一局
+│   ├── gameResume.js      ← 存檔與 gameNamespace 的接線：什麼時候存、怎麼放回記憶體
+│   ├── processGuard.js    ← 漏接的錯誤只記錄不結束程序；關機前（SIGTERM）先存檔
 │   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
-├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events）；細節見 room/README.md
+├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events、identity.js = 核對身分、restore.js = 重啟後等人重連）；細節見 room/README.md
 ├── know-me/               ← 懂我再說（預設 namespace '/'，事件沒有前綴；index.js 事件、rounds.js 回合流程、logic.js 純規則、store.js 資料存取；admin.js = 題庫管理 API /api/km/admin）
 ├── character-storm/       ← namespace /character-storm（檔案分工見下方「字元風暴」一節）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
@@ -266,7 +269,7 @@ server/
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
-│   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；socketRoom.js = 開 server 與記錄事件的 client）
+│   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；socketRoom.js = 開 server 與記錄事件的 client；restart.js = 重啟伺服器）
 │   └── manual/            ← 需要真 server／Supabase 的手動腳本，npm test 不會跑
 ├── sql/                   ← 需要手動在 Supabase 執行的 SQL
 ├── package.json
@@ -275,6 +278,7 @@ server/
 
 - 每個遊戲模組匯出 `registerNamespace(io, db)`，在 `server.js` 的 `GAMES` 註冊表登記；遊戲規則純邏輯放 `gameLogic.js`
 - 房間制遊戲優先用 `lib/gameNamespace.js`，index.js 只寫 hooks 與 actions（參考 `dots-boxes/index.js`）
+- 遊戲狀態用一般物件與陣列（不要用 `Map`／`Set`），再填 `snapshot`，伺服器重啟後就能接回同一局；寫法見 `lib/gameNamespace.js` 開頭
 - 測試：單元測試放 `tests/unit/<模組>/<檔名>.test.js`，socket 整合測試放 `tests/integration/<模組>.test.js`；放進去就會被 `npm test`（在 `server/` 下）跑到，不需改 `package.json`
 - 「今晚吃什麼」「話題產生器」等純前端工具不經過此 server
 - 新 App 需要後端時，在同一 server 加 namespace 模組，避免多 server 管理成本

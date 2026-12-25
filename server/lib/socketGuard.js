@@ -9,6 +9,9 @@
 //     字串長度、陣列長度、巢狀深度都有上限；roomId 必須是短字串。
 //     不合格的事件直接丟掉並回 BAD_PAYLOAD，handler 不會被呼叫。
 //
+//  3. 補空資料：沒帶資料或帶 null 的事件一律補成 {}。handler 都用解構取欄位，
+//     async handler 解構 undefined 會變成沒人接的 rejection，讓整個程序結束。
+//
 //  個別欄位的語意（座標範圍、角色是否合法…）仍由各遊戲 gameLogic 驗證；
 //  這一層只負責擋掉格式異常與洗事件，讓每個遊戲不用重寫同樣的防呆。
 // ================================================================
@@ -105,7 +108,9 @@ function guardSocket(socket, opts = {}) {
   const limits = { ...DEFAULTS, ...opts };
   const bucket = createBucket(limits);
 
-  socket.use(([event, ...args], next) => {
+  socket.use((packet, next) => {
+    if (packet[1] === undefined || packet[1] === null) packet[1] = {}; // handler 收到的就是這個陣列
+    const [event, ...args] = packet;
     const now = Date.now();
     if (!take(bucket, limits, now)) {
       if (now - bucket.warnedAt > 1000) {

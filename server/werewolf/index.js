@@ -8,7 +8,7 @@
 //  使用既有的 Supabase rooms / players 表：
 //    - rooms.app_id = 'werewolf'，max_players = 固定 12（實際人數 6～12 皆可開局）
 //    - players.score = 累計勝場（每局結算後勝方真人玩家 +1）
-//  牌桌狀態只存記憶體；server 重啟後房間會回到大廳。
+//  牌桌狀態在記憶體，變動時存檔；server 重啟後接回同一局（lib/gameSnapshots.js）。
 //
 //  由伺服器擔任法官：每個階段的截止時間存在 game.endsAt，這裡只負責排程計時器、
 //  推送各玩家專屬視圖（gameLogic.buildView），以及測試用機器人。觀戰者一律不能操作。
@@ -38,19 +38,30 @@ function registerNamespace(io, db) {
     GameError: L.GameError,
     newGame: () => ({ ...L.createLobby(), _timer: null, _botKey: null, _scored: false }),
     disposeGame: clearTimer,
+    snapshot: { version: 1, omit: ['_ix'], resume }, // _ix = 互動動作的冷卻時間，一直在變也不用留
     // 觀戰者只有公開資訊
     viewFor: (roomId, game, socket) => viewOf(game, socket.data.isSpectator ? null : socket.data.playerId),
   });
   const { pushState, roomPlayers, getGame } = kit;
 
+  function armTimer(roomId, game) {
+    clearTimer(game);
+    if (!game.endsAt || game.phase === 'lobby' || game.phase === 'finished') return;
+    game._timer = setTimeout(() => onTimeout(roomId, game), Math.max(0, game.endsAt - Date.now()));
+    game._timer.unref();
+  }
+
+  // 伺服器重啟後接回：重排計時器，讓機器人重新安排這一步的動作
+  function resume(roomId, game) {
+    game.endsAt = kit.graceDeadline(game.endsAt);
+    game._botKey = null;
+    armTimer(roomId, game);
+    if (DEV_BOTS) driveBots(roomId, game);
+  }
+
   // ── 狀態變動後的共同收尾：重排計時器 → 推送 → 計分 → 機器人 ───────
   function afterChange(roomId, game) {
-    clearTimer(game);
-    if (game.endsAt && game.phase !== 'lobby' && game.phase !== 'finished') {
-      const delay = Math.max(0, game.endsAt - Date.now());
-      game._timer = setTimeout(() => onTimeout(roomId, game), delay);
-      game._timer.unref();
-    }
+    armTimer(roomId, game);
     if (game.phase === 'finished' && !game._scored) {
       game._scored = true;
       kit.setRoomStatus(roomId, 'waiting');

@@ -1,7 +1,7 @@
 'use strict';
 
 // 整合測試用的記憶體假 DB（任意資料表），支援遊戲模組用到的 Supabase 查詢寫法：
-// select（含 count／head）、eq、in、not in、not is null、order、range、single、maybeSingle、insert、update、upsert、delete
+// select（含 count／head）、eq、lt、in、not in、not is null、order、range、single、maybeSingle、insert、update、upsert、delete
 // 只需要 rooms / players 的遊戲用 mockDb.js 就夠了。
 function makeTableDb(seed = {}) {
   const tables = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map(r => ({ ...r }))]));
@@ -23,7 +23,8 @@ function makeTableDb(seed = {}) {
 
     function exec() {
       if (op === 'insert') {
-        if (payload.id !== undefined && rows.some(r => r.id === payload.id)) {
+        const key = name === 'game_snapshots' ? 'room_id' : 'id'; // 主鍵
+        if (payload[key] !== undefined && rows.some(r => r[key] === payload[key])) {
           return { data: null, error: { code: '23505', message: 'duplicate key value' } };
         }
         return { data: [add(payload)], error: null };
@@ -59,6 +60,7 @@ function makeTableDb(seed = {}) {
       upsert(p, opts = {}) { op = 'upsert'; payload = p; if (opts.onConflict) conflict = opts.onConflict.split(','); return q; },
       delete() { op = 'delete'; return q; },
       eq(col, v) { filters.push(r => r[col] === v); return q; },
+      lt(col, v) { filters.push(r => r[col] < v); return q; },
       in(col, list) { filters.push(r => list.includes(r[col])); return q; },
       not(col, kind, v) {
         if (kind === 'in') { const list = parseList(v); filters.push(r => !list.includes(String(r[col]))); }

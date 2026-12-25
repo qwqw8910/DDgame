@@ -11,6 +11,7 @@
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');
+const { timing } = require('../lib/gameSnapshots');
 const { GameError } = require('../lib/gameError');
 const { validateHint } = require('./filterLogic');
 const spyLogic = require('./spy');
@@ -30,6 +31,7 @@ function registerNamespace(io, db) {
   const kit = createGameNamespace(io, db, {
     path: '/character-storm', appId: 'character-storm', prefix: 'cs', tag: 'CS',
     GameError, newGame: S.createGame, disposeGame: disposeTimers,
+    snapshot: { version: 1, resume: (roomId, game) => rounds.resume(roomId, game, timing.resumeMinMs) },
   });
   const { ns } = kit;
   const roster = createRoster(kit);
