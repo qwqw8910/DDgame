@@ -2,13 +2,24 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkArgs, createBucket, take, GUARD_DEFAULTS: D } = require('../../../lib/socketGuard');
+const { guardSocket, checkArgs, createBucket, take, GUARD_DEFAULTS: D } = require('../../../lib/socketGuard');
 
 test('合法 payload：物件、省略、帶 ack callback', () => {
   assert.equal(checkArgs([], D), null);
   assert.equal(checkArgs([{ roomId: 'AB12', x: 1, opts: { a: [1, 2] } }], D), null);
   assert.equal(checkArgs([() => {}], D), null);                 // room:leave 只帶 ack
   assert.equal(checkArgs([{ roomId: 'AB12' }, () => {}], D), null);
+});
+
+test('沒帶資料或帶 null → 補成 {}；只帶 ack 的不動', () => {
+  let guard;
+  guardSocket({ use: (fn) => { guard = fn; }, emit() {}, nsp: { name: '/' } });
+  const received = (...packet) => { guard(packet, () => {}); return packet.slice(1); };
+  const ack = () => {};
+  assert.deepEqual(received('room:create'), [{}]);
+  assert.deepEqual(received('room:kick', null), [{}]);
+  assert.deepEqual(received('room:ready', null, ack), [{}, ack]);
+  assert.deepEqual(received('room:leave', ack), [ack]);
 });
 
 test('第一個參數不是物件 → 拒絕', () => {

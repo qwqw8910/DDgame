@@ -20,16 +20,19 @@
 //    hooks.onHostChanged        {fn}       (roomId, newHostId)  房主轉移後（主動移交、離開、斷線逾時）
 //    hooks.resolvePlayerId      {fn}       ({ roomId, nickname, playerId }) => string
 //                                           由後端決定實際使用的 playerId（例：用「房號+暱稱」
-//                                           推導，使同名者換裝置仍為同一人）。未設則沿用前端傳入值。
+//                                           推導，使同名者換裝置仍為同一人）。未設則由 secret 算出（見 identity.js）。
 //                                           前端須以 room:join-ack 的 myPlayerId 為準。
 //    hooks.maxPlayers           {number}   房間人數上限的最大值；前端帶更大的值會被壓回這個數字
 //    hooks.idleAction           {string}   全員離線逾時後：'archive'（預設，封存）| 'evict'（只釋放快取）
 //    hooks.idleMs               {number}   全員離線多久後觸發 idleAction，預設 30 分鐘
+//    hooks.loadSaved / loadNewer / onRestored   重啟後接回進度，由 lib/gameNamespace 提供（見 restore.js）
 // ================================================================
 
 const { RoomCache } = require('./RoomCache');
 const EV = require('./events');
 const { guardSocket } = require('../lib/socketGuard');
+const { claimPlayerId, validSecret } = require('./identity');
+const { createRestorer } = require('./restore');
 
 // 房主斷線後自動轉移的等待時間（毫秒）
 const HOST_TRANSFER_DELAY_MS = 30 * 1000;
@@ -58,10 +61,11 @@ function socketsInRoom(namespace, roomId) {
 
 // ── 身分欄位的基本格式（暱稱前端上限 20 字，這裡留一點餘裕）────────
 const LIMITS = { roomId: 40, playerId: 64, nickname: 24 };
-function validIdentity({ roomId, nickname, playerId }) {
+function validIdentity({ roomId, nickname, playerId, secret }) {
   return typeof roomId === 'string' && roomId.length > 0 && roomId.length <= LIMITS.roomId
     && typeof playerId === 'string' && playerId.length > 0 && playerId.length <= LIMITS.playerId
-    && typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname;
+    && typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname
+    && validSecret(secret);
 }
 
 // DB 寫入不擋廣播：cache 已是真相來源，DB 只供伺服器重啟後重建
@@ -78,14 +82,22 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     namespace = namespace.sockets; // server.sockets === server.of('/')
   }
 
-  const roomCache = new RoomCache(db, { idleAction: hooks.idleAction, idleMs: hooks.idleMs });
+  const roomCache = new RoomCache(db, {
+    idleAction: hooks.idleAction, idleMs: hooks.idleMs,
+    loadSaved: hooks.loadSaved, onLoaded: (roomId, saved) => restorer.onLoaded(roomId, saved),
+  });
+  const restorer = createRestorer({
+    roomCache, hooks, broadcast, markOffline,
+    isConnected: (roomId, playerId) => socketsInRoom(namespace, roomId).some(s => s.data.playerId === playerId),
+  });
 
-  // ── 實際使用的 playerId（預設為前端傳入值）────────────────────
-  function resolveId(roomId, nickname, playerId) {
+  // ── 實際使用的 playerId：核對 secret 後算出來的（見 identity.js）；證明不了身分回 null ──
+  function resolveId(roomId, nickname, claim, players) {
     return hooks.resolvePlayerId
-      ? hooks.resolvePlayerId({ roomId, nickname, playerId })
-      : playerId;
+      ? hooks.resolvePlayerId({ roomId, nickname, playerId: claim.playerId })
+      : claimPlayerId(claim, players);
   }
+  const rejectIdentity = socket => sendError(socket, EV.ERR_FORBIDDEN, '無法確認你的身分，請重新整理頁面再進房。');
 
   // ── 同一 playerId 在同房間是否還有「另一條」存活的連線 ──────
   function hasOtherLiveSocket(self, roomId, playerId) {
@@ -134,6 +146,63 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     console.log(`[Room] 房間 ${roomId} 房主轉移 → ${nextHost.id} (${nextHost.nickname})`);
   }
 
+  // ── 房主離線 → 30 秒後還沒回來就自動轉移 ──────────────────────
+  function scheduleHostTransfer(roomId, playerId) {
+    const t = setTimeout(() => {
+      const current = roomCache.getEntry(roomId);
+      // 確認房主仍然是此玩家且仍然離線
+      if (!current || current.room.host_player_id !== playerId) return;
+      const stillOffline = !current.players.find(p => p.id === playerId)?.is_online;
+      if (stillOffline) transferHostToNext(roomId, playerId);
+    }, HOST_TRANSFER_DELAY_MS);
+    t.unref();
+  }
+
+  // ── 標記離線（座位保留）：斷線，或伺服器重啟後沒有在時限內回來 ──
+  // is_online 為 transient 狀態，只更新記憶體，不寫 DB
+  function markOffline(roomId, playerId) {
+    const entry = roomCache.getEntry(roomId);
+    if (!entry) return;
+    roomCache.setPlayerOnline(roomId, playerId, false);
+
+    broadcast(roomId, EV.ROOM_PLAYER_OFFLINE, { playerId });
+    broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
+
+    // 通知遊戲邏輯（如檢查是否跳過此玩家）
+    if (hooks.onPlayerLeft) hooks.onPlayerLeft(roomId, playerId, 'disconnect');
+    if (entry.room.host_player_id === playerId) scheduleHostTransfer(roomId, playerId);
+  }
+
+  // ── 入座：先同步佔位、再寫 DB ───────────────────────────────
+  // 檢查人數與暱稱之後、DB 寫完之前還會有別人進來；不先佔位的話，同時加入的人都會通過檢查而超收。
+  // 呼叫前的檢查到這裡之間不能有 await。
+  async function takeSeat(roomId, playerId, nickname, beforeWrite) {
+    const now = new Date().toISOString();
+    const seat = {
+      id:         playerId,
+      room_id:    roomId,
+      nickname,
+      is_online:  true,
+      is_ready:   false,
+      join_order: roomCache.getPlayers(roomId).length,
+      score:      0,
+      created_at: now,
+      updated_at: now,
+    };
+    roomCache.addPlayer(roomId, seat);
+    try {
+      await beforeWrite?.();
+      const { data, error } = await db.from('players').upsert(seat, { onConflict: 'id' }).select().single();
+      if (error) throw error;
+      roomCache.updatePlayer(roomId, playerId, data);
+      return data;
+    } catch (err) {
+      roomCache.removePlayer(roomId, playerId); // 沒寫成功：把位子讓出來
+      broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
+      throw err;
+    }
+  }
+
   // ── 連線 ────────────────────────────────────────────────────
   namespace.on('connection', (socket) => {
     // 限流與 payload 結構檢查（同一條 socket 只裝一次，所有 room:* 與遊戲事件都會經過）
@@ -143,16 +212,19 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     if (socket.recovered) handleRecovered(socket);
 
     // ── 建立房間 ────────────────────────────────────────────
-    socket.on(EV.ROOM_CREATE, async ({ roomId, nickname, playerId, maxPlayers = 6, appId = '', options = {} }) => {
-      if (!roomId || !nickname || !playerId) return;
-      if (!validIdentity({ roomId, nickname, playerId })) {
+    socket.on(EV.ROOM_CREATE, async (payload) => {
+      const { roomId, nickname, appId = '' } = payload;
+      let { maxPlayers = 6 } = payload;
+      if (!roomId || !nickname || !payload.playerId) return;
+      if (!validIdentity(payload)) {
         return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
       }
       // 人數上限由前端帶入，遊戲模組有設定 hooks.maxPlayers 時不可超過
       if (hooks.maxPlayers) {
         maxPlayers = Math.min(Math.max(1, Math.floor(Number(maxPlayers)) || hooks.maxPlayers), hooks.maxPlayers);
       }
-      playerId = resolveId(roomId, nickname, playerId);
+      const playerId = resolveId(roomId, nickname, payload);
+      if (!playerId) return rejectIdentity(socket);
       try {
         // 寫入 DB
         const { error: roomErr } = await db.from('rooms').insert({
@@ -207,7 +279,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
           const { data: existing } = await db.from('rooms')
             .select('host_player_id, status').eq('id', roomId).maybeSingle();
           if (existing && existing.status !== 'archived' && existing.host_player_id === playerId) {
-            return handleJoin(socket, { roomId, nickname, playerId });
+            return handleJoin(socket, payload);
           }
           return sendError(socket, EV.ERR_ROOM_EXISTS, '此房號已被使用，請重新建立房間。');
         }
@@ -238,23 +310,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
           return sendError(socket, EV.ERR_ROOM_FULL, '房間已滿！');
         }
 
-        const joinOrder = entry.players.length;
-        const now = new Date().toISOString();
-        const { data: playerRow, error: pErr } = await db.from('players').upsert({
-          id:         playerId,
-          room_id:    roomId,
-          nickname:   spectator.nickname,
-          is_online:  true,
-          is_ready:   false,
-          join_order: joinOrder,
-          score:      0,
-          created_at: now,
-          updated_at: now,
-        }, { onConflict: 'id' }).select().single();
-        if (pErr) throw pErr;
+        const playerRow = await takeSeat(roomId, playerId, spectator.nickname);
 
         roomCache.removeSpectator(roomId, playerId);
-        roomCache.addPlayer(roomId, playerRow);
         socket.data = { roomId, playerId, isSpectator: false };
 
         socket.emit(EV.ROOM_JOIN_ACK, await buildJoinAck(roomId, playerId, 'player'));
@@ -394,32 +452,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
         }
 
         // 正式玩家：標記離線（不移除）
-        // is_online 為 transient 狀態，只更新記憶體，不寫 DB
-        roomCache.setPlayerOnline(roomId, playerId, false);
-
-        broadcast(roomId, EV.ROOM_PLAYER_OFFLINE, { playerId });
-        broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
-
-        // 通知遊戲邏輯（如檢查是否跳過此玩家）
-        if (hooks.onPlayerLeft) {
-          hooks.onPlayerLeft(roomId, playerId, 'disconnect');
-        }
-
-        // 房主斷線 → 30 秒後自動轉移
-        if (entry.room.host_player_id === playerId) {
-          const t = setTimeout(async () => {
-            const current = await roomCache.get(roomId);
-            if (!current) return;
-            // 確認房主仍然是此玩家且仍然離線
-            if (current.room.host_player_id !== playerId) return;
-            const stillOffline = !current.players.find(p => p.id === playerId)?.is_online;
-            if (stillOffline) {
-              await transferHostToNext(roomId, playerId);
-            }
-          }, HOST_TRANSFER_DELAY_MS);
-          t.unref();
-        }
-
+        markOffline(roomId, playerId);
         console.log(`[Room] 斷線 ${roomId}: ${playerId}`);
       } catch (err) {
         console.error('[Room:disconnect]', err.message);
@@ -428,13 +461,14 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   });
 
   // ── 加入房間（含重連、觀戰）：ROOM_JOIN 與 create 的 duplicate 降級共用 ──
-  async function handleJoin(socket, { roomId, nickname, playerId } = {}) {
-    if (!roomId || !nickname || !playerId) return;
-    if (!validIdentity({ roomId, nickname, playerId })) {
+  async function handleJoin(socket, claim) {
+    const { roomId, nickname } = claim;
+    if (!roomId || !nickname || !claim.playerId) return;
+    if (!validIdentity(claim)) {
       return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
     }
-    playerId = resolveId(roomId, nickname, playerId);
     try {
+      await restorer.adoptNewer(roomId);
       // 從 cache（或 DB 重建）取得房間
       const entry = await roomCache.get(roomId);
 
@@ -458,6 +492,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
             '此房號屬於其他遊戲，無法加入。');
         }
       }
+
+      const playerId = resolveId(roomId, nickname, claim, players);
+      if (!playerId) return rejectIdentity(socket);
 
       // 判斷重連 or 新玩家 or 觀戰
       const existingPlayer = players.find(p => p.id === playerId);
@@ -521,24 +558,8 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
         }
 
         // 先離開舊房（必須在 upsert 之前：離開時會刪掉舊房的 players 列）
-        await leaveCurrentRoom(socket, roomId);
+        const playerRow = await takeSeat(roomId, playerId, nickname, () => leaveCurrentRoom(socket, roomId));
 
-        const joinOrder = players.length;
-        const now = new Date().toISOString();
-        const { data: playerRow, error: pErr } = await db.from('players').upsert({
-          id:         playerId,
-          room_id:    roomId,
-          nickname,
-          is_online:  true,
-          is_ready:   false,
-          join_order: joinOrder,
-          score:      0,
-          created_at: now,
-          updated_at: now,
-        }, { onConflict: 'id' }).select().single();
-        if (pErr) throw pErr;
-
-        roomCache.addPlayer(roomId, playerRow);
         socket.data = { roomId, playerId };
         socket.join(roomId);
 

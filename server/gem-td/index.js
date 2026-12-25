@@ -9,7 +9,7 @@
 //  - gt:state：每人專屬視圖，只在狀態變動時推送
 //  - gt:frame：波次中的快照，只送觀看者正在看的那張地圖；用 volatile 發送，掉幀由下一幀補上，
 //    也不會被 connectionStateRecovery 累積
-//  遊戲狀態只存在記憶體；server 重啟後房間會回到大廳。
+//  遊戲狀態只存在記憶體；server 重啟後房間會回到大廳（狀態用了 Map，還沒接存檔，見 lib/gameSnapshots.js）。
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');

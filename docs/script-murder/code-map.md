@@ -18,7 +18,7 @@
 | 搜證規則、點數 | 後端 `engine/search.js`；每幕點數上限在 `engine/state.js` |
 | 投票、勝負判定 | 後端 `engine/vote.js` |
 | 選劇本、分配角色、設定主持人 | 後端 `engine/lobby.js` |
-| Socket 事件、自動推進 | 後端 `index.js` |
+| Socket 事件、自動推進、重啟後接回 | 後端 `index.js` |
 | 電腦玩家 | 後端 `bots.js` |
 | 前後端共用常數（秒數、步驟名稱、環境音種類） | `server/protocol/script-murder.json` |
 | 送出的動作 | 前端 `composables/useScriptMurder.js` |

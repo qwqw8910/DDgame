@@ -12,7 +12,7 @@
 // ================================================================
 
 import { reactive, readonly } from 'vue'
-import { resetPlayerId } from '@/shared/data/identity.js'
+import { getOrCreatePlayerSecret, resetPlayerId } from '@/shared/data/identity.js'
 import roomProtocol from '@protocol/room.json'
 
 // ── 事件名稱與錯誤碼：唯一來源是 server/protocol/room.json（後端 room/events.js 讀同一份）──
@@ -77,6 +77,8 @@ export function useRoom(socket, callbacks = {}) {
   let _handlersRegistered = false
   // 收到 join-ack 後才算真正在房間內；首次連線時不可 rejoin（否則會搶在 create 之前送出 join → 找不到房間）
   let _hasJoined = false
+  // 進這間房時用的 secret（不放進 roomState）。重連要用同一個：別的分頁可能已經退出房間、換掉 localStorage 裡的
+  let _secret = ''
   function _setJoined(v) {
     _hasJoined       = v
     roomState.inRoom = v
@@ -220,9 +222,10 @@ export function useRoom(socket, callbacks = {}) {
     roomState.roomId     = roomId
     roomState.myPlayerId = playerId
     roomState.myNickname = nickname
+    _secret = getOrCreatePlayerSecret()
 
     const doEmit = () =>
-      socket.emit(ROOM_EVENTS.CREATE, { roomId, nickname, playerId, maxPlayers, appId, options })
+      socket.emit(ROOM_EVENTS.CREATE, { roomId, nickname, playerId, secret: _secret, maxPlayers, appId, options })
 
     if (!socket.connected) {
       socket.once('connect', doEmit)
@@ -245,9 +248,10 @@ export function useRoom(socket, callbacks = {}) {
     roomState.roomId     = roomId
     roomState.myPlayerId = playerId
     roomState.myNickname = nickname
+    _secret = getOrCreatePlayerSecret()
 
     const doEmit = () =>
-      socket.emit(ROOM_EVENTS.JOIN, { roomId, nickname, playerId })
+      socket.emit(ROOM_EVENTS.JOIN, { roomId, nickname, playerId, secret: _secret })
 
     if (!socket.connected) {
       socket.once('connect', doEmit)
@@ -266,6 +270,7 @@ export function useRoom(socket, callbacks = {}) {
         roomId:   roomState.roomId,
         nickname: roomState.myNickname,
         playerId: roomState.myPlayerId,
+        secret:   _secret,
       })
     }
   }
@@ -273,7 +278,7 @@ export function useRoom(socket, callbacks = {}) {
   /**
    * 主動離開房間：通知伺服器移除座位，並清掉本地的房間記憶與身分。
    * 不清的話 socket 重連時 rejoinOnReconnect 會把人拉回剛退出的房間；
-   * 換掉 playerId 則確保下次進房是全新的人（不會接回舊座位 / 分數 / 角色）。
+   * 換掉 playerId 與 secret 則確保下次進房是全新的人（不會接回舊座位 / 分數 / 角色）。
    */
   function leaveRoom() {
     // 回傳 Promise：呼叫端要 await 後才能 disconnect。socket.io 會丟掉斷線後才處理的封包，

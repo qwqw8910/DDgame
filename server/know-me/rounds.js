@@ -93,11 +93,20 @@ function createRounds(kit, store) {
       else console.error('[KnowMe] 揭曉失敗', err);
     } finally {
       game._revealing = false;
+      kit.touch(roomId);
     }
   }
 
   const revealSoon = (roomId, game, triggerSocket) =>
     setTimeout(() => reveal(roomId, game, triggerSocket), REVEAL_DELAY_MS);
+
+  // 伺服器重啟後接回：全員都猜完、正要揭曉的那一刻中斷，就接著揭曉
+  function resume(roomId, game) {
+    game._revealing = false;
+    if (game.currentRound?.status !== 'guessing') return;
+    const waiting = L.getEligibleGuessers(players(roomId), game.currentRound).filter(p => p.is_online);
+    if (waiting.length && L.submittedCount(game) >= waiting.length) revealSoon(roomId, game);
+  }
 
   const syncScores = (roomId, list) =>
     list.forEach(p => kit.roomCache.updatePlayer(roomId, p.id, { score: p.score }));
@@ -122,7 +131,7 @@ function createRounds(kit, store) {
     kit.ns.to(roomId).emit('game_restarted', { room, players: await store.getPlayers(roomId) });
   }
 
-  return { startGame, nextRound, skipSubject, reveal, revealSoon, endGame, restartGame };
+  return { startGame, nextRound, skipSubject, reveal, revealSoon, endGame, restartGame, resume };
 }
 
 module.exports = { createRounds };

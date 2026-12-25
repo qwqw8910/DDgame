@@ -25,6 +25,7 @@ function registerNamespace(io, db) {
     path: '/', appId: 'know-me', prefix: '', tag: 'KnowMe', // appId 對齊 DB rooms.app_id 預設值
     GameError, newGame: L.newGame,
     roomIdOptional: true, // 這款的 client 原本就不帶 roomId
+    snapshot: { version: 1, resume: (roomId, game) => rounds.resume(roomId, game) },
   });
   const { ns } = kit;
   const rounds = createRounds(kit, store);

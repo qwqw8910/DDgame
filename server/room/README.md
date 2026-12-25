@@ -84,7 +84,26 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 
 - **限流**：每條連線 token bucket（容量 40、每秒補 20），超過的事件直接丟掉，回一次 `room:error`（`RATE_LIMITED`）
 - **結構檢查**：第一個參數必須是物件或省略；`roomId` 必須是 ≤ 40 字的字串；字串 ≤ 2000 字、陣列 ≤ 500 筆、深度 ≤ 6、不接受 `__proto__` 等欄位。不合格回 `room:error`（`BAD_PAYLOAD`），handler 不會被呼叫
-- `room:create` / `room:join` 另外檢查暱稱 ≤ 24 字、playerId ≤ 64 字
+- 沒帶資料或帶 `null` 會補成 `{}`，handler 可以直接解構
+- `room:create` / `room:join` 另外檢查暱稱 ≤ 24 字、playerId ≤ 64 字、secret 16–100 字
+
+### 身分核對（`identity.js`）
+
+`playerId` 會廣播給全房，不能當作身分證明。前端另外產生一組 `secret`（存在 localStorage），只在 `room:create`／`room:join` 送出：
+
+- 有帶 `secret`：伺服器用它算出 `playerId`（UUID v8 格式），前端送來的 `playerId` 不採用。重連時送同一個 `secret` 就是同一個人。前端以 `room:join-ack` 的 `myPlayerId` 為準
+- 沒帶 `secret`（還沒更新的舊頁面）：沿用前端的 `playerId`，但不能使用 v8 格式的 id，否則回 `FORBIDDEN`。這些舊頁面的玩家要等更新後才受保護
+- 更新前就入座的人：帶著 `secret` 與原本的 `playerId` 進房，接回原座位
+- 遊戲有設 `hooks.resolvePlayerId`（分帳）時以它為準，不看 `secret`
+
+`secret` 不能寫進 DB、log、廣播或網址。
+
+### 伺服器重啟後（`restore.js`）
+
+有存檔的遊戲（`lib/gameNamespace.js` 的 `snapshot`）會接回同一局：
+
+- 重啟前在線的人先當作在線，等他們重連 20 秒；時間到還沒回來才算斷線（`onPlayerLeft`、30 秒後轉移房主）
+- 部署時新舊伺服器會同時運作約一分鐘：啟動後 5 分鐘內每次有人進房，都會檢查舊的那台有沒有存下更新的進度
 
 ---
 
@@ -104,6 +123,7 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `onPlayerLeft(roomId, playerId, reason)` | `async fn` | 踢出 / 主動離開 / 斷線後 | 處理遊戲邏輯 |
 | `onSpectatorUpgraded(socket, roomId, playerId)` | `async fn` | 觀戰者升格後 | 初始化玩家遊戲狀態 |
 | `onHostChanged(roomId, newHostId)` | `fn` | 房主轉移後（主動移交 / 離開 / 斷線逾時） | 更新跟房主身分有關的遊戲設定 |
+| `loadSaved`、`loadNewer`、`onRestored` | `fn` | 房間從 DB 載入、有人進房時 | 重啟後接回進度，由 `lib/gameNamespace.js` 提供，遊戲不用自己寫 |
 
 ---
 
@@ -113,8 +133,8 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 
 | 事件 | Payload | 說明 |
 |------|---------|------|
-| `room:create` | `{ roomId, nickname, playerId, maxPlayers, appId, options }` | 建立並加入房間 |
-| `room:join` | `{ roomId, nickname, playerId }` | 加入或重連 |
+| `room:create` | `{ roomId, nickname, playerId, secret, maxPlayers, appId, options }` | 建立並加入房間 |
+| `room:join` | `{ roomId, nickname, playerId, secret }` | 加入或重連 |
 | `room:leave` | — | 主動離開 |
 | `room:kick` | `{ targetPlayerId }` | 踢出玩家（僅房主）|
 | `room:ready` | `{ ready: boolean }` | 切換準備狀態 |
@@ -186,7 +206,7 @@ roomCache.getGameData(roomId);
 | `ROOM_FULL` | 人數已滿 |
 | `ROOM_ARCHIVED` | 房間已封存 |
 | `NICKNAME_TAKEN` | 暱稱重複 |
-| `FORBIDDEN` | 無權限（非房主操作） |
+| `FORBIDDEN` | 無權限（非房主操作），或進房時無法確認身分 |
 | `CANNOT_KICK_SELF` | 不能踢自己 |
 | `KICK_BELOW_MIN` | 遊戲進行中，踢出後低於最少人數 |
 | `CREATE_FAILED` | 建立房間失敗 |

@@ -8,7 +8,7 @@
 //  rooms.app_id = 'dots-boxes'，max_players = 2；第 3 人起自動成為觀戰者。
 //  規則全在 gameLogic.js（純函式）；本檔只負責：事件 → gameLogic、廣播狀態。
 //  盤面沒有隱藏資訊，所有人（含觀戰者）收到同一份視圖，只有 mySeat 不同。
-//  遊戲狀態只存在記憶體；server 重啟後房間會回到大廳。
+//  遊戲狀態在記憶體，變動時存檔；server 重啟後接回同一局（lib/gameSnapshots.js）。
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');
@@ -20,6 +20,7 @@ function registerNamespace(io, db) {
     GameError: L.GameError,
     spectatorsCanAct: true, // gameLogic 自己檢查是否為入座玩家
     newGame: () => ({ ...L.createGame(), names: {} }),
+    snapshot: { version: 1 },
     viewFor(roomId, game, socket) {
       const { names, ...core } = game;
       const view = L.buildView(core, socket.data.playerId);

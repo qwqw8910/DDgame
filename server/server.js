@@ -15,6 +15,8 @@ const http      = require('http');
 const { Server } = require('socket.io');
 const { createClient } = require('@supabase/supabase-js');
 const { CONNECTION_STATE_RECOVERY } = require('./room');
+const { flushAll, removeExpired } = require('./lib/gameSnapshots');
+const { installProcessGuard } = require('./lib/processGuard');
 
 // ── 環境變數檢查 ──────────────────────────────────────────────
 const {
@@ -108,4 +110,6 @@ for (const game of GAMES) {
 server.listen(PORT, () => {
   console.log(`✅ 遊戲伺服器運行中：http://localhost:${PORT}（${GAMES.length} 款遊戲）`);
   console.log(`   CORS 允許來源：${allowedOrigins.join(', ')}`);
+  installProcessGuard({ flush: flushAll }); // 啟動成功後才裝：啟動階段的錯誤要直接結束
+  removeExpired(db);
 });

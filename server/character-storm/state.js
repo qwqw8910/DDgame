@@ -32,6 +32,7 @@ const createGame = () => ({
   spy:                 spyLogic.createSpyState(),
   cachedRound1Result:  null,
   cachedRound2Result:  null,
+  round2Pending:       false,       // 第一輪猜錯，正要進第二輪（重啟後才知道要接著進）
   timerEndsAt:         null,        // 目前階段（提示／作答）的截止時間（ms）
   _timerHandle:        null,
   _guesserOfflineHandle: null,
@@ -40,7 +41,7 @@ const createGame = () => ({
 // 清掉這一局的進度（再來一局、回大廳共用）；用過的題目與主題保留
 function resetProgress(game) {
   Object.assign(game, {
-    roundPhase: null, guesserHistory: [],
+    roundPhase: null, guesserHistory: [], round2Pending: false,
     symbolMap: {}, round1Hints: {}, round2Hints: {},
     cachedRound1Result: null, cachedRound2Result: null,
   });

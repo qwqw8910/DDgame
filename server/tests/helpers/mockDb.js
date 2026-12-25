@@ -1,12 +1,17 @@
 'use strict';
 
-// 整合測試用的記憶體假 DB（rooms / players 兩張表），只支援房間模組與計分用到的查詢
+const { makeTableDb } = require('./tableDb');
+
+// 整合測試用的記憶體假 DB（rooms / players 兩張表），只支援房間模組與計分用到的查詢；其他資料表（存檔）交給 tableDb
 function makeMockDb() {
   const rooms = {};
   const players = {};
+  const others = makeTableDb();
   return {
     _players: players, // 供測試直接檢查寫入結果
+    _rows: others.rows,
     from(table) {
+      if (table !== 'rooms' && table !== 'players') return others.from(table);
       if (table === 'rooms') {
         return {
           select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => ({ data: rooms[id] ?? null }) }) }),

@@ -1,5 +1,5 @@
 # =====================================================
-#  PR 自動測試：後端單元、後端整合（分三組平行）、前端 build
+#  PR 自動測試：後端單元、後端整合（分組平行）、前端 build
 #  不需要任何 secret：整合測試用隨機 port 與假 DB。
 #  這些 job 要在 branch protection 設為 main 的必要檢查，失敗時才會擋住合併。
 # =====================================================
@@ -49,8 +49,10 @@ jobs:
             files: gem-td
           - group: party
             files: same-word werewolf mountain-lodge
+          - group: room
+            files: room room-join restart-games restart-events restart-room socket-guard game-namespace
           - group: others
-            files: know-me character-storm room dots-boxes quoridor script-murder split-bill socket-guard game-namespace
+            files: know-me character-storm dots-boxes quoridor script-murder split-bill
     defaults:
       run:
         working-directory: server
