@@ -64,6 +64,7 @@ function createGameNamespace(io, db, spec) {
   const games = {};
   let roomCache = null;
   let broadcast = null;
+  let adoptNewer = null;
 
   // ── 房間資訊 ─────────────────────────────────────────────────
   const entryOf = roomId => roomCache?.getEntry(roomId) ?? null;
@@ -101,6 +102,7 @@ function createGameNamespace(io, db, spec) {
   // 狀態變動後稍後存檔；重啟後由 resume 接回（沒填 spec.snapshot 就什麼都不做）
   const resume = createGameResume(db, { ...spec, tag }, games, {
     entryOf, roomPlayers, socketsInRoom, onlinePlayerIds, setRoomStatus, pushState,
+    adoptNewer: roomId => adoptNewer?.(roomId),
   });
   const { touch } = resume;
 
@@ -172,6 +174,7 @@ function createGameNamespace(io, db, spec) {
     const result = registerRoomHandlers(ns, db, resume.wrapHooks({ appId, ...defaultHooks, ...hooks }));
     roomCache = result.roomCache;
     broadcast = result.broadcast;
+    adoptNewer = result.adoptNewer;
 
     const handlers = Object.entries({ ...defaultActions, ...actions }).map(([name, def]) => {
       const { run, host = false, allowSpectator = spectatorsCanAct } = typeof def === 'function' ? { run: def } : def;

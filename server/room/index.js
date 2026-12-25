@@ -679,7 +679,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   }
 
   // ── 對外暴露 cache（供遊戲邏輯讀寫）────────────────────────
-  return { roomCache, broadcast, socketsInRoom: roomId => socketsInRoom(namespace, roomId) };
+  return { roomCache, broadcast, socketsInRoom: roomId => socketsInRoom(namespace, roomId), adoptNewer: restorer.adoptNewer };
 }
 
 module.exports = { registerRoomHandlers, socketsInRoom, CONNECTION_STATE_RECOVERY };

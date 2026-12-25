@@ -14,7 +14,7 @@ const graceDeadline = at => (at ? Math.max(at, Date.now() + timing.resumeMinMs) 
  * @param {object} db
  * @param {object} spec      createGameNamespace 的 spec（snapshot 沒填就什麼都不做）
  * @param {object} games     roomId → 遊戲狀態（與 gameNamespace 共用同一個物件）
- * @param {object} room      { entryOf, roomPlayers, socketsInRoom, onlinePlayerIds, setRoomStatus, pushState }
+ * @param {object} room      { entryOf, roomPlayers, socketsInRoom, onlinePlayerIds, setRoomStatus, pushState, adoptNewer }
  */
 function createGameResume(db, spec, games, room) {
   const { appId, tag, snapshot, newGame, viewFor, disposeGame } = spec;
@@ -24,6 +24,7 @@ function createGameResume(db, spec, games, room) {
   const snapshots = createSnapshots(db, {
     appId, tag,
     hasSockets: roomId => room.socketsInRoom(roomId).length > 0,
+    onConflict: roomId => room.adoptNewer(roomId)?.catch(err => console.error(`[${tag}] 接回較新的進度`, err.message)),
     capture(roomId) {
       const game = games[roomId];
       const info = room.entryOf(roomId)?.room;

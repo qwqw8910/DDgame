@@ -75,7 +75,7 @@ test('當機（來不及存檔）：從最近一次自動存檔接回', async ()
   await until(() => row()?.state.includes('reading'), '自動存檔');
   await server.restart({ flush: false });
   const [c] = await server.joinAll('R1', ['c']);
-  assert.equal(c.last('sm:state').phase, 'reading');
+  await phaseIs(c, 'reading');
   assert.deepEqual(c.last('sm:state').me.book, book);
 });
 
@@ -90,8 +90,24 @@ test('換版交接：先到新伺服器的人，等舊的那台存檔後也換�
   await phaseIs(ps[0], 'act');
   await old.kill();
   const [a] = await server.joinAll('R1', ['a']);
-  assert.equal(a.last('sm:state').phase, 'act');
+  await phaseIs(a, 'act');
+  assert.equal(a.of('sm:state')[0].phase, 'act', '不會先看到舊的進度');
   await phaseIs(e, 'act');
+});
+
+test('換版交接：新的那台有存檔在排隊，不會蓋掉舊的那台關機前存的進度', async () => {
+  const ps = await reading();
+  await until(() => row()?.state.includes('reading'), '自動存檔');
+  const old = await server.deploy();
+  snapshot.saveDelayMs = 400; // 新的那台等舊的關機後才輪到存檔
+  const [e] = await server.joinAll('R1', ['e']);
+  await phaseIs(e, 'reading');
+  ps.forEach(ready);
+  await phaseIs(ps[0], 'act');
+  await old.kill();
+  await phaseIs(e, 'act'); // 存檔時發現有更新的進度，不用等別人進房就換過去
+  const [a] = await server.joinAll('R1', ['a']);
+  await phaseIs(a, 'act');
 });
 
 const UNUSABLE = {
@@ -113,7 +129,7 @@ for (const [reason, change] of Object.entries(UNUSABLE)) {
 test('還沒建立存檔資料表：遊戲照常，重啟後回到大廳', async () => {
   const from = db.from.bind(db);
   const error = { code: 'PGRST205', message: 'Could not find the table' };
-  const missing = { select: () => missing, eq: () => missing, update: () => missing, maybeSingle: async () => ({ data: null, error }), upsert: async () => ({ error }), then: (res, rej) => Promise.resolve({ error }).then(res, rej) };
+  const missing = { select: () => missing, eq: () => missing, update: () => missing, maybeSingle: async () => ({ data: null, error }), upsert: async () => ({ error }), insert: async () => ({ error }), then: (res, rej) => Promise.resolve({ error }).then(res, rej) };
   db.from = table => (table === 'game_snapshots' ? missing : from(table));
   await reading();
   await server.restart();

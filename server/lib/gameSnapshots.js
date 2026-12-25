@@ -9,8 +9,9 @@
 //
 //  - state 存 JSON 字串而不是 jsonb：jsonb 會重排欄位順序，字串原樣存取
 //  - 內容沒變就不寫；同一房間的寫入依序進行，不會被較慢的舊寫入蓋掉
-//  - 部署時新舊伺服器會短暫並存（見 room/restore.js）：有人連線的那台可以直接寫；
-//    房裡已經沒人的那台，只有存檔仍是自己寫的才更新，避免舊計時器蓋掉新進度
+//  - 部署時新舊伺服器會短暫並存（見 room/restore.js），大部分人還在舊的那台，以它為準：
+//    剛啟動的伺服器、或房裡已經沒人的那台，只有存檔仍是自己上次看到的那一份才寫入；
+//    別台已經存了新的就不蓋掉，改成接回那一份（onConflict）
 // ================================================================
 
 const crypto = require('crypto');
@@ -38,15 +39,19 @@ const dropTimers = (_key, v) => (v && typeof v === 'object' && typeof v.hasRef =
  * @param {string} spec.tag       log 前綴
  * @param {(roomId: string) => object|null} spec.capture   要存的內容；沒有遊戲回 null
  * @param {(roomId: string) => boolean} spec.hasSockets    房裡現在有沒有人連著
+ * @param {(roomId: string) => void} [spec.onConflict]     要存檔時發現別台伺服器存了更新的進度
  */
-function createSnapshots(db, { appId, tag, capture, hasSockets }) {
+function createSnapshots(db, { appId, tag, capture, hasSockets, onConflict = () => {} }) {
   const instance = crypto.randomUUID(); // 這次啟動的識別，用來分辨存檔是誰寫的
   const startedAt = Date.now();
-  const rooms = new Map(); // roomId → { timer, queue, last, savedAt }
+  const rooms = new Map(); // roomId → { timer, queue, last, seen }；seen = 資料庫裡那一份是誰、何時寫的
   let enabled = true;
 
+  const inHandover = () => Date.now() - startedAt <= timing.handoverMs;
+  const versionOf = row => ({ instance: row.instance, saved_at: row.saved_at });
+
   function recordOf(roomId) {
-    if (!rooms.has(roomId)) rooms.set(roomId, { timer: null, queue: Promise.resolve(), last: null, savedAt: 0 });
+    if (!rooms.has(roomId)) rooms.set(roomId, { timer: null, queue: Promise.resolve(), last: null, seen: null });
     return rooms.get(roomId);
   }
 
@@ -56,7 +61,22 @@ function createSnapshots(db, { appId, tag, capture, hasSockets }) {
     enabled = false;
   }
 
-  async function write(roomId, rec) {
+  // 只在資料庫裡仍是 seen 那一份時才寫入；回傳 { error } 或 { skipped: true }
+  async function writeIfUnchanged(roomId, rec, row, connected) {
+    if (rec.seen) {
+      const { data, error } = await db.from(TABLE).update(row)
+        .eq('room_id', roomId).eq('instance', rec.seen.instance).eq('saved_at', rec.seen.saved_at).select('room_id');
+      if (error || data.length) return { error };
+    }
+    if (!connected) return { skipped: true };
+    const { error } = await db.from(TABLE).insert(row); // 還沒有存檔
+    if (error?.code !== '23505') return { error };
+    onConflict(roomId);
+    return { skipped: true };
+  }
+
+  // force：關機前的最後一次，房裡還有人就一定要寫進去
+  async function write(roomId, rec, force) {
     try {
       const connected = hasSockets(roomId);
       const snap = enabled && capture(roomId);
@@ -65,22 +85,23 @@ function createSnapshots(db, { appId, tag, capture, hasSockets }) {
       if (state === rec.last) return;
 
       const row = { room_id: roomId, app_id: appId, instance, saved_at: Date.now(), state };
-      const { error } = connected
+      const { error, skipped } = connected && (force || !inHandover())
         ? await db.from(TABLE).upsert(row, { onConflict: 'room_id' })
-        : await db.from(TABLE).update(row).eq('room_id', roomId).eq('instance', instance);
+        : await writeIfUnchanged(roomId, rec, row, connected);
       if (error) return report('存檔失敗', error);
+      if (skipped) return;
       rec.last = state;
-      rec.savedAt = row.saved_at;
+      rec.seen = versionOf(row);
     } catch (err) {
       report('存檔失敗', err);
     }
   }
 
-  function save(roomId) {
+  function save(roomId, force = false) {
     const rec = recordOf(roomId);
     clearTimeout(rec.timer);
     rec.timer = null;
-    rec.queue = rec.queue.then(() => write(roomId, rec));
+    rec.queue = rec.queue.then(() => write(roomId, rec, force));
     return rec.queue;
   }
 
@@ -97,26 +118,35 @@ function createSnapshots(db, { appId, tag, capture, hasSockets }) {
     if (!enabled) return null;
     const { data, error } = await db.from(TABLE).select('*').eq('room_id', roomId).maybeSingle();
     if (error) { report('讀取存檔失敗', error); return null; }
-    if (!data || data.app_id !== appId || Date.now() - data.saved_at > timing.maxAgeMs) return null;
     return data;
+  }
+
+  // 記下看過這一份，並取出內容；別的遊戲的、過期的回 null
+  function open(roomId, row) {
+    recordOf(roomId).seen = versionOf(row);
+    const usable = row.app_id === appId && Date.now() - row.saved_at <= timing.maxAgeMs;
+    return usable ? JSON.parse(row.state) : null;
   }
 
   // 房間從 DB 載入時
   async function load(roomId) {
     const row = await read(roomId);
-    if (!row) return null;
-    recordOf(roomId).savedAt = row.saved_at;
-    return JSON.parse(row.state);
+    return row ? open(roomId, row) : null;
   }
 
-  // 房間已在記憶體：剛啟動的這段時間內，如果舊伺服器存了更新的進度就回傳它
+  // 房間已在記憶體：剛啟動的這段時間內，如果舊伺服器存了還沒看過的進度就回傳它
   async function loadNewer(roomId) {
-    if (Date.now() - startedAt > timing.handoverMs) return null;
+    if (!inHandover()) return null;
     const row = await read(roomId);
+    if (!row) return null;
     const rec = recordOf(roomId);
-    if (!row || row.instance === instance || row.saved_at <= rec.savedAt) return null;
-    rec.savedAt = row.saved_at;
-    return JSON.parse(row.state);
+    const { seen } = rec;
+    if (row.instance === instance) { // 自己寫的（可能寫入成功但沒收到回應）：之後接著這一份存
+      rec.seen = versionOf(row);
+      return null;
+    }
+    if (seen && seen.instance === row.instance && seen.saved_at === row.saved_at) return null;
+    return open(roomId, row);
   }
 
   // 房間結束
@@ -133,7 +163,7 @@ function createSnapshots(db, { appId, tag, capture, hasSockets }) {
   async function flush() {
     await Promise.all([...rooms].map(([roomId, rec]) => {
       if (hasSockets(roomId)) rec.last = null; // 大家還在這台：就算內容沒變也重寫，確定這份是最新的
-      return save(roomId);
+      return save(roomId, true);
     }));
     enabled = false;
   }

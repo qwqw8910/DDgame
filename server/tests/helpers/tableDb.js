@@ -23,7 +23,8 @@ function makeTableDb(seed = {}) {
 
     function exec() {
       if (op === 'insert') {
-        if (payload.id !== undefined && rows.some(r => r.id === payload.id)) {
+        const key = name === 'game_snapshots' ? 'room_id' : 'id'; // 主鍵
+        if (payload[key] !== undefined && rows.some(r => r[key] === payload[key])) {
           return { data: null, error: { code: '23505', message: 'duplicate key value' } };
         }
         return { data: [add(payload)], error: null };

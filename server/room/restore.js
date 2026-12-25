@@ -54,7 +54,7 @@ function createRestorer({ roomCache, hooks, broadcast, markOffline, isConnected 
     broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: entry.players });
   }
 
-  // 進房前呼叫：房間已經在記憶體裡時，確認沒有更新的進度
+  // 進房前、或存檔時發現別台存了新的（gameSnapshots 的 onConflict）：房間已經在記憶體裡時，換成更新的進度
   function adoptNewer(roomId) {
     if (!hooks.loadNewer || !roomCache.getEntry(roomId)) return undefined;
     adopting[roomId] ??= adopt(roomId).finally(() => { delete adopting[roomId]; });
