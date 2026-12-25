@@ -18,6 +18,8 @@
                 </p>
             </div>
 
+            <PlatesEntry v-if="!hasRoomFromUrl" />
+
             <!-- 暱稱只填一次，開房間與加入房間共用 -->
             <div class="flex max-w-[400px] flex-col gap-3">
                 <label class="flex flex-col gap-1 text-(--gt-muted)">
@@ -67,6 +69,7 @@ import { useToast } from '@/shared/composables/useToast.js'
 import { MIN_PLAYERS, MAX_PLAYERS, NICKNAME_MAX, HERO_IMAGE } from '../data/gems.js'
 import GemGuide from '../components/GemGuide.vue'
 import GemLeaderboard from '../components/GemLeaderboard.vue'
+import PlatesEntry from '../components/plates/PlatesEntry.vue'
 
 const route = useRoute()
 const router = useRouter()

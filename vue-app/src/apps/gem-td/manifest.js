@@ -17,5 +17,6 @@ export default {
   routes: [
     { path: '/gem-td', name: 'gem-td', component: () => import('./pages/GemTdLobbyPage.vue'), meta: { autoUpdate: true } }, // 寶石塔防 入口
     { path: '/gem-td/room', name: 'gem-td-room', component: () => import('./pages/GemTdRoomPage.vue') }, // 寶石塔防 房間
+    { path: '/gem-td/plates', name: 'gem-td-plates', component: () => import('./pages/GemTdPlatesPage.vue') }, // 擺盤模式（單人、離線可玩）
   ],
 }
