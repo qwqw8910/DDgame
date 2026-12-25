@@ -7,7 +7,7 @@
         :class="[active ? style.ring : '', out ? 'opacity-50 grayscale' : '', position ? 'qd-card--four' : '']"
         :aria-current="active ? 'true' : undefined">
         <span aria-hidden="true"
-            class="qd-dot grid size-7 shrink-0 place-items-center rounded-full text-base font-medium leading-none text-canvas"
+            class="qd-dot grid size-7 shrink-0 place-items-center rounded-full text-base font-medium leading-none"
             :class="style.bg">{{ initial }}</span>
         <p class="qd-name m-0 flex min-w-0 items-center gap-1.5 text-base leading-snug text-ink">
             <span class="truncate">{{ name || '等待加入…' }}</span>

@@ -4,46 +4,39 @@
       移動：輪到自己時，伺服器下發的 legalMoves 亮起圓點，點擊即走（前端不重寫跳棋規則）。
       放擋板：切到「放擋板」模式後，滑鼠移動顯示半透明預覽、點擊確認；
               觸控「點一下預覽、再點同一處確認」；鍵盤方向鍵移動預覽、Enter 確認、R 旋轉、W 切換模式。
-      擋板重疊只做樂觀預覽（變灰）；堵死路徑由伺服器裁決，被拒時 denied 會讓該位置閃紅。
+      擋板重疊只做樂觀預覽（改成紅虛線）；堵死路徑由伺服器裁決，被拒時 denied 會讓該位置閃紅加叉號。
     -->
-    <svg ref="svgEl" :viewBox="`0 0 ${BOARD_SIZE} ${BOARD_SIZE}`" role="group"
+    <svg ref="svgEl" :viewBox="`0 0 ${BOARD_SIZE} ${BOARD_SIZE + BOARD_DEPTH}`" role="group"
         :aria-label="`步步為營棋盤，${N} × ${N} 格`"
         class="mx-auto block h-auto w-full max-w-[560px] max-h-[calc(100dvh-24rem)] max-lg:max-h-none select-none touch-manipulation">
-        <!-- 各自的目標邊 -->
-        <rect v-for="g in goalBars" :key="g.seat" v-bind="g.rect" rx="3" :class="g.cls" />
-
-        <!-- 格子 -->
-        <rect v-for="c in cells" :key="c.i" :x="c.x" :y="c.y" :width="CELL" :height="CELL" rx="8"
-            class="fill-fill" />
+        <QdBoardSurface :goals="goals" :active="active" />
 
         <!-- 最後一步 -->
-        <rect v-if="lastWall" v-bind="lastWall.rect" rx="7" :class="lastWall.cls" stroke-width="10" fill="none" />
+        <rect v-if="lastWall" v-bind="lastWall.rect" rx="7" class="stroke-(--qd-light)" stroke-width="12" fill="none" />
         <template v-if="lastMove">
+            <rect :x="lastMove.from.x" :y="lastMove.from.y" :width="CELL" :height="CELL" rx="8" class="fill-(--qd-light) stroke-(--qd-line)" stroke-width="2.5" />
             <rect :x="lastMove.from.x" :y="lastMove.from.y" :width="CELL" :height="CELL" rx="8" :class="lastMove.cls" />
         </template>
 
         <!-- 擋板 -->
-        <rect v-for="w in wallList" :key="w.key" v-bind="w.rect" rx="5" :class="[w.cls, w.fresh ? 'qd-drop' : '']" />
+        <rect v-for="w in wallList" :key="w.key" v-bind="w.rect" rx="5" class="stroke-(--qd-line)" stroke-width="2.5" :class="[w.cls, w.fresh ? 'qd-drop' : '']" />
 
-        <!-- 預覽／被拒的擋板 -->
-        <rect v-if="denyRect" v-bind="denyRect" rx="5" class="fill-danger-ink qd-flash" />
-        <rect v-if="previewRect" v-bind="previewRect.rect" rx="5" :class="previewRect.cls"
-            :stroke-width="candidateOk ? 0 : 2" :stroke-dasharray="candidateOk ? undefined : '5 4'" />
-
-        <!-- 棋子 -->
-        <g v-for="p in pawnList" :key="p.seat" class="qd-pawn" :style="{ transform: `translate(${p.x}px, ${p.y}px)` }">
-            <circle :cx="CELL / 2" :cy="CELL / 2" r="21" :class="p.fillCls" />
-            <circle v-if="p.last" :cx="CELL / 2" :cy="CELL / 2" r="26" fill="none" stroke-width="4" :class="p.glowCls" />
-            <text :x="CELL / 2" :y="CELL / 2" text-anchor="middle" dominant-baseline="central" font-size="24"
-                :class="['font-display', p.textCls]" aria-hidden="true">{{ p.initial }}</text>
+        <!-- 預覽（虛線框）／被拒的擋板（閃紅加叉號）：紅色玩家的擋板也是紅的，不能只靠顏色分辨 -->
+        <rect v-if="previewRect" v-bind="previewRect.rect" rx="5" :class="previewRect.cls" stroke-width="3.5" stroke-dasharray="8 5" />
+        <g v-if="denyRect" class="qd-flash" stroke-linecap="round">
+            <rect v-bind="denyRect" rx="5" class="fill-(--qd-deny) stroke-(--qd-light)" stroke-width="10" paint-order="stroke" />
+            <path :d="denyCross" class="stroke-(--qd-light)" stroke-width="15" />
+            <path :d="denyCross" class="stroke-(--qd-deny)" stroke-width="7" />
         </g>
+
+        <QdPawn v-for="p in pawnList" :key="p.seat" v-bind="p" />
 
         <!-- 合法落點（移動模式） -->
         <g v-for="m in moveTargets" :key="m.i" class="qd-target" role="button" tabindex="0"
             :aria-label="`走到第 ${m.r + 1} 排第 ${m.c + 1} 格`"
             @click="pickMove(m.i)" @keydown.enter.prevent="pickMove(m.i)" @keydown.space.prevent="pickMove(m.i)">
-            <rect :x="m.x" :y="m.y" :width="CELL" :height="CELL" rx="8" fill="transparent" class="qd-target-hit" />
-            <circle :cx="m.x + CELL / 2" :cy="m.y + CELL / 2" r="11" :class="myStyle.dot" />
+            <rect :x="m.x" :y="m.y" :width="CELL" :height="CELL" rx="8" class="qd-target-hit" />
+            <circle :cx="m.x + CELL / 2" :cy="m.y + CELL / 2" r="12" :class="myStyle.fill" class="stroke-(--qd-line)" stroke-width="3" />
         </g>
 
         <!-- 放擋板模式：整張盤面吃指標事件 -->
@@ -55,8 +48,10 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { confirmState } from '@/shared/composables/useConfirm.js'
+import QdBoardSurface from './QdBoardSurface.vue'
+import QdPawn from './QdPawn.vue'
 import {
-    N, W, CELL, BOARD_SIZE, SEAT_STYLES, cellPos, cellOf, wallRect, nearestWall, goalBar, wallOverlaps,
+    N, W, CELL, BOARD_SIZE, BOARD_DEPTH, SEAT_STYLES, cellPos, cellOf, wallRect, nearestWall, wallOverlaps,
 } from '../data/constants.js'
 
 const props = defineProps({
@@ -90,12 +85,6 @@ const seatStyle = seat => SEAT_STYLES[seat] ?? SEAT_STYLES[0]
 const myStyle = computed(() => seatStyle(props.mySeat))
 const wallMode = computed(() => props.canMove && props.mode === 'wall')
 
-const cells = computed(() => Array.from({ length: N * N }, (_, i) => ({ i, ...cellPos(Math.floor(i / N), i % N) })))
-
-const goalBars = computed(() => props.goals
-    .map((side, seat) => ({ seat, rect: goalBar(side), cls: seatStyle(seat).dot }))
-    .filter(g => props.active[g.seat] !== false))
-
 const wallList = computed(() => {
     const out = []
     const lw = props.last?.type === 'wall' ? props.last.wall : null
@@ -118,7 +107,7 @@ const wallList = computed(() => {
 const lastWall = computed(() => {
     const l = props.last
     if (l?.type !== 'wall') return null
-    return { rect: wallRect(l.wall.o, l.wall.r, l.wall.c), cls: seatStyle(l.seat).glow }
+    return { rect: wallRect(l.wall.o, l.wall.r, l.wall.c) }
 })
 const lastMove = computed(() => {
     const l = props.last
@@ -127,16 +116,11 @@ const lastMove = computed(() => {
     return { from: cellPos(f.r, f.c), cls: seatStyle(l.seat).soft }
 })
 
-const pawnList = computed(() => props.pawns.map((p, seat) => {
-    if (!p) return null
-    const pos = cellPos(p.r, p.c)
-    const st = seatStyle(seat)
-    return {
-        seat, x: pos.x, y: pos.y, fillCls: st.fill, textCls: st.text, glowCls: st.glow,
-        initial: props.initials[seat] ?? '',
-        last: props.last?.type === 'move' && props.last.seat === seat,
-    }
-}).filter(Boolean))
+const pawnList = computed(() => props.pawns.map((p, seat) => (p && {
+    seat, ...cellPos(p.r, p.c),
+    initial: props.initials[seat] ?? '',
+    last: props.last?.type === 'move' && props.last.seat === seat,
+})).filter(Boolean))
 
 const moveTargets = computed(() => {
     if (!props.canMove || props.mode !== 'move') return []
@@ -158,10 +142,15 @@ const previewRect = computed(() => {
     if (!w) return null
     return {
         rect: wallRect(props.orient, w.r, w.c),
-        cls: candidateOk.value ? `${myStyle.value.fill} opacity-70` : 'fill-transparent stroke-danger-ink',
+        cls: candidateOk.value ? `${myStyle.value.fill} stroke-(--qd-light) opacity-85` : 'fill-(--qd-light)/85 stroke-(--qd-deny)',
     }
 })
 const denyRect = computed(() => (props.denied ? wallRect(props.denied.o, props.denied.r, props.denied.c) : null))
+// 被拒擋板正中央的叉號
+const denyCross = computed(() => {
+    const { x, y, width, height } = denyRect.value
+    return `M${x + width / 2 - 13} ${y + height / 2 - 13}l26 26m0 -26l-26 26`
+})
 
 // 指標位置 → 棋盤座標 → 最近的擋板交點
 function wallAt(e) {
@@ -259,18 +248,17 @@ watch([() => props.mode, () => props.orient, () => props.canMove, () => props.la
 </script>
 
 <style scoped>
-.qd-pawn { transition: transform 180ms var(--ease-soft); }
 .qd-target { outline: none; cursor: pointer; }
-.qd-target:hover .qd-target-hit { fill: var(--color-hairline); }
-.qd-target:focus-visible .qd-target-hit { stroke: var(--color-brand); stroke-width: 3; }
+.qd-target-hit { fill: var(--qd-light); fill-opacity: 0.55; }
+.qd-target:hover .qd-target-hit { fill-opacity: 1; }
+.qd-target:focus-visible .qd-target-hit { fill-opacity: 1; stroke: var(--qd-line); stroke-width: 6; }
 
 /* 擋板落下：從放大淡入到定位；被拒：紅色閃一下。只動 transform / opacity */
 .qd-drop { transform-box: fill-box; transform-origin: center; animation: qd-drop 240ms var(--ease-soft) both; }
 @keyframes qd-drop { from { transform: scale(1.35); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .qd-flash { animation: qd-flash 900ms ease-out both; }
-@keyframes qd-flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+@keyframes qd-flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-    .qd-pawn { transition: none; }
     .qd-drop { animation: none; }
 }
 </style>

@@ -1,0 +1,24 @@
+/* 步步為營的遊戲內容色：取自首頁封面（木頭棋盤與四個小人）。
+   棋盤在深淺兩種主題都是同一塊木頭，所以不跟著主題 token 換；
+   只有畫在介面底色上的玩家卡外框，淺色主題要用深一點的黃與綠才看得清楚。
+   --qd-line 與 docs/assets/quoridor-source/process.py 的 LINE 是同一個值。 */
+:root {
+  --qd-red: #E45040;
+  --qd-blue: #3B7DD2;
+  --qd-yellow: #FACC38;
+  --qd-green: #5CB04A;
+  --qd-ring-yellow: #FACC38;
+  --qd-ring-green: #5CB04A;
+
+  --qd-line: #4A2614;      /* 所有東西的深咖啡描邊 */
+  --qd-wood: #F0C88A;      /* 格子（木紋圖還沒載入時的底色） */
+  --qd-frame: #DEA256;     /* 外框 */
+  --qd-side: #AE753E;      /* 棋盤側面的厚度 */
+  --qd-groove: #B0713A;    /* 溝槽 */
+  --qd-light: #FFF8E1;     /* 光暈、亮起的格子 */
+  --qd-deny: #C4161C;      /* 不能放的擋板 */
+}
+[data-theme="light"] {
+  --qd-ring-yellow: #A8740A;
+  --qd-ring-green: #3F8A30;
+}
