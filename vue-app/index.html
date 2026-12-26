@@ -17,6 +17,8 @@
       (function(){
         var t = localStorage.getItem('theme');
         if (t === 'light') document.documentElement.setAttribute('data-theme','light');
+        // 裝了 PWA 時，點邀請連結（/DDgame/i/<id>/#…）會直接拿到這一頁：把網址換回首頁，# 後面照舊
+        if (location.pathname.indexOf('/DDgame/i/') === 0) history.replaceState(null, '', '/DDgame/' + location.hash);
       })();
     </script>
   </head>

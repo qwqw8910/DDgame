@@ -8,7 +8,7 @@
                 class="z-50 flex max-h-(--reka-popover-content-available-height) w-[min(18rem,calc(100vw-24px))] flex-col gap-1 overflow-y-auto rounded-tile bg-raised p-1.5 font-text text-ink shadow-[0_8px_30px_rgb(0_0_0/0.45)] ring-1 ring-hairline outline-none"
                 @close-auto-focus="onCloseFocus">
                 <button type="button" :class="itemCls" @click="pick('invite')">
-                    <RoomIcon name="link" /><span class="flex-1">複製邀請連結</span>
+                    <RoomIcon name="link" /><span class="flex-1">邀請朋友</span>
                     <span class="font-mono text-sm tracking-[0.12em] text-ink-muted"><span class="sr-only">房號 </span>{{ roomId }}</span>
                 </button>
                 <button type="button" :class="itemCls" @click="pick('guide')"><RoomIcon name="book" />規則說明</button>

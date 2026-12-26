@@ -7,7 +7,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="月夜村莊" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #actions="{ btnClass }">
                 <WolfSoundPanel :btn-class="btnClass" />
                 <button type="button" :class="btnClass" aria-label="規則說明" title="規則說明" @click="showGuide = true">
@@ -56,7 +56,7 @@
                 :min-players="1" :max-players="roomState.room.max_players" start-label="開始遊戲" :start-blocker="startBlocker"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
                 :players-count="`${totalPlayers} 人${view.bots.length ? `（含 ${view.bots.length} 個機器人）` : ''}`"
-                @invite="copyLink" @start="startGame" @join="upgradeFromSpectator">
+                @invite="invite" @start="startGame" @join="upgradeFromSpectator">
                 <template #player-prefix="{ player }">
                     <span v-if="view.looks?.[player.id]" class="size-3 shrink-0 rounded-full ring-1 ring-black/30"
                         :style="{ background: COLOR_HEX[view.looks[player.id].color] }" aria-hidden="true"></span>
@@ -176,6 +176,7 @@
         <div v-if="edgeFlash" class="pointer-events-none fixed inset-0 z-[60] animate-pulse shadow-[inset_0_0_0_6px_var(--color-lemon),inset_0_0_80px_var(--color-lemon)] motion-reduce:animate-none" aria-hidden="true"></div>
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -206,6 +207,7 @@ import WolfPlayBar from '../components/WolfPlayBar.vue'
 import WolfGhostPanel from '../components/WolfGhostPanel.vue'
 import WolfResultBanner from '../components/WolfResultBanner.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import WolfMyIdentity from '../components/WolfMyIdentity.vue'
@@ -259,7 +261,7 @@ const voice = useWwVoice()
 const { view, phase, me, myId, isNight, iWon, mateIds, votedIds, seatById, seatLabel, isSpeaker } = useWwView({ state, roomState })
 
 // ── 進房、離開 ────────────────────────────────────────────────────
-const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(api, {
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(api, {
     lobbyRoute: 'werewolf', roomRoute: 'werewolf-room', maxFromUrl: true, noticeMs: 4500,
     confirmLeave() {
         const inGame = phase.value !== 'lobby' && phase.value !== 'finished' && !!me.value

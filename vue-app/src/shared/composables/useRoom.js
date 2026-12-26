@@ -316,19 +316,6 @@ export function useRoom(socket, callbacks = {}) {
     socket.emit(ROOM_EVENTS.TRANSFER_HOST, { targetPlayerId })
   }
 
-  /** 產生邀請連結（遊戲路由由呼叫方提供；param 是房號的網址參數名稱） */
-  // 回傳 Promise<boolean>：true = 已寫入剪貼簿；false = 瀏覽器擋下（非 https、權限拒絕），呼叫端應提示手動複製
-  async function copyInviteLink(routePath, param = 'room') {
-    const base = window.location.href.split('#')[0]
-    const link = `${base}#${routePath}?${param}=${roomState.roomId}`
-    try {
-      await navigator.clipboard.writeText(link)
-      return true
-    } catch {
-      return false
-    }
-  }
-
   const api = {
     roomState: readonly(roomState),
     createRoom,
@@ -339,7 +326,6 @@ export function useRoom(socket, callbacks = {}) {
     setReady,
     kickPlayer,
     transferHost,
-    copyInviteLink,
     dispose,
     ROOM_EVENTS,
   }

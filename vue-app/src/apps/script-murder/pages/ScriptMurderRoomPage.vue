@@ -3,7 +3,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="劇本殺" :room-id="roomState.roomId" :progress="desktopGame ? '' : progressText(view)" :wide="desktopGame || desktopReveal"
-            :show-theme="false" :show-invite="wideHeader" @leave="entry.leave" @invite="entry.copyLink">
+            :show-theme="false" :show-invite="wideHeader" @leave="entry.leave" @invite="entry.invite">
             <!-- 電腦版：目前階段與提示放在左上角（手機版是內容區最上面那張卡） -->
             <template v-if="desktopGame" #info>
                 <SmStageBar layout="info" v-bind="stage" />
@@ -20,7 +20,7 @@
             <!-- 手機放不下全部按鈕：收進「更多」 -->
             <template v-if="!wideHeader" #end="{ btnClass }">
                 <SmHeaderMenu :btn-class="btnClass" :room-id="roomState.roomId" :has-prologue="hasPrologue"
-                    @invite="entry.copyLink" @prologue="showPrologue = true" @guide="showGuide = true" />
+                    @invite="entry.invite" @prologue="showPrologue = true" @guide="showGuide = true" />
             </template>
         </RoomHeader>
 
@@ -55,7 +55,7 @@
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin" @join="game.upgradeFromSpectator" />
 
             <!-- ═════════ 大廳 ═════════ -->
-            <SmLobby v-if="phase === 'lobby'" class="flex-1" :view="view" :room="roomState" :game="game" :my-id="myId" @invite="entry.copyLink" />
+            <SmLobby v-if="phase === 'lobby'" class="flex-1" :view="view" :room="roomState" :game="game" :my-id="myId" @invite="entry.invite" />
 
             <!-- ═════════ 真相 ═════════ -->
             <SmReveal v-else-if="phase === 'reveal'" :key="view.gameNo" :view="view" :is-host="roomState.isHost" :my-id="myId"
@@ -84,6 +84,7 @@
         </main>
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -94,6 +95,7 @@ import { ref, computed, watch, provide } from 'vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'

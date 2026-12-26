@@ -33,6 +33,8 @@ DDgame/                            ← 專案根目錄（GitHub: qwqw8910/DDgame
 
 ## Vue 前端結構（`vue-app/src/`）
 
+`src/` 之外，`vue-app/build/` 放建置用的程式：`invitePages.js`（Vite 外掛，替每個 App 產生連結預覽頁 `dist/i/<id>/`）、`shareImages.js`（用封面原圖產生預覽圖 `public/share/<id>.jpg`）。
+
 ### 現行結構（2026-09 完成遷移）
 
 Portal 也是一個 app（`apps/portal/`），與其他工具一致，不再另外獨立於 `apps/` 之外——單一模式比「apps/ 用一種規則、portal/ 用另一種」更好維護。
@@ -84,6 +86,7 @@ vue-app/src/
 ├── shared/                        ← 跨 App 共用邏輯（被 2 個以上 App 使用才放這裡）
 │   ├── api/config.js              ← 後端 URL 等共用設定（讀 VITE_* 環境變數）
 │   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
+│   ├── data/shareLink.js          ← 要貼給別人的連結一律用這個產生（貼到 LINE、Discord 才有遊戲名稱與封面）
 │   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱
 │   ├── composables/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
@@ -92,14 +95,17 @@ vue-app/src/
 │   │   ├── createSfxEngine.js     ← Web Audio 合成音效引擎：偏好、解鎖、tone/noise/chord、震動
 │   │   ├── createSoundscape.js    ← 音效＋環境音兩個頻道（只要短音效就用 createSfxEngine）
 │   │   ├── createForcedTheme.js   ← App 固定用自己的主題，離開時還原
-│   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、複製連結、離開
+│   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、邀請朋友、離開
 │   │   ├── useToast.js、useTheme.js ← toast（搭配 AppToast.vue）、深淺色切換
+│   │   ├── useInvite.js           ← 打開邀請視窗（搭配 InviteDialog.vue：QR Code、系統分享、複製連結）
+│   │   ├── watchSlowStart.js      ← 後端休眠、連線等太久時換掉載入文字（createGameClient 已接上）
 │   │   ├── useDismiss.js          ← 選單、設定面板：點外面或按 Esc 關閉
 │   │   ├── useMediaQuery.js、useNow.js ← 畫面寬度條件、倒數時鐘
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
 │       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）…
 │       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
+│       ├── InviteDialog.vue       ← 邀請朋友視窗；房間頁都要放一個（固定淺色的 App 加 light）
 │       ├── GameGuideModal.vue / GameGuideSection.vue ← 遊戲說明
 │       └── PwaPrompt.vue          ← PWA 更新提示 / 安裝按鈕
 │
@@ -227,12 +233,14 @@ export default {
 }
 ```
 
+封面：原圖（1536×1024 WebP）放 `docs/assets/portal-covers/<id>.webp`，縮成 768×512 放 `vue-app/src/assets/portal-covers/<id>.webp`，再到 `vue-app/` 執行 `npm run generate-share-images` 產生連結預覽圖。沒有封面會用預設圖。
+
 ### Step 3：多人遊戲接上共用框架
 
 - 前端：`useMyNewApp()` 用 `shared/composables/createGameClient.js`，只列出遊戲動作（`emit('move', {...})` 會自動補前綴與 roomId）
 - 資料不是「一局遊戲」的房間制 App（例：分帳）改用 `shared/composables/createGameSocket.js`，自己註冊事件
 - 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
-- 房間頁：進房、暱稱、toast、離開用 `shared/composables/useRoomEntry.js`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
+- 房間頁：進房、暱稱、toast、邀請、離開用 `shared/composables/useRoomEntry.js`，並放一個 `<InviteDialog />`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
 - 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表；需要環境音用 `createSoundscape.js`
 
 ### Step 4：開發完成後將 status 改為 `'beta'`（測試中）或 `'live'`
@@ -395,4 +403,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-12-25 — 甜點守衛戰新增擺盤模式（`/gem-td/plates`、`server/gem-td/plates/`、`@gt-plates`）。*
+*最後更新：2026-12-27 — 邀請連結有預覽圖與標題，邀請視窗加上 QR Code 與系統分享（`vue-app/build/`、`shareLink.js`、`InviteDialog.vue`）。*

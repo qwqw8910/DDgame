@@ -4,7 +4,7 @@
         <div>
             <h1 class="m-0 font-sans text-3xl font-bold text-(--gt-ink)">等待玩家</h1>
             <p class="mt-2 mb-0 select-all text-3xl font-bold tabular-nums text-(--gt-accent-ink)" aria-label="房號">{{ roomState.roomId }}</p>
-            <button class="gt-btn mt-3 w-full sm:w-auto" :class="copied && 'gt-btn--on'" @click="emit('copy')">{{ copied ? '已複製 ✓' : '複製邀請連結' }}</button>
+            <button class="gt-btn mt-3 w-full sm:w-auto" @click="emit('invite')">邀請朋友</button>
         </div>
 
         <ul class="m-0 flex list-none flex-col gap-2 p-0">
@@ -115,9 +115,8 @@ const props = defineProps({
     roomState: { type: Object, required: true },
     catalog: { type: Object, default: null },
     isPhone: { type: Boolean, default: false },
-    copied: { type: Boolean, default: false },   // 邀請連結剛複製（按鈕顯示 ✓）
 })
-const emit = defineEmits(['copy', 'set-options', 'start', 'join'])
+const emit = defineEmits(['invite', 'set-options', 'start', 'join'])
 
 // 合作迷宮：人數限制由伺服器型錄提供
 const coop = computed(() => props.view.options?.mode === 'coop')

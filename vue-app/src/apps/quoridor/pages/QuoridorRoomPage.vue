@@ -3,7 +3,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="步步為營" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #actions="{ btnClass }">
                 <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
@@ -36,7 +36,7 @@
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
                 :min-players="opts.players" :max-players="opts.players"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-                @invite="copyLink" @start="start" @join="upgradeFromSpectator">
+                @invite="invite" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
                     <p :id="playersLabelId" class="m-0 mb-2 text-base text-ink-muted">人數</p>
                     <ToggleGroupRoot type="single" :model-value="String(opts.players)" :disabled="!roomState.isHost" :loop="false"
@@ -132,6 +132,7 @@
         </main>
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -155,6 +156,7 @@ import { WALLS_BY_PLAYERS, PLAYER_CHOICES, SEAT_POSITION, TURN_ORDER_4, preloadA
 import '../styles/quoridor.css'
 import AppToast from '@/shared/components/AppToast.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 
@@ -208,7 +210,7 @@ const myWalls = computed(() => view.value?.wallsLeft?.[view.value.mySeat] ?? 0)
 
 // ── 進房、離開、確認 ──────────────────────────────────────────────
 const confirm = useConfirm()
-const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(game, {
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(game, {
     lobbyRoute: 'quoridor', roomRoute: 'quoridor-room',
     confirmLeave() {
         // 已退場的人離開不影響對局，不用問

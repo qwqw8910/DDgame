@@ -4,7 +4,7 @@
 
         <!-- 共用房間頂列；別館專屬按鈕（音效、故事、角色、備忘）放在 #actions -->
         <RoomHeader title="山中別館" :room-id="roomState.roomId" :progress="inGame ? phaseLabel : ''"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #actions="{ btnClass }">
                 <LodgeSoundPanel :btn-class="btnClass" />
                 <button type="button" :class="btnClass" title="故事背景" aria-label="故事背景" @click="openGuide('story')">📜</button>
@@ -57,7 +57,7 @@
             <!-- ═════════════ 大廳 ═════════════ -->
             <LodgeLobbyPanel v-if="phase === 'lobby'" :view="view" :room-state="roomState"
                 :need-players="needPlayers" :player-limit="playerLimit" :pending="pending"
-                @copy-link="copyLink" @settings="setSettings" @start="guard(startGame)" />
+                @invite="invite" @settings="setSettings" @start="guard(startGame)" />
 
             <!-- ═════════════ 牌局進行中 / 結算 ═════════════ -->
             <template v-else>
@@ -161,6 +161,7 @@
         <LodgeNotes v-if="canTakeNotes" v-model:open="showNotes" v-model:notes="notes" />
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -174,6 +175,7 @@ import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
@@ -204,7 +206,7 @@ const api = useMountainLodge()
 const { state, roomState, setSettings, startGame, kickPlayer, transferHost, upgradeFromSpectator } = api
 
 // ── 進房、離開 ────────────────────────────────────────────────────
-const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(api, {
+const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(api, {
     lobbyRoute: 'mountain-lodge', roomRoute: 'mountain-lodge-room', maxFromUrl: true, noticeMs: 4500,
     confirmLeave() {
         const playing = phase.value !== 'lobby' && phase.value !== 'result' && !!view.value?.me

@@ -30,7 +30,7 @@
 
             <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
                 <slot name="actions" :btn-class="btnClass" />
-                <button v-if="showInvite" type="button" :class="btnClass" aria-label="複製邀請連結" title="複製邀請連結" @click="emit('invite')">
+                <button v-if="showInvite" type="button" :class="btnClass" aria-label="邀請朋友" title="邀請朋友" @click="emit('invite')">
                     <RoomIcon name="link" />
                 </button>
                 <slot name="players" :btn-class="btnClass" />

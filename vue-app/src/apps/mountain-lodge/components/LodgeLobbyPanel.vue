@@ -7,7 +7,7 @@
 
         <div class="flex items-center justify-center gap-3">
             <div class="font-mono text-[28px] font-bold tracking-[6px] text-neon-purple-light">{{ roomState.roomId }}</div>
-            <button class="header-icon-btn text-lg" title="複製邀請連結" aria-label="複製邀請連結" @click="$emit('copy-link')">🔗</button>
+            <button class="header-icon-btn text-lg" title="邀請朋友" aria-label="邀請朋友" @click="$emit('invite')">🔗</button>
         </div>
 
         <!-- 玩家列表 -->
@@ -75,7 +75,7 @@ import { LEVEL_CHOICES, LEVEL_PLAYERS, DISCUSSION_CHOICES, REVEAL_SECONDS } from
 const props = defineProps({
     view: Object, roomState: Object, needPlayers: Number, playerLimit: Number, pending: Boolean,
 })
-defineEmits(['copy-link', 'settings', 'start'])
+defineEmits(['invite', 'settings', 'start'])
 
 const count = computed(() => props.roomState.players.length)
 

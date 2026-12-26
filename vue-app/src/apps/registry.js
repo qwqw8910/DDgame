@@ -15,7 +15,7 @@
 //    name        顯示用名稱
 //    tagline     卡片副標題（15 字以內）
 //    description 卡片說明文字（30 字以內）
-//    emoji       工具 emoji（首頁改用封面插畫：放 src/assets/portal-covers/<id>.webp（768×512）；沒放的會顯示 default.webp）
+//    emoji       工具 emoji（首頁改用封面插畫：放 src/assets/portal-covers/<id>.webp（768×512）；沒放的會顯示 default.webp；連結預覽圖另外用 npm run generate-share-images 產生）
 //    color       （已停用）舊版卡片主題色；保留欄位以免其他地方引用
 //    route       vue-router 內部路由（優先使用）
 //    externalUrl 外部連結（null = 使用 route）

@@ -25,7 +25,7 @@
             <MemberCard v-for="m in visibleMembers" :key="m.id" :member="m" :is-me="m.id === bill.meMemberId"
                 :can-manage="isHost && m.id !== bill.meMemberId && !m.leftAt"
                 :can-invite="m.isVirtual && !m.leftAt && m.id !== bill.meMemberId"
-                @transfer="emit('transfer', m)" @kick="emit('kick', m)" @copy-link="emit('copy-link', m)" />
+                @transfer="emit('transfer', m)" @kick="emit('kick', m)" @invite="emit('invite', m)" />
         </div>
     </section>
 </template>
@@ -40,7 +40,7 @@ const props = defineProps({
     bill: { type: Object, required: true },
     isHost: { type: Boolean, default: false },
 })
-const emit = defineEmits(['add', 'transfer', 'kick', 'copy-link'])
+const emit = defineEmits(['add', 'transfer', 'kick', 'invite'])
 
 const search = ref('')
 const showLeft = ref(false)

@@ -5,7 +5,7 @@
 
         <CsRoomHeader :room-state="roomState" :max-players="maxPlayers" :in-game="isGamePhase" @home="entry.goHome"
             @kick="handleKick" @transfer-host="handleTransferHost" @guide="showGuide = true"
-            @copy-link="handleCopyLink" @restart="asking = 'restart'" @exit="asking = 'exit'" />
+            @invite="invite" @restart="asking = 'restart'" @exit="asking = 'exit'" />
 
         <!-- Loading -->
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -35,7 +35,7 @@
             <CsWaitingPanel v-if="state.status === 'waiting'" :room-id="roomState.roomId" :players="playersWithRoles"
                 :my-player-id="roomState.myPlayerId" :host-id="roomState.room.host_player_id"
                 :is-host="roomState.isHost" :min-players="MIN_PLAYERS_REQUIRED"
-                :max-players="maxPlayers" @copy-link="handleCopyLink" @start="handleStart" />
+                :max-players="maxPlayers" @invite="invite" @start="handleStart" />
 
             <CsGameBoard v-else-if="isGamePhase" :game="game" :phase="phase" :inputs="inputs" :hints="hints"
                 @next="handleNextTurn" />
@@ -57,6 +57,7 @@
         </div>
 
         <AppToast :toast="toast" />
+        <InviteDialog />
 
         <CsPhaseBanner :flash="phaseFlash" />
         <CsResultOverlay :card="resultCard" />
@@ -76,7 +77,9 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useGameGuide } from '@/shared/composables/useGameGuide.js'
+import { openInvite } from '@/shared/composables/useInvite.js'
 import { useToast } from '@/shared/composables/useToast.js'
 import CharacterStormGuideModal from '../components/CharacterStormGuideModal.vue'
 import CsConfetti from '../components/CsConfetti.vue'
@@ -162,10 +165,7 @@ function handleRestart() {
     inputs.resetInputs()
     game.resetToLobby()
 }
-function handleCopyLink() {
-    game.copyInviteLink()
-    showToast('已複製邀請連結！', 'success')
-}
+const invite = () => openInvite({ link: game.inviteLink(), code: roomState.roomId })
 function handleKick(playerId, nickname) {
     game.kickPlayer(playerId)
     showToast(`已踢出 ${nickname}`, 'info')

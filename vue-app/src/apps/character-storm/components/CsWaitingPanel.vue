@@ -5,13 +5,13 @@
             <p class="section-subtitle">需要 {{ minPlayers }} ～ {{ maxPlayers }} 人才能開始</p>
         </div>
 
-        <!-- 房間碼（點擊複製邀請連結） -->
-        <div class="cs-room-code" role="button" tabindex="0" title="複製邀請連結" aria-label="複製邀請連結"
-            @click="emit('copy-link')" @keydown.enter="emit('copy-link')">
+        <!-- 房間碼（點擊開啟邀請視窗） -->
+        <div class="cs-room-code" role="button" tabindex="0" title="邀請朋友" :aria-label="`邀請朋友，房間代碼 ${roomId}`"
+            @click="emit('invite')" @keydown.enter.prevent="emit('invite')">
             <span v-for="(c, i) in roomId" :key="i" class="cs-tile cs-tile--md cs-tile--drop"
                 :style="{ '--i': i }">{{ c }}</span>
         </div>
-        <p class="cs-room-code-hint">點房間碼即可複製邀請連結 🔗</p>
+        <p class="cs-room-code-hint">點房間碼就能邀請朋友 🔗</p>
 
         <!-- 座位 -->
         <TransitionGroup name="cs-seat" tag="div" class="cs-seat-grid">
@@ -59,7 +59,7 @@ const props = defineProps({
     minPlayers: { type: Number, required: true },
     maxPlayers: { type: Number, default: 0 },
 })
-const emit = defineEmits(['copy-link', 'start'])
+const emit = defineEmits(['invite', 'start'])
 
 const emptySeats = computed(() => Math.max(0, props.maxPlayers - props.players.length))
 </script>

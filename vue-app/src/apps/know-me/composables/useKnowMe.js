@@ -5,6 +5,7 @@
 //  這款較早做，事件沒有前綴、逐一更新狀態（沒有整份視圖），房間的 status 與玩家分數也由遊戲事件帶回。
 // ================================================================
 import { createGameClient } from '@/shared/composables/createGameClient.js'
+import { shareLink } from '@/shared/data/shareLink.js'
 import { SERVER_URL } from '@/shared/api/config.js'
 
 // 每一回合開始時要清掉的欄位
@@ -165,7 +166,7 @@ export function useKnowMe(callbacks = {}) {
   const { api, emit, room, store } = client.use()
   return {
     ...api,
-    copyInviteLink: () => room.copyInviteLink('/room', 'id'), // 房間頁的房號參數是 id
+    inviteLink: () => shareLink('know-me', `/room?id=${room.roomState.roomId}`), // 直接進房間頁，房號參數是 id
     setReady:       room.setReady,
     startGame:      () => emit('start_game'),
     selectTopic:    (topicId) => emit('select_topic', { topicId }),

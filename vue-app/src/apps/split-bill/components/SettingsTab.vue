@@ -35,7 +35,7 @@
                         <span class="sset__label">帳本連結</span>
                         <div class="sset__input sset__input--copy">
                             <span class="sset__text">{{ inviteLink }}</span>
-                            <button type="button" class="sset__copy" title="複製邀請連結" aria-label="複製邀請連結" @click="emit('copy-link')">
+                            <button type="button" class="sset__copy" title="分享邀請連結" aria-label="分享邀請連結" @click="emit('invite')">
                                 <img :src="iconCopy" width="20" height="20" alt="" />
                             </button>
                         </div>
@@ -81,7 +81,7 @@ defineProps({
 const nameDraft = defineModel('name', { type: String, default: '' })
 const baseDraft = defineModel('base', { type: String, default: '' })
 const emit = defineEmits([
-    'save', 'copy-code', 'copy-link', 'add-currency', 'set-rate', 'refresh-rate', 'delete-room', 'leave',
+    'save', 'copy-code', 'invite', 'add-currency', 'set-rate', 'refresh-rate', 'delete-room', 'leave',
 ])
 
 const baseOptions = CURRENCIES.map(c => ({ value: c.code, label: c.label }))

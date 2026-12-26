@@ -55,7 +55,7 @@
 
 | 檔案（`shared/composables/`） | 用途 |
 |---|---|
-| `useRoomEntry.js` | 從網址進房、補暱稱、toast、複製連結、離開 |
+| `useRoomEntry.js` | 從網址進房、補暱稱、toast、邀請朋友、離開 |
 | `createSoundscape.js` | 合成音效＋環境音，兩個頻道各自開關與音量 |
 | `createForcedTheme.js` | App 固定用自己的主題，離開時還原 |
 | `useMediaQuery.js`、`useNow.js` | 畫面寬度條件、倒數用的時鐘 |

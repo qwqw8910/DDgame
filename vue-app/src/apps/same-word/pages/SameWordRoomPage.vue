@@ -3,7 +3,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="同詞相遇" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #actions="{ btnClass }">
                 <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
@@ -36,7 +36,7 @@
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
                 :min-players="MIN_PLAYERS" :max-players="roomState.room.max_players"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-                @invite="copyLink" @start="start" @join="upgradeFromSpectator">
+                @invite="invite" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
                     <SwLobbySettings :opts="opts" :is-host="roomState.isHost" :player-count="roomState.players.length"
                         @set-options="setOptions" />
@@ -69,6 +69,7 @@
         </main>
 
         <ConfirmDialog />
+        <InviteDialog />
 
         <AppToast :toast="toast" />
     </div>
@@ -92,6 +93,7 @@ import SwResultBoard from '../components/SwResultBoard.vue'
 import SwRelayResult from '../components/SwRelayResult.vue'
 import SwRoundHistory from '../components/SwRoundHistory.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
 import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { preloadBadges, roundLabel, MIN_PLAYERS, DEFAULT_OPTIONS } from '../data/constants.js'
@@ -122,7 +124,7 @@ const PLAYING = ['writing', 'revealed', 'relay', 'voting']
 // 書寫／接句時的輸入錯誤顯示在輸入框下方，不跳 toast；輸入內容改變時由元件清掉
 const inlineError = ref('')
 const INLINE_CODES = ['WORD_USED', 'BAD_WORD', 'TIME_UP', 'BAD_SEGMENT', 'NOT_YOUR_TURN']
-const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(game, {
+const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(game, {
     lobbyRoute: 'same-word', roomRoute: 'same-word-room', maxFromUrl: true,
     confirmLeave() {
         if (!PLAYING.includes(phase.value) || !isParticipant.value) return true
