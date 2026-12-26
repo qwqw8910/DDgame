@@ -1,5 +1,6 @@
-// 需要先確認的操作（刪支出、移除成員、移交、離開、刪帳本）與各種複製連結
+// 需要先確認的操作（刪支出、移除成員、移交、離開、刪帳本）、邀請與複製代碼
 import { computed, ref } from 'vue'
+import { openInvite } from '@/shared/composables/useInvite.js'
 import { forgetRoom } from '../data/recentRooms.js'
 
 // 房間模組以 playerId 操作，帳務成員以名稱對應
@@ -59,24 +60,18 @@ export function useBillActions(split, { showToast, goHome }) {
         run: () => split.deleteRoom(),
     })
 
-    // ── 複製 ──────────────────────────────────────────────────
-    const inviteLink = computed(() => `${window.location.href.split('#')[0]}#/split-bill?room=${roomState.roomId}`)
-    const writeText = (text) => navigator.clipboard.writeText(text).catch(() => {})
-    function copyLink() {
-        split.copyInviteLink()
-        showToast('邀請連結已複製 🔗', 'success')
-    }
-    function copyMemberLink(m) {
-        writeText(`${inviteLink.value}&nickname=${encodeURIComponent(m.name)}`)
-        showToast(`已複製給「${m.name}」的專屬連結 🔗`, 'success')
-    }
+    // ── 邀請、複製 ──────────────────────────────────────────────────
+    const inviteLink = computed(() => split.inviteLink())
+    const code = () => ({ codeLabel: '帳本代碼', code: roomState.roomId })
+    const invite = () => openInvite({ ...code(), title: '邀請成員', link: inviteLink.value })
+    const inviteMember = (m) => openInvite({ ...code(), title: `邀請「${m.name}」`, link: split.inviteLink(m.name) })
     function copyCode() {
-        writeText(roomState.roomId)
+        navigator.clipboard.writeText(roomState.roomId).catch(() => {})
         showToast('帳本代碼已複製', 'success')
     }
 
     return {
         confirm, ask, runConfirm, askDeleteExpense, kick, transferTo, leave, removeRoom,
-        inviteLink, copyLink, copyMemberLink, copyCode,
+        inviteLink, invite, inviteMember, copyCode,
     }
 }

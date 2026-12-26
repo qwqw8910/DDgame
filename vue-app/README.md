@@ -63,7 +63,8 @@ npm run dev             # http://localhost:5173
 ## 建置與部署
 
 ```bash
-npm run build           # 產生 dist/
+npm run build           # 產生 dist/（含每個 App 的連結預覽頁 dist/i/<id>/）
+npm run generate-share-images   # 新增或更換封面後執行，產生連結預覽圖 public/share/<id>.jpg，要一起 commit
 ```
 
 ### 部署到 GitHub Pages

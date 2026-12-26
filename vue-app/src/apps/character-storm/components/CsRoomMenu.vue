@@ -5,8 +5,8 @@
             <CsIcon name="more" />
         </button>
         <div v-if="open" role="menu" class="cs-room-menu">
-            <button role="menuitem" class="cs-room-menu__item" @click="pick('copy-link')">
-                <CsIcon name="link" :size="16" /> 複製邀請連結
+            <button role="menuitem" class="cs-room-menu__item" @click="pick('invite')">
+                <CsIcon name="link" :size="16" /> 邀請朋友
             </button>
             <button v-if="isHost && inGame" role="menuitem" class="cs-room-menu__item" @click="pick('restart')">
                 <CsIcon name="restart" :size="16" /> 重新一局
@@ -28,7 +28,7 @@ defineProps({
     isHost: { type: Boolean, default: false },
     inGame: { type: Boolean, default: false },
 })
-const emit = defineEmits(['copy-link', 'restart', 'exit'])
+const emit = defineEmits(['invite', 'restart', 'exit'])
 
 const open = ref(false)
 const rootRef = ref(null)

@@ -20,7 +20,9 @@
 // ================================================================
 import { reactive, readonly } from 'vue'
 import { getOrCreatePlayerId } from '@/shared/data/identity.js'
+import { shareLink } from '@/shared/data/shareLink.js'
 import { createGameSocket } from '@/shared/composables/createGameSocket.js'
+import { watchSlowStart } from '@/shared/composables/watchSlowStart.js'
 
 /**
  * @param {object} spec
@@ -80,6 +82,8 @@ export function createGameClient(spec) {
     },
   })
 
+  let stopWaiting = () => {}
+
   // 每次頁面掛載都會呼叫；socket、事件註冊、useRoom 實例都只建一次
   function use() {
     const emit = (event, payload = {}) =>
@@ -112,13 +116,16 @@ export function createGameClient(spec) {
       store.loading = true
       store.error = ''
       store.errorCode = ''
-      store.loadingText = isCreating ? loadingTexts.create : loadingTexts.join
+      stopWaiting()
+      stopWaiting = watchSlowStart(socket, isCreating ? loadingTexts.create : loadingTexts.join,
+        (text) => { store.loadingText = text })
       onReset?.(store, 'connect')
       if (isCreating) room.createRoom({ roomId, nickname, playerId, maxPlayers, appId, options })
       else room.joinRoom({ roomId, nickname, playerId })
     }
 
     function disconnect() {
+      stopWaiting()
       closeSocket()
       store.view = null
       onReset?.(store, 'disconnect')
@@ -132,7 +139,8 @@ export function createGameClient(spec) {
       disconnect,
       clearError()  { store.error = ''; store.errorCode = '' },
       clearNotice() { store.notice = '' },
-      copyInviteLink: () => room.copyInviteLink(namespace),
+      // 邀請連結：入口頁的路徑和 namespace 同名，房號參數是 room；不一樣的遊戲自己覆寫
+      inviteLink: () => shareLink(appId, `${namespace}?room=${room.roomState.roomId}`),
       // 房間操作（轉發 useRoom）
       kickPlayer:           room.kickPlayer,
       transferHost:         room.transferHost,

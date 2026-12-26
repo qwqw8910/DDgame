@@ -6,6 +6,8 @@
 import { reactive, readonly, computed } from 'vue'
 import { getOrCreatePlayerId } from '@/shared/data/identity.js'
 import { createGameSocket } from '@/shared/composables/createGameSocket.js'
+import { watchSlowStart } from '@/shared/composables/watchSlowStart.js'
+import { shareLink } from '@/shared/data/shareLink.js'
 import { currencyOf } from '../data/money.js'
 
 const bill = reactive({
@@ -78,9 +80,10 @@ function registerHandlers(socket) {
 }
 
 const connection = createGameSocket({ namespace: '/split-bill', registerHandlers })
+let stopWaiting = () => {}
 
 export function useSplitBill() {
-  const { socket, room, disconnect } = connection.use({
+  const { socket, room, disconnect: closeSocket } = connection.use({
     onJoinAck() {
       bill.error = ''
       bill.errorCode = ''
@@ -93,13 +96,19 @@ export function useSplitBill() {
   function connect(roomId, nickname, isCreating = false, maxPlayers = 20) {
     const playerId = getOrCreatePlayerId()
     bill.loading = true
-    bill.loadingText = isCreating ? '建立帳本中…' : '加入帳本中…'
+    stopWaiting()
+    stopWaiting = watchSlowStart(socket, isCreating ? '建立帳本中…' : '加入帳本中…', (text) => { bill.loadingText = text })
     bill.error = ''
     bill.errorCode = ''
     bill.kicked = false
     bill.roomDeleted = false
     if (isCreating) room.createRoom({ roomId, nickname, playerId, maxPlayers, appId: 'split-bill' })
     else room.joinRoom({ roomId, nickname, playerId })
+  }
+
+  function disconnect() {
+    stopWaiting()
+    closeSocket()
   }
 
   const emit = (event, payload = {}) => socket.emit(event, payload)
@@ -120,7 +129,8 @@ export function useSplitBill() {
     foreignCurrencies,
     connect,
     disconnect,
-    copyInviteLink: () => room.copyInviteLink('/split-bill'),
+    // nickname：給虛擬成員的專屬連結，入口頁會先填好名字
+    inviteLink: (nickname) => shareLink('split-bill', `/split-bill?room=${room.roomState.roomId}${nickname ? `&nickname=${encodeURIComponent(nickname)}` : ''}`),
     // 帳務操作
     addExpense:      (p) => emit('bill:expense-add', p),
     updateExpense:   (p) => emit('bill:expense-update', p),

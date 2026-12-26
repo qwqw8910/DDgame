@@ -3,7 +3,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <RoomHeader title="點格棋" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #actions="{ btnClass }">
                 <RoomSoundButton :btn-class="btnClass" :muted="isSfxMuted" @toggle="toggleSfxMute" />
             </template>
@@ -36,7 +36,7 @@
                 :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost"
                 :min-players="MIN_PLAYERS" :max-players="MAX_PLAYERS"
                 :can-join="roomState.isSpectator && roomState.spectatorCanJoin"
-                @invite="copyLink" @start="start" @join="upgradeFromSpectator">
+                @invite="invite" @start="start" @join="upgradeFromSpectator">
                 <template #settings>
                     <p :id="sizeLabelId" class="m-0 mb-2 text-base text-ink-muted">盤面大小</p>
                     <ToggleGroupRoot type="single" :model-value="String(opts.size)" :disabled="!roomState.isHost" :loop="false"
@@ -103,6 +103,7 @@
         </main>
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -125,6 +126,7 @@ import DbScoreCard from '../components/DbScoreCard.vue'
 import { MIN_PLAYERS, MAX_PLAYERS, SIZE_CHOICES, MODE_CHOICES, END_REASON_TEXT } from '../data/constants.js'
 import AppToast from '@/shared/components/AppToast.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 
@@ -166,7 +168,7 @@ const remainingValue = computed(() => {
 
 // ── 進房、離開、確認 ──────────────────────────────────────────────
 const confirm = useConfirm()
-const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave } = useRoomEntry(game, {
+const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(game, {
     lobbyRoute: 'dots-boxes', roomRoute: 'dots-boxes-room',
     confirmLeave: () => phase.value !== 'playing' || !isPlayer.value
         || confirm({ title: '確定要離開嗎？', message: '對局進行中離開會判對手獲勝。', confirmText: '離開', danger: true }),

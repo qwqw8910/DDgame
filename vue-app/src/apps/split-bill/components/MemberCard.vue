@@ -17,7 +17,7 @@
                     </svg>
                 </button>
                 <div v-if="menuOpen" class="xcard__popover" role="menu">
-                    <button v-if="canInvite" type="button" role="menuitem" class="xcard__item" @click="pick('copy-link')">分享邀請連結</button>
+                    <button v-if="canInvite" type="button" role="menuitem" class="xcard__item" @click="pick('invite')">分享邀請連結</button>
                     <button v-if="canManage && !member.isVirtual" type="button" role="menuitem" class="xcard__item" @click="pick('transfer')">移交管理員</button>
                     <button v-if="canManage" type="button" role="menuitem" class="xcard__item xcard__item--danger" @click="pick('kick')">
                         移除成員
@@ -37,7 +37,7 @@ defineProps({
     canManage: { type: Boolean, default: false },   // 管理員對其他在場真人成員
     canInvite: { type: Boolean, default: false },   // 虛擬成員可分享邀請連結
 })
-const emit = defineEmits(['transfer', 'kick', 'copy-link'])
+const emit = defineEmits(['transfer', 'kick', 'invite'])
 
 const menuOpen = ref(false)
 const menuEl = ref(null)

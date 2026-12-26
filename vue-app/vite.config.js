@@ -3,12 +3,14 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { invitePages } from './build/invitePages.js'
 
 // GitHub Pages repo: https://github.com/qwqw8910/DDgame
 export default defineConfig({
   plugins: [
     vue(),
     tailwindcss(),
+    invitePages(),
     VitePWA({
       // 'prompt': a new version waits instead of reloading a running game; PwaPrompt.vue applies it silently on load.
       registerType: 'prompt',
@@ -49,7 +51,8 @@ export default defineConfig({
         // wasm = WebP 壓縮器（@jsquash/webp），預先快取才能離線使用圖片壓縮。
         globPatterns: ['**/*.{js,css,html,svg,woff2,wasm}', '*.png'],
         // three.js 分包（月夜村莊 3D，gzip 約 150KB 以上）不預先快取：用到才由下方 runtimeCaching 存下來
-        globIgnores: ['mountain-lodge/**', '**/three-*.js'],
+        // i/ 是給聊天軟體抓預覽的頁面，裝了 PWA 的人由 index.html 直接接手，不需要快取
+        globIgnores: ['mountain-lodge/**', '**/three-*.js', 'i/**'],
         navigateFallbackDenylist: [/^\/socket\.io\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [

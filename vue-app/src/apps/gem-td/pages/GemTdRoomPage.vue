@@ -55,7 +55,7 @@
                 <button v-if="inGame && !isWide" class="header-icon-btn relative max-sm:hidden" :title="hasKeyboard ? '圖鑑（B）' : '圖鑑'" aria-label="圖鑑" aria-keyshortcuts="B" :aria-pressed="showRecipes" @click="showRecipes = !showRecipes"><GemHeaderIcon name="book" /><span v-if="readyFavs" class="gt-dot gt-dot--corner" aria-hidden="true" /><span v-if="readyFavs" class="sr-only">最愛有 {{ readyFavs }} 種可以合成</span></button>
                 <template v-if="!showGame">
                     <button class="header-icon-btn max-sm:hidden" :title="hasKeyboard ? '怎麼玩（H）' : '怎麼玩'" aria-label="怎麼玩" aria-keyshortcuts="H" @click="guide.open"><GemHeaderIcon name="help" /></button>
-                    <button class="header-icon-btn max-sm:hidden" title="複製邀請連結" aria-label="複製邀請連結" @click="handleCopyLink"><GemHeaderIcon name="link" /></button>
+                    <button class="header-icon-btn max-sm:hidden" title="邀請朋友" aria-label="邀請朋友" @click="invite"><GemHeaderIcon name="link" /></button>
                 </template>
 
                 <!-- 「更多」：遊戲中所有寬度都有（怎麼玩、邀請、提早結束、離開）；遊戲外只有手機才收進來 -->
@@ -68,7 +68,7 @@
                             @keydown.esc.stop="closeMenu()" @keydown.down.prevent="moveMenu(1)" @keydown.up.prevent="moveMenu(-1)">
                             <div v-if="showGame" class="border-b border-(--gt-line-soft) pb-2"><GemVolumePanel inline /></div>
                             <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(guide.open)">怎麼玩<kbd v-if="hasKeyboard" class="gt-kbd ml-2" aria-hidden="true">H</kbd></button>
-                            <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(handleCopyLink)">複製邀請連結<span class="ml-2 font-normal text-(--gt-muted) tabular-nums">{{ roomState.roomId }}</span></button>
+                            <button role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(invite)">邀請朋友<span class="ml-2 font-normal text-(--gt-muted) tabular-nums">{{ roomState.roomId }}</span></button>
                             <button v-if="showGame && view.testLog" role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(() => showTestLog = true)">傷害測試紀錄</button>
                             <button v-if="inGame && roomState.isHost" role="menuitem" class="gt-btn border-0 text-left" @click="menuAction(handleFinish)">提早結束這局</button>
                             <button v-if="showGame" role="menuitem" class="gt-btn border-0 text-left text-(--gt-accent-ink)" @click="menuAction(leave)">離開房間</button>
@@ -84,6 +84,7 @@
             <GemTestBoard :test="view?.testLog" :names="view?.names" :heading="false" />
         </GameGuideModal>
         <GemConfirm />
+        <InviteDialog light />
 
         <div v-if="state.loading" class="fullscreen-overlay fullscreen-overlay--blur gt-modal">
             <span class="spinner mb-3.5"></span>
@@ -115,8 +116,8 @@
 
         <!-- 等待大廳 -->
         <GemLobby v-else-if="view?.phase === 'waiting'" :view="view" :room-state="roomState" :catalog="state.catalog"
-            :is-phone="isPhone" :copied="copied"
-            @copy="handleCopyLink" @set-options="setOptions" @start="startGame" @join="upgradeFromSpectator" />
+            :is-phone="isPhone"
+            @invite="invite" @set-options="setOptions" @start="startGame" @join="upgradeFromSpectator" />
 
         <!-- 合作迷宮的大地圖沒有手機版：顯示提示而不是壞掉的畫面 -->
         <main v-else-if="isCoop && isPhone && view?.board" class="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
@@ -292,6 +293,8 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import '../styles/gem-td.css'
 import { useGameGuide } from '@/shared/composables/useGameGuide.js'
 import { useConfirm, confirmState } from '@/shared/composables/useConfirm.js'
+import { inviteState } from '@/shared/composables/useInvite.js'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
@@ -342,7 +345,7 @@ const isTray = isWide
 const confirm = useConfirm()
 
 // ── 進出房間：流程共用，暱稱與「無法進入」的畫面是甜點主題自己的 ──────
-const { toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry, copyLink, goLobby, leave } = useRoomEntry(game, {
+const { toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry, invite, goLobby, leave } = useRoomEntry(game, {
     lobbyRoute: 'gem-td', roomRoute: 'gem-td-room', maxFromUrl: true, toastMs: 2600,
     // 遊戲內的確認視窗走共用的 useConfirm（外觀是 <GemConfirm />）
     confirmLeave: () => confirm({
@@ -570,10 +573,10 @@ const { handleKey } = useGemHotkeys({
     },
 })
 const { hasKeyboard } = useGemTdKeys(handleKey, () => (
-    !guide.show.value && !showTestLog.value && !confirmState.value.open && !!state.catalog && ['build', 'wave'].includes(view.value?.phase)
+    !guide.show.value && !showTestLog.value && !confirmState.value.open && !inviteState.value.open && !!state.catalog && ['build', 'wave'].includes(view.value?.phase)
 ))
 
-// ── 提早結束、複製連結 ───────────────────────────────────────────
+// ── 提早結束 ───────────────────────────────────────────
 async function handleFinish() {
     const ok = await confirm({
         title: '提早結束這局？', message: '所有玩家會直接進入結算畫面。',
@@ -582,19 +585,9 @@ async function handleFinish() {
     if (ok) finishNow()
 }
 
-const copied = ref(false)
-let copiedTimer = null
-async function handleCopyLink() {
-    if (!await copyLink()) return
-    copied.value = true
-    clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => { copied.value = false }, 2000)
-}
-
 // 等待大廳的設定摘要、快速設定、地圖選項在 components/GemLobby.vue
 
 onUnmounted(() => {
-    clearTimeout(copiedTimer)
     clearTimeout(offlineTimer)
 })
 </script>

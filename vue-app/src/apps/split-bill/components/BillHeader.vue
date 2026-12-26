@@ -12,7 +12,7 @@
             </div>
 
             <div class="sb-header__actions">
-                <button class="sb-header__icon" title="複製邀請連結" aria-label="複製邀請連結" @click="emit('copy-link')">
+                <button class="sb-header__icon" title="邀請成員" aria-label="邀請成員" @click="emit('invite')">
                     <img :src="iconLink" width="24" height="24" alt="" />
                 </button>
             </div>
@@ -29,5 +29,5 @@ defineProps({
     name: { type: String, default: '' },
     roomId: { type: String, default: '' },
 })
-const emit = defineEmits(['home', 'copy-link'])
+const emit = defineEmits(['home', 'invite'])
 </script>

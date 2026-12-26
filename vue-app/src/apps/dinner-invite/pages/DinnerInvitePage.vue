@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { shareLink } from '@/shared/data/shareLink.js'
 
 // ── 食物資料 ──────────────────────────────────────────────────
 const CATEGORIES = [
@@ -158,9 +159,7 @@ async function copyResult() {
 }
 
 function buildInviteLink(name) {
-  // 相容 GitHub Pages hash mode（/DDgame/#/dinner-invite）
-  const base = `${window.location.origin}${window.location.pathname}`
-  return `${base}#/dinner-invite?name=${encodeURIComponent(name)}`
+  return shareLink('dinner-invite', `/dinner-invite?name=${encodeURIComponent(name)}`)
 }
 
 async function generateAndCopy() {

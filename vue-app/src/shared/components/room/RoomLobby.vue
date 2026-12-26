@@ -25,11 +25,11 @@
                     {{ roomId }}
                 </p>
             </div>
-            <button type="button" aria-label="複製邀請連結"
+            <button type="button"
                 class="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-fill px-4 text-base text-ink transition-[background-color,scale] duration-150 ease-soft hover:bg-hairline active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none sm:mt-3 sm:px-5"
                 @click="emit('invite')">
                 <RoomIcon name="link" />
-                <span>複製<span class="hidden sm:inline">邀請</span>連結</span>
+                <span>邀請朋友</span>
             </button>
         </div>
 

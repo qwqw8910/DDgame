@@ -175,6 +175,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { shareLink } from '@/shared/data/shareLink.js'
 import { encodePayload } from '../data/codec'
 
 const MIN = 2, MAX = 12
@@ -321,16 +322,15 @@ function linkFor(player) {
   const r = rows.value[player]
   const end = results[r.col]
   const d = encodePayload({ f: label(names, player, '人'), t: label(names, end, '人'), a: (prizes[end] || '').trim() })
-  return absUrl(router.resolve({ name: 'ladder-result', query: { d } }).href)
+  return shareLink('ladder', router.resolve({ name: 'ladder-result', query: { d } }).fullPath)
 }
-const absUrl = href => location.origin + location.pathname + href
 // 驗證連結：包含所有人的配對，給沒參加抽籤的人核對
 function verifyLink() {
   const p = rows.value.map(r => {
     const end = results[r.col]
     return { f: label(names, r.player, '人'), t: label(names, end, '人'), a: (prizes[end] || '').trim() }
   })
-  return absUrl(router.resolve({ name: 'ladder-verify', query: { d: encodePayload({ p }) } }).href)
+  return shareLink('ladder', router.resolve({ name: 'ladder-verify', query: { d: encodePayload({ p }) } }).fullPath)
 }
 async function copyVerify() {
   const url = verifyLink()

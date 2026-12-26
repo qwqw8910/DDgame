@@ -3,7 +3,7 @@
         <ConnectionBanner :connected="roomState.connected" :active="!!state.room" />
 
         <RoomHeader class="sticky top-0" title="懂我再說" :room-id="roomState.roomId" :progress="headerProgress"
-            @leave="leave" @invite="copyLink">
+            @leave="leave" @invite="invite">
             <template #players="{ btnClass }">
                 <RoomPlayerPanel :players="state.players" :my-id="state.myPlayerId"
                     :host-id="state.room?.host_player_id" :is-host="state.isHost" :trigger-class="btnClass" :confirm-fn="confirm"
@@ -29,7 +29,7 @@
             <RoomLobby class="flex-1" :room-id="roomState.roomId" :players="state.players" :my-id="state.myPlayerId"
                 :host-id="state.room.host_player_id" :is-host="state.isHost"
                 :min-players="MIN_PLAYERS" :max-players="state.room.max_players" ready-mode
-                @invite="copyLink" @start="startGame" @ready="setReady" />
+                @invite="invite" @start="startGame" @ready="setReady" />
         </main>
 
         <!-- 遊戲主畫面 -->
@@ -104,6 +104,7 @@
         </main>
 
         <ConfirmDialog />
+        <InviteDialog />
         <AppToast :toast="toast" />
     </div>
 </template>
@@ -125,6 +126,7 @@ import RoomLobby from '@/shared/components/room/RoomLobby.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
@@ -155,7 +157,7 @@ const {
 } = game
 
 const {
-    roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, copyLink, goLobby, leave,
+    roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave,
 } = useRoomEntry(game, {
     lobbyRoute: 'home', roomRoute: 'room', maxFromUrl: true,
     confirmLeave: () => state.room?.status !== 'playing'

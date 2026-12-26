@@ -1,16 +1,17 @@
 // ================================================================
-//  多人房間頁的共用流程：從網址進房、補暱稱、toast、複製邀請連結、離開
+//  多人房間頁的共用流程：從網址進房、補暱稱、toast、邀請朋友、離開
 //
 //    const game = useMyGame()              // createGameClient 做出來的用戶端
 //    const entry = useRoomEntry(game, { lobbyRoute: 'my-game', roomRoute: 'my-game-room' })
 //
-//  模板搭配 RoomNicknameGate（needNickname）、RoomBlocked（blocked）、AppToast（toast）。
+//  模板搭配 RoomNicknameGate（needNickname）、RoomBlocked（blocked）、AppToast（toast）、InviteDialog（invite）。
 //  網址參數：id 房號、nickname 暱稱、create=1 建立新房（進房後立刻從網址拿掉，重新整理不會重建）。
 // ================================================================
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import { useToast } from '@/shared/composables/useToast.js'
+import { openInvite } from '@/shared/composables/useInvite.js'
 
 /**
  * @param {object} client  createGameClient().use().api（或展開它的遊戲 composable）
@@ -66,13 +67,7 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     enter(nickname, false)
   }
 
-  // 回傳是否複製成功，讓頁面可以另外顯示「已複製」狀態
-  async function copyLink() {
-    const ok = await client.copyInviteLink()
-    if (ok) showToast('邀請連結已複製', 'success')
-    else showToast(`無法自動複製，請告訴朋友房號 ${roomState.roomId}`, 'error', 5000)
-    return ok
-  }
+  const invite = () => openInvite({ link: client.inviteLink(), code: roomState.roomId })
 
   function goLobby() {
     client.disconnect()
@@ -97,5 +92,5 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
   // 瀏覽器返回鍵離開也要斷線，避免留下幽靈在線玩家
   onUnmounted(() => client.disconnect())
 
-  return { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry: () => retry(), copyLink, goLobby, leave }
+  return { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry: () => retry(), invite, goLobby, leave }
 }

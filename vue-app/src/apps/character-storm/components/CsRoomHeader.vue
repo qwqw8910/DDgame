@@ -22,7 +22,7 @@
                 <button class="header-icon-btn" :title="isDark ? '切換為淺色' : '切換為深色'" aria-label="切換主題"
                     @click="toggleTheme"><CsIcon :name="isDark ? 'moon' : 'sun'" /></button>
                 <CsVolumePanel />
-                <CsRoomMenu :is-host="roomState.isHost" :in-game="inGame" @copy-link="emit('copy-link')"
+                <CsRoomMenu :is-host="roomState.isHost" :in-game="inGame" @invite="emit('invite')"
                     @restart="emit('restart')" @exit="emit('exit')" />
             </div>
         </div>
@@ -42,7 +42,7 @@ defineProps({
     maxPlayers: { type: Number, default: 0 },
     inGame: { type: Boolean, default: false },
 })
-const emit = defineEmits(['home', 'kick', 'transfer-host', 'guide', 'copy-link', 'restart', 'exit'])
+const emit = defineEmits(['home', 'kick', 'transfer-host', 'guide', 'invite', 'restart', 'exit'])
 
 const { isDark, toggleTheme } = useTheme()
 </script>

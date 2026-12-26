@@ -1,6 +1,6 @@
 <template>
     <div class="sb-theme page-wrapper page-wrapper--scrollable">
-        <BillHeader :name="bill.roomName" :room-id="roomState.roomId" @home="goHome" @copy-link="actions.copyLink" />
+        <BillHeader :name="bill.roomName" :room-id="roomState.roomId" @home="goHome" @invite="actions.invite" />
 
         <!-- 載入中 -->
         <div v-if="bill.loading && !roomState.room" class="fullscreen-overlay fullscreen-overlay--blur">
@@ -30,11 +30,11 @@
                     @fix-rates="goRateSettings" />
                 <MembersTab v-else-if="tab === 'members'" :bill="bill" :is-host="roomState.isHost"
                     @add="showAddMember = true" @transfer="actions.transferTo" @kick="actions.kick"
-                    @copy-link="actions.copyMemberLink" />
+                    @invite="actions.inviteMember" />
                 <SettingsTab v-else-if="tab === 'settings'" v-model:name="nameDraft" v-model:base="baseDraft"
                     :bill="bill" :is-host="roomState.isHost" :room-id="roomState.roomId" :invite-link="inviteLink"
                     :foreign-currencies="foreignCurrencies" :rate-of="rateOf" @save="saveSettings"
-                    @copy-code="actions.copyCode" @copy-link="actions.copyLink" @add-currency="openAddCurrency()"
+                    @copy-code="actions.copyCode" @invite="actions.invite" @add-currency="openAddCurrency()"
                     @set-rate="split.setRate" @refresh-rate="split.refreshRate" @delete-room="actions.removeRoom"
                     @leave="actions.leave" />
                 <ActivityTab v-else :bill="bill" :name-of="nameOf" />
@@ -69,12 +69,14 @@
         </SbModal>
 
         <AppToast :toast="toast" />
+        <InviteDialog light />
     </div>
 </template>
 
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import AppToast from '@/shared/components/AppToast.vue'
+import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useToast } from '@/shared/composables/useToast.js'
 import ActivityTab from '../components/ActivityTab.vue'
 import AddCurrencyDialog from '../components/AddCurrencyDialog.vue'
