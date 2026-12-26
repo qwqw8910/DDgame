@@ -9,6 +9,7 @@
         photo     照片：相框＋背面手寫字
         statement 證詞（不是物證）：引號區塊，另外標「證詞」
         map       平面圖：內文＋圖
+        memory    想起來的記憶（不是物證，只發給本人）：text 用換行分段
       內容欄位：text（說明）、head（抬頭；手機是螢幕上的日期）、rows（紀錄列 { t, type?, text, quote? }）、hand（手寫字）、image
     -->
     <div :class="['sm-ev', `sm-ev--${kind}`]">
@@ -78,6 +79,14 @@
             <p class="m-0 mt-2 text-sm text-(--sm-paper-muted)">這是口頭證詞，不是物證：說話的人可能記錯，也可能說謊。</p>
         </template>
 
+        <!-- 想起來的記憶 -->
+        <template v-else-if="kind === 'memory'">
+            <div class="sm-ev-memory mt-3 flex flex-col gap-3">
+                <p v-for="(line, i) in memoryLines" :key="i" class="sm-paper-body m-0 text-base leading-relaxed"><SmText :text="line" /></p>
+            </div>
+            <p class="m-0 mt-3 text-sm text-(--sm-paper-muted)">這是想起來的記憶，不是物證：可以不說，也可以說謊。</p>
+        </template>
+
         <!-- 物品、筆記、平面圖 -->
         <template v-else>
             <img v-if="clue.image" :src="assetUrl(scriptId, clue.image)" alt="" loading="lazy"
@@ -104,4 +113,5 @@ const props = defineProps({
 const PHONE_ICON = { call: '↙', missed: '✕', sms: '✉' }
 const kind = computed(() => props.clue.kind ?? 'object')
 const rows = computed(() => props.clue.rows ?? [])
+const memoryLines = computed(() => String(props.clue.text ?? '').split('\n').filter(Boolean))
 </script>

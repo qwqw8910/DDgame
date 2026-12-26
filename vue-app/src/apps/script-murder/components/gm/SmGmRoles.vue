@@ -16,7 +16,7 @@
                     <span v-if="truthShown && r.faction === 'killer'" class="shrink-0 rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">兇手</span>
                 </button>
             </div>
-            <p v-if="view.gm.hiddenKiller" class="m-0 mt-3 text-sm leading-relaxed text-ink-muted">這本劇本的兇手不知道自己是兇手，別說溜嘴。</p>
+            <p v-if="view.gm.hiddenKiller" class="m-0 mt-3 text-sm leading-relaxed text-ink-muted">這本劇本的兇手，一開始不知道自己是兇手，別說溜嘴。</p>
         </section>
 
         <SmBook :key="roleId" gm :view="bookView" :my-id="current?.playerId ?? ''" />

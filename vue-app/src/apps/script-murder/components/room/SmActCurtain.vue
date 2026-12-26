@@ -1,6 +1,6 @@
 <template>
-    <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。
-         只在「遊戲中真的換幕」時出現，重新整理、斷線重連不會重播。
+    <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。幕中間換到自由討論、階段投票時也播一次（短一點）。
+         只在「遊戲中真的換過去」時出現，重新整理、斷線重連不會重播。
          圖層要高過手機的底部面板（z-50）和釘選選單（z-60）；面板開著時 body 不收點擊，所以這裡自己打開，
          pointerdown 不往外傳，點掉過場才不會連面板一起關掉 -->
     <Teleport to="body">
@@ -27,21 +27,32 @@
 <script setup>
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { assetUrl } from '../../data/constants.js'
+import { actShortTitle, isPollStep, isLastDiscuss } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, default: null },
 })
 
 const HOLD_MS = 2800
+const STEP_HOLD_MS = 2000 // 幕中間的過場：已經在倒數了（階段投票只有 60 秒），不要佔太久
 const card = ref(null)
 // 有本幕主視覺就用它，沒有（最終指認、真相，或劇本沒給圖）用封面墊底
 const cover = computed(() => assetUrl(props.view?.script?.id, card.value?.image || props.view?.script?.cover))
 
-// 目前所在的「段落」：自我介紹、第 N 幕、最終指認、真相
+// 幕中間要提醒的步驟：自由討論（最後一幕叫最後討論）、階段投票。序幕很短，不另外播
+function stepText(v) {
+    if (v.phase !== 'act' || v.actIndex === 0) return null
+    if (isPollStep(v)) return { title: '階段投票', subtitle: '你現在最懷疑誰？' }
+    if (isLastDiscuss(v)) return { title: '最後討論', subtitle: '討論完，就要指認兇手' }
+    if (v.step === 'discuss') return { title: '自由討論', subtitle: v.script?.acts?.[v.actIndex]?.poll ? '投票前，說出你最懷疑誰' : '' }
+    return null
+}
+
+// 目前所在的「段落」：自我介紹、第 N 幕、第 N 幕的討論或投票、最終指認、真相
 const segment = computed(() => {
     const v = props.view
     if (!v) return null
-    return v.phase === 'act' ? `${v.gameNo}|act|${v.actIndex}` : `${v.gameNo}|${v.phase}`
+    return v.phase === 'act' ? `${v.gameNo}|act|${v.actIndex}${stepText(v) ? `|${v.step}` : ''}` : `${v.gameNo}|${v.phase}`
 })
 
 // 手機直式只看得到圖的一小條：各幕主視覺的主體偏左，自我介紹的主體在正中間（centered）
@@ -49,6 +60,8 @@ function cardFor(v) {
     const title = v.script?.title ?? ''
     // 序幕旁白在讀手冊前看過了，這裡開始的是自我介紹
     if (v.phase === 'act' && v.actIndex === 0) return { eyebrow: title, title: '自我介紹', subtitle: '', image: v.actImage ?? '', centered: true }
+    const step = stepText(v)
+    if (step) return { eyebrow: actShortTitle(v, v.actIndex), ...step, image: v.actImage ?? '', hold: STEP_HOLD_MS }
     if (v.phase === 'act') {
         const [head, sub] = (v.script?.acts?.[v.actIndex]?.title ?? '').split('：')
         return { eyebrow: title, title: head, subtitle: sub ?? '', image: v.actImage ?? '' }
@@ -70,7 +83,7 @@ watch(segment, (now, before) => {
     if (!next) { close(); return }
     card.value = next
     clearTimeout(timer)
-    timer = setTimeout(close, HOLD_MS)
+    timer = setTimeout(close, next.hold ?? HOLD_MS)
 })
 onUnmounted(() => clearTimeout(timer))
 </script>

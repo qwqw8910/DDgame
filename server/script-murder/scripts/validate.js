@@ -6,10 +6,10 @@
 const P = require('../../protocol/script-murder.json');
 
 const FACTIONS = new Set(['innocent', 'killer', 'detective']);
-// 線索的文件種類（前端版型）：物品、報告、手機、紀錄表、手寫、照片、證詞、平面圖
-const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map']);
+// 線索的文件種類（前端版型）：物品、報告、手機、紀錄表、手寫、照片、證詞、平面圖、想起來的記憶
+const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map', 'memory']);
 // 手冊的選填段落，有寫就必須是非空字串陣列
-const BOOK_LISTS = ['secret', 'knowledge', 'ability', 'memory', 'advice', 'dig'];
+const BOOK_LISTS = ['secret', 'knowledge', 'ability', 'memory', 'advice', 'dig', 'smear'];
 // 結局短片的鏡頭特效：重擊（震動＋閃光）、關燈、失去顏色
 const FILM_FX = new Set(['hit', 'blackout', 'drain']);
 const IMAGE_FILE = /^[\w.-]+\.(webp|png|jpg)$/;
@@ -99,6 +99,8 @@ function checkClues(s, fail) {
     if (c.privateTo && !roleIds.has(c.privateTo)) fail(`線索 ${c.id} 的 privateTo 參照不存在的角色`);
     if (!c.public && !c.privateTo && !c.location && !c.deepOf) fail(`線索 ${c.id} 沒有取得方式（地點／公開／私發／深入）`);
     if (c.kind && !CLUE_KINDS.has(c.kind)) fail(`線索 ${c.id} 的 kind 不合法：${c.kind}`);
+    // 記憶只能直接發給本人：公開或放在地點被別人翻到都會爆雷
+    if (c.kind === 'memory' && (!c.privateTo || c.public || c.location || c.deepOf)) fail(`線索 ${c.id} 是記憶，只能用 privateTo 發給本人`);
     if (c.rows && (!Array.isArray(c.rows) || c.rows.some(r => !r?.text))) fail(`線索 ${c.id} 的 rows 每列都要有 text`);
   }
 }

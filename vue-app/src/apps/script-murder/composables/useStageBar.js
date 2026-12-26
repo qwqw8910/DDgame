@@ -3,11 +3,11 @@
 import { computed } from 'vue'
 import { EXTEND_MIN, FACTION_TEXT } from '../data/constants.js'
 import { primaryBtn, ghostBtn, smallBtn } from '../data/ui.js'
-import { roleName, briefItemOf, isMyTurn, stepLabel } from '../data/view.js'
+import { roleName, briefItemOf, isMyTurn, stepLabel, isPollStep, isLastDiscuss, mustVote } from '../data/view.js'
 
 /**
  * @param {object} props  view、isHost、myId（SmStageBar 的 props）
- * @param {(event: 'ready'|'next'|'briefNext'|'extend'|'abort', payload?: any) => void} emit
+ * @param {(event: 'ready'|'next'|'briefNext'|'extend'|'abort'|'goVote', payload?: any) => void} emit
  */
 export function useStageBar(props, emit) {
     const v = computed(() => props.view)
@@ -16,26 +16,30 @@ export function useStageBar(props, emit) {
 
     const eyebrow = computed(() => {
         if (v.value.phase === 'reading') return v.value.script.title
+        if (isPollStep(v.value) || isLastDiscuss(v.value)) return act.value?.title ?? ''
         if (v.value.phase === 'act') return `${v.value.script.title}・${stepLabel(v.value)}`
         if (v.value.phase === 'vote') return '最後一步'
         return '遊戲結束'
     })
     const title = computed(() => {
         if (v.value.phase === 'reading') return v.value.gm ? '玩家閱讀手冊' : '閱讀你的角色手冊'
+        if (isPollStep(v.value)) return v.value.me ? '現在投票：你最懷疑誰？' : '階段投票' // 要動手的步驟，標題直接寫要做什麼
+        if (isLastDiscuss(v.value)) return v.value.me ? '最後討論：說出你的推理' : '最後討論'
         if (v.value.phase === 'act') return act.value?.title ?? ''
         if (v.value.phase === 'vote') return '最終指認'
         return '真相'
     })
 
-    // 幕名是故事（襯線字）；「閱讀你的角色手冊」「最終指認」是系統指示（無襯線字）
-    const titleFont = computed(() => (v.value.phase === 'act' ? 'font-display font-normal' : 'font-text font-semibold'))
+    // 幕名是故事（襯線字）；「閱讀你的角色手冊」「現在投票」「最後討論」「最終指認」是系統指示（無襯線字）
+    const titleFont = computed(() => (v.value.phase === 'act' && !isPollStep(v.value) && !isLastDiscuss(v.value) ? 'font-display font-normal' : 'font-text font-semibold'))
 
     const HINTS = {
         brief: '看完劇情後，依序說出你這一幕的「必說」。大家都說完就按準備。',
         search: '用搜證點翻開線索卡。翻到的卡只有你看得到，要不要說、說多少，等討論時自己決定。',
-        discuss: '自由討論，質問可疑的人。時間到或全員準備就進下一步。',
-        poll: '看看大家目前懷疑誰。只公布票數，不會公開誰投誰，也不影響勝負。',
+        discuss: '自由討論，質問可疑的人。時間到或全員按「討論完了」就進下一步。',
+        poll: '點一個你最懷疑的人。只公布票數，不會公開誰投誰，也不影響勝負。',
     }
+    const LAST_DISCUSS_HINT = '指認前最後一次討論：每個人說出認為誰是兇手、為什麼。時間到或全員按「可以指認了」就開始指認。'
     // 主持人（沒有角色的房主）看到的說法
     const GM_HINTS = {
         reading: '玩家正在讀手冊。全員按「讀完了」，就開始自我介紹。',
@@ -68,9 +72,11 @@ export function useStageBar(props, emit) {
     const extraVotes = computed(() => v.value.script.roles.filter(r => r.voteWeight > 1)
         .map(r => `${r.detective ? FACTION_TEXT.detective : r.name}有 ${r.voteWeight} 票。`).join(''))
     const hint = computed(() => {
+        if (isLastDiscuss(v.value)) return LAST_DISCUSS_HINT
         if (v.value.gm && !briefItem.value) return GM_HINTS[v.value.phase === 'act' ? v.value.step : v.value.phase] ?? ''
         if (v.value.phase === 'reading') return '慢慢讀，記住你這天做了什麼。全員按「讀完了」，就開始自我介紹。'
         if (briefItem.value) return briefHint.value
+        if (isPollStep(v.value) && v.value.me?.poll) return '你投好了，等其他人投完。這之前都可以改票。'
         if (v.value.phase === 'act') return HINTS[v.value.step] ?? ''
         if (v.value.phase === 'vote') return `投給你認為的兇手。${extraVotes.value}全員投完就公布真相。`
         return ''
@@ -87,16 +93,21 @@ export function useStageBar(props, emit) {
         if (v.value.phase === 'reading') return '讀完了'
         if (briefItem.value?.kind === 'narration') return '看完了'
         if (briefItem.value?.kind === 'clue') return '看完了'
+        // 討論的按鈕和搜證的「準備好了」不同字，才不會連按兩下就跳過討論
+        if (isLastDiscuss(v.value)) return '可以指認了'
+        if (v.value.phase === 'act' && v.value.step === 'discuss') return '討論完了'
         return '準備好了'
     })
     const onlineCount = computed(() => (v.value.seats ?? []).filter(s => s.online).length)
     const readyCount = computed(() => (v.value.seats ?? []).filter(s => s.online && s.ready).length)
     const canExtend = computed(() => v.value.phase === 'act' && ['search', 'discuss'].includes(v.value.step))
-    const nextLabel = computed(() => (v.value.phase === 'vote' ? '結束投票' : briefItem.value ? '跳過整段' : '下一步'))
+    const nextLabel = computed(() => (v.value.phase === 'vote' ? '結束投票' : isLastDiscuss(v.value) ? '開始指認' : briefItem.value ? '跳過整段' : '下一步'))
 
     // 按鈕列（電腦的按鈕列與手機底部列共用）：準備／我說完了、人數、房主的延長、下一個、下一步
     const buttons = computed(() => {
         const list = []
+        // 手機可能捲到別的地方，按了捲回投票卡；電腦的投票卡一直在中間欄最上面，不用這顆
+        if (mustVote(v.value)) list.push({ key: 'vote', label: '去投票', cls: primaryBtn, primary: true, dockOnly: true, run: () => emit('goVote') })
         if (showReady.value) {
             if (briefItem.value?.kind === 'speak') list.push({ key: 'say', label: '我說完了', cls: primaryBtn, primary: true, run: () => emit('ready', true) })
             else list.push({ key: 'ready', label: meReady.value ? '取消' : readyLabel.value, cls: meReady.value ? ghostBtn : primaryBtn, primary: true, pressed: meReady.value, run: () => emit('ready', !meReady.value) })
@@ -113,9 +124,9 @@ export function useStageBar(props, emit) {
         }
         return list
     })
-    const hasActions = computed(() => buttons.value.length > 0)
     // 電腦按鈕列：自己的一組、房主的一組，放不下時整組換行
-    const buttonGroups = computed(() => [buttons.value.filter(b => !b.host), buttons.value.filter(b => b.host)].filter(g => g.length))
+    const buttonGroups = computed(() => [buttons.value.filter(b => !b.host && !b.dockOnly), buttons.value.filter(b => b.host)].filter(g => g.length))
+    const hasActions = computed(() => buttonGroups.value.length > 0)
 
     // 手機底部列：主要按鈕直接放；延長、下一步、中止收進房主選單
     const primaryButtons = computed(() => buttons.value.filter(b => b.primary).map(b => ({ ...b, cls: b.cls === primaryBtn || b.cls === ghostBtn ? b.cls : ghostBtn })))

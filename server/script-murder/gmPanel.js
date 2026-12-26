@@ -26,7 +26,7 @@ function openActOf(script, c) {
 function buildGmPanel(game) {
   const script = E.scriptOf(game);
   return {
-    hiddenKiller: !!script.hiddenKiller, // 兇手不知道自己是兇手
+    hiddenKiller: !!script.hiddenKiller, // 兇手一開始不知道自己是兇手
     roles: script.roles.map((r) => {
       const pid = game.playerOf[r.id];
       return {

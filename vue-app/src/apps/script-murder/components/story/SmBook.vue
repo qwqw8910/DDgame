@@ -14,8 +14,8 @@
                 <span v-if="faction === 'killer' && !gm" class="shrink-0 rounded-full bg-brand px-3 py-1 text-base font-medium text-on-brand">你是兇手</span>
             </header>
 
-            <!-- 這一幕要做的事：依幕次切換（序幕、第一幕、第二幕…，只列已解鎖的） -->
-            <section :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="`${uid}-act`">
+            <!-- 這一幕要做的事：依幕次切換（序幕、第一幕、第二幕…，只列已解鎖的）。投票時紅框讓給投票卡 -->
+            <section :class="[tile, !isVoting(view) && 'shadow-[inset_0_0_0_2px_var(--color-brand)]']" :aria-labelledby="`${uid}-act`">
                 <div class="mb-3 flex items-center justify-between gap-2">
                     <h3 :id="`${uid}-act`" :class="labelTitle">這一幕要做的事</h3>
                     <span v-if="myTurn && selected === currentAct" class="shrink-0 rounded-full bg-brand px-2.5 py-0.5 text-sm font-medium text-on-brand">{{ gm ? '正在發言' : '輪到你了' }}</span>
@@ -68,6 +68,7 @@ import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
 import { tile, labelTitle, storyText } from '../../data/ui.js'
 import { sectionHint } from '../../data/bookHints.js'
+import { isVoting } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -118,7 +119,9 @@ const sections = computed(() => {
     if (b.advice.length) out.push({ key: 'adv', title: '給你的建議', lines: b.advice, list: true })
     const goal = [].concat(b.goal ?? []).filter(Boolean) // 一個元素一段
     if (goal.length) out.push({ key: 'goal', title: '你的目標', lines: goal })
-    if (b.dig.length) out.push({ key: 'dig', title: '你要挖的', lines: b.dig, list: true })
+    // 要挖的和可以潑的髒水都是討論時對別人用的，合成一段
+    const smear = b.smear ?? []
+    if (b.dig.length || smear.length) out.push({ key: 'dig', title: smear.length ? '你要挖的・可以潑的髒水' : '你要挖的', lines: [...b.dig, ...smear], list: true })
     const killer = faction.value === 'killer'
     for (const sec of out) sec.hint = sectionHint(sec.key, killer, b.hints)
     return out

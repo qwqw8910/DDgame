@@ -20,7 +20,7 @@ export function useRevealOutcome(source) {
         if (!me) return null
         const iAmKiller = res.value.killerRoleId === me.roleId
         const win = (res.value.winner === 'killer') === iAmKiller
-        if (iAmKiller) return { win, text: win ? '原來就是你，而且你逃過了！' : '原來就是你……被大家抓到了。' }
+        if (iAmKiller) return { win, text: win ? '你是兇手，而且你逃過了！' : '你是兇手，被大家抓到了。' }
         return { win, text: win ? '你贏了' : '你輸了' }
     })
 

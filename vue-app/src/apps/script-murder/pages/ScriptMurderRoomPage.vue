@@ -79,7 +79,7 @@
                     :badges="badges" @abort="confirmAbort">
                     <template #actions><SmStageBar layout="actions" v-bind="stage" v-on="stageOn" /></template>
                 </SmGameDesktop>
-                <SmGameMobile v-else v-model:tab="tab" :view="view" :game="game" :my-id="myId" :badges="badges" />
+                <SmGameMobile v-else ref="mobileRef" v-model:tab="tab" :view="view" :game="game" :my-id="myId" :badges="badges" />
             </template>
         </main>
 
@@ -157,7 +157,11 @@ const { roomCode, toast, needNickname, nicknameError, blocked } = entry
 const { goNext, confirmAbort } = useSmHostActions(game, view)
 // 進度列（SmStageBar）三種排法共用的資料與動作
 const stage = computed(() => ({ view: view.value, isHost: roomState.isHost, myId: myId.value }))
-const stageOn = { ready: game.setReady, next: goNext, briefNext: game.briefNext, extend: game.extend, abort: confirmAbort }
+const mobileRef = ref(null)
+const stageOn = {
+    ready: game.setReady, next: goNext, briefNext: game.briefNext, extend: game.extend, abort: confirmAbort,
+    goVote: () => mobileRef.value?.showVote(true),
+}
 
 // ── 給子元件共用的資料 ────────────────────────────────────────────
 // 角色名稱固定顏色：所有子元件的 SmText 共用同一份名稱索引（含別名）

@@ -7,6 +7,7 @@
     --sm-c4: #6D28D9; --sm-c5: #C2410C; --sm-c6: #0F766E; --sm-c7: #3F6212;
     --sm-victim: #B91C1C;
     --sm-mark: #B91C1C; --sm-mark-bg: rgb(185 28 28 / 0.1);
+    --sm-key: #2A211B; --sm-key-ink: #E8DFCE;
 
     position: relative;
     overflow: hidden;
@@ -147,6 +148,13 @@
     padding: 0.25rem 0 0.25rem 0.9rem;
     border-left: 3px solid var(--sm-paper-muted);
     font-style: italic;
+}
+
+/* 想起來的記憶：不是物證，冷灰色紙，左邊一條線 */
+.sm-paper--memory { background-color: #D3D8DE; }
+.sm-ev-memory {
+    padding-left: 0.9rem;
+    border-left: 3px solid var(--sm-paper-muted);
 }
 
 /* 手寫字：楷書（各平台內建楷體），略歪、墨水色 */
