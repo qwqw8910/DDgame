@@ -15,7 +15,7 @@
         <TabsRoot v-model="midTab" class="flex min-h-0 flex-col" aria-label="搜證與線索">
             <h2 :class="colTitle">現場</h2>
             <!-- 要操作的投票放在中間欄最上面 -->
-            <div v-if="view.phase === 'vote' || (view.phase === 'act' && view.step === 'poll')" class="mb-3 max-h-[60%] shrink-0 overflow-y-auto">
+            <div v-if="isVoting(view)" class="mb-3 max-h-[60%] shrink-0 overflow-y-auto">
                 <SmVote v-if="view.phase === 'vote'" :view="view" mode="vote" @choose="game.vote" />
                 <SmVote v-else :view="view" mode="poll" @choose="game.poll" />
             </div>
@@ -50,6 +50,7 @@ import SmSearch from '../clues/SmSearch.vue'
 import SmClues from '../clues/SmClues.vue'
 import { MID_TABS } from '../../composables/useSmTabs.js'
 import { secondaryBtn } from '../../data/ui.js'
+import { isVoting } from '../../data/view.js'
 
 defineProps({
     view: { type: Object, required: true },

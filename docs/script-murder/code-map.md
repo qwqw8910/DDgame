@@ -25,7 +25,7 @@
 | 送出的動作 | 前端 `composables/useScriptMurder.js` |
 | 步驟提示文字、有哪些按鈕 | 前端 `composables/useStageBar.js`（畫面：電腦頂列與按鈕列、手機底部列 `components/room/SmStageBar.vue`；手機上方進度卡 `SmStageCard.vue`，什麼時候攤開在 `useSmHint.js`；「還在等誰」名單 `SmReadyList.vue`） |
 | 頂列有哪些按鈕 | 前端 `components/room/SmHeaderActions.vue`；手機（小於 640px）收進 `SmHeaderMenu.vue` |
-| 投票卡（階段投票點了就送出、最終指認要再確認） | 前端 `components/story/SmVote.vue`；手機放在分頁上方（`SmGameMobile.vue`），電腦在中間欄 |
+| 投票卡（階段投票點了就送出、最終指認要再確認） | 前端 `components/story/SmVote.vue`；手機放在分頁上方（`SmGameMobile.vue`），電腦在中間欄；還沒投時的紅框與「去投票」看 `data/view.js` 的 `mustVote` |
 | 房主操作要不要先確認 | 前端 `composables/useSmHostActions.js` |
 | 換步驟時自動切到哪個分頁 | 前端 `composables/useSmTabs.js`；紅點與數字在 `useSmTabBadges.js` |
 | 什麼時候出聲 | 前端 `composables/useSmRoomSound.js`；音色在 `data/sounds.js` |

@@ -5,7 +5,7 @@
 export const SAY_LEVELS = {
     must: { label: '一定要說', cls: 'bg-brand text-on-brand' },
     open: { label: '可以說', cls: 'text-ink-muted shadow-[inset_0_0_0_1px_var(--color-hairline)]' },
-    ask: { label: '可以問', cls: 'text-ink-muted shadow-[inset_0_0_0_1px_var(--color-hairline)]' },
+    ask: { label: '討論時用', cls: 'text-ink-muted shadow-[inset_0_0_0_1px_var(--color-hairline)]' },
     choose: { label: '自己決定', cls: 'text-ink-muted shadow-[inset_0_0_0_1px_var(--color-hairline)]' },
     secret: { label: '不能說', cls: 'text-danger-ink shadow-[inset_0_0_0_1px_var(--color-danger-ink)]' },
 }
@@ -24,7 +24,7 @@ const SECTION_HINTS = {
     },
     adv: { level: 'secret', note: '只給你看的策略，不要說出來' },
     goal: { level: 'open', note: '勝負規則是公開的', killerLevel: 'secret', killerNote: '說出來等於亮底牌' },
-    dig: { level: 'ask', note: '討論時拿去問人，用自己的話問，小心別說溜嘴' },
+    dig: { level: 'ask', note: '拿去問人，或用來懷疑別人。用自己的話說，小心別說溜嘴' },
 }
 
 /**
@@ -48,7 +48,7 @@ export function sectionHint(key, killer, overrides = {}) {
 export const SAY_LEGEND = [
     { level: 'must', text: '這一幕一定要說出來，用自己的話講就好。' },
     { level: 'open', text: '可以公開，例如你的名字和身分。' },
-    { level: 'ask', text: '可以拿去問別人，怎麼問、問誰由你決定。' },
+    { level: 'ask', text: '討論時拿去問人，或用來懷疑別人。怎麼用、什麼時候用由你決定。' },
     { level: 'choose', text: '可以說、可以不說、可以只說一半，時機自己拿捏。' },
     { level: 'secret', text: '只給你自己看，說出來會害到你。' },
 ]

@@ -22,7 +22,7 @@ import SmText from '../common/SmText.vue'
 import { useStageBar } from '../../composables/useStageBar.js'
 import { useSmHint } from '../../composables/useSmHint.js'
 import { tile } from '../../data/ui.js'
-import { stepLabel } from '../../data/view.js'
+import { stepLabel, actShortTitle, isPollStep, isLastDiscuss } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -31,6 +31,10 @@ const props = defineProps({
 })
 const hintId = useId()
 const { eyebrow, title, titleFont, hint } = useStageBar(props, () => {}) // 只用文字，按鈕在底部操作列
-const step = computed(() => (props.view.phase === 'act' ? stepLabel(props.view) : eyebrow.value))
+// 投票、最後討論時標題已經寫要做什麼，右邊改放第幾幕
+const step = computed(() => {
+    if (isPollStep(props.view) || isLastDiscuss(props.view)) return actShortTitle(props.view, props.view.actIndex)
+    return props.view.phase === 'act' ? stepLabel(props.view) : eyebrow.value
+})
 const { open, toggle } = useSmHint(() => props.view)
 </script>

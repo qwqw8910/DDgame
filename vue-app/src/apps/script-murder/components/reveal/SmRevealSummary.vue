@@ -54,5 +54,6 @@ import { useRevealOutcome } from '../../composables/useRevealOutcome.js'
 const props = defineProps({ view: { type: Object, required: true } })
 const castId = useId(); const notesId = useId()
 const { res, headline, detail, myOutcome } = useRevealOutcome(() => props.view)
-const cluesOf = pid => (props.view.clues ?? []).filter(c => c.owner === pid).length
+// 直接發給本人的記憶不是搜到的線索，不算
+const cluesOf = pid => (props.view.clues ?? []).filter(c => c.owner === pid && c.kind !== 'memory').length
 </script>

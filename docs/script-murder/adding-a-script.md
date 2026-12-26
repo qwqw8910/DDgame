@@ -16,6 +16,8 @@
    | `truth.json` | 真相旁白、時間線、記憶誤差、結局短片（`film`，選填；沒寫就沒有「重演」這一段） |
 
    每個欄位的意思見 [../script-murder-spec.md](../script-murder-spec.md) 第 3 節。
+
+   文字裡可以加兩種標記（顏色在前端 `components/common/SmText.vue`）：`**…**` 是角色自己做過的事，或血字，紅字加滴血；`==…==` 是重要訊息，米白底深色字，像螢光筆塗過。
 3. 圖片（WebP）放 `vue-app/public/script-murder/<id>/`，劇本裡只寫檔名。
 4. 檢查：在 `server/` 執行 `node -e "require('./script-murder/scripts')"`。沒有訊息就是通過；寫錯會指出哪本、哪個角色或線索有問題。
 5. 開發環境進大廳選這本，按「單人試玩」走一遍。

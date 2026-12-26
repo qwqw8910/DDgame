@@ -12,5 +12,5 @@ export const labelTitle = 'm-0 font-text text-base font-semibold tracking-wider 
 export const sectionTitle = `${labelTitle} mb-2`
 // 故事內文：襯線字、行距放寬（見 styles/sm-theme.css 的 .sm-story）
 export const storyText = 'sm-story text-ink'
-// 線索卡清單：這一欄夠寬（超寬螢幕）就兩張並排，否則一欄
-export const clueGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-2'
+// 線索卡清單：這一欄夠寬（超寬螢幕）就兩張並排，否則一欄。同一排的卡一樣高（跟最高的那張）
+export const clueGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-2'

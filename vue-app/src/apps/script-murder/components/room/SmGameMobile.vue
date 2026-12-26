@@ -26,6 +26,7 @@ import SmVote from '../story/SmVote.vue'
 import SmSearch from '../clues/SmSearch.vue'
 import SmClues from '../clues/SmClues.vue'
 import { TABS } from '../../composables/useSmTabs.js'
+import { isVoting } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -36,12 +37,18 @@ const props = defineProps({
 const tab = defineModel('tab', { type: String })
 
 // 開始投票、或照「劇情」的紅點點回來時，把投票卡捲進畫面（討論時可能已經往下捲了一大段）
-const voting = computed(() => props.view.phase === 'vote' || (props.view.phase === 'act' && props.view.step === 'poll'))
+const voting = computed(() => isVoting(props.view))
 const voteRef = ref(null)
 const tabsRef = ref(null)
 // 換步驟會自動切分頁：從最上面看起，不要停在上一頁捲到的位置
 watch(() => `${props.view.phase}|${props.view.actIndex}|${props.view.step}`,
     () => { if (!voting.value) tabsRef.value?.$el.closest('main')?.scrollTo({ top: 0 }) }, { flush: 'post' })
 watch(() => (voting.value && tab.value === 'story' ? `${props.view.phase}|${props.view.actIndex}` : ''),
-    (k) => { if (k) voteRef.value?.scrollIntoView({ block: 'nearest' }) }, { flush: 'post' })
+    (k) => { if (k) showVote() }, { flush: 'post' })
+function showVote(smooth = false) {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    voteRef.value?.scrollIntoView({ block: 'nearest', behavior: smooth && !still ? 'smooth' : 'auto' })
+}
+// 底部列的「去投票」
+defineExpose({ showVote })
 </script>

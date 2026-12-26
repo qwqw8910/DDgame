@@ -70,7 +70,7 @@ const props = defineProps({
     myId: { type: String, default: '' },
     layout: { type: String, required: true }, // info | actions | dock（見上方說明）
 })
-const emit = defineEmits(['ready', 'next', 'briefNext', 'extend', 'abort'])
+const emit = defineEmits(['ready', 'next', 'briefNext', 'extend', 'abort', 'goVote'])
 
 const {
     eyebrow, title, titleFont, hint,

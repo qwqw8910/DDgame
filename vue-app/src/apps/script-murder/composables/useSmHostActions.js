@@ -1,5 +1,6 @@
 // 劇本殺 — 房主按下去就回不來的操作：先問一次再送出
 import { useConfirm } from '@/shared/composables/useConfirm.js'
+import { isLastDiscuss } from '../data/view.js'
 
 /**
  * @param {object} game  useScriptMurder()
@@ -8,8 +9,15 @@ import { useConfirm } from '@/shared/composables/useConfirm.js'
 export function useSmHostActions(game, view) {
     const confirm = useConfirm()
 
-    // 下一步。結束最終指認會直接公布真相，其他步驟不用問
+    // 下一步。結束最後討論、結束最終指認都回不來，先問一次；其他步驟不用問
     async function goNext() {
+        if (isLastDiscuss(view.value)) {
+            const ok = await confirm({
+                title: '要開始指認嗎？', confirmText: '開始指認',
+                message: '這是最後一次討論，開始後就不能再回來討論。',
+            })
+            if (!ok || !isLastDiscuss(view.value)) return // 等回答時可能時間已經到了
+        }
         if (view.value?.phase === 'vote') {
             const { voters = 0, total = 0 } = view.value.vote ?? {}
             const ok = await confirm({

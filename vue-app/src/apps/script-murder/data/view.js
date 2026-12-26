@@ -13,8 +13,14 @@ export const suspectsOf = view => (view?.script?.roles ?? []).filter(r => r.susp
 // 幕名：「第一幕：命案現場」→「第一幕」
 export const actShortTitle = (view, i) => view?.script?.acts?.[i]?.title.split('：')[0] ?? ''
 
+// 最後一幕的自由討論：討論完就要最終指認，畫面上叫「最後討論」
+export const isLastDiscuss = view => view?.phase === 'act' && view.step === 'discuss' && view.actIndex === view.script?.acts?.length - 1
+
 // 目前步驟的名稱；序幕的「劇情與必說」只有輪流自我介紹
-export const stepLabel = view => (view?.actIndex === 0 && view.step === 'brief' ? '自我介紹' : STEP_LABELS[view?.step] ?? '')
+export function stepLabel(view) {
+    if (view?.actIndex === 0 && view.step === 'brief') return '自我介紹'
+    return isLastDiscuss(view) ? '最後討論' : STEP_LABELS[view?.step] ?? ''
+}
 
 // 頂列的進度文字；大廳不顯示
 export function progressText(view) {
@@ -29,6 +35,11 @@ export function isMyTurn(view, myId) {
     const it = briefItemOf(view)
     return it?.kind === 'speak' && !!myId && it.playerId === myId
 }
+
+// 正在投票：階段投票或最終指認；mustVote＝我是玩家而且還沒投
+export const isPollStep = view => view?.phase === 'act' && view.step === 'poll'
+export const isVoting = view => view?.phase === 'vote' || isPollStep(view)
+export const mustVote = view => isVoting(view) && !!view.me && !(view.phase === 'vote' ? view.me.vote : view.me.poll)
 
 // 倒數：剩幾秒（不倒數時是 null）、顯示成 m:ss；剩 HURRY_SEC 秒以內變成實心色塊（SmTimer.vue）
 export const HURRY_SEC = 30

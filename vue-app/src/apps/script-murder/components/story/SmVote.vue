@@ -1,8 +1,12 @@
 <template>
-    <section :class="tile" :aria-labelledby="titleId">
-        <h3 :id="titleId" :class="sectionTitle">{{ isFinal ? '指認兇手' : '階段投票' }}</h3>
+    <!-- 還沒投：紅框＋紅色標籤，和手冊「這一幕要做的事」同一種提醒；投了就恢復成普通卡片 -->
+    <section :class="[tile, todo && 'shadow-[inset_0_0_0_2px_var(--color-brand)]']" :aria-labelledby="titleId">
+        <div class="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h3 :id="titleId" class="m-0 font-text text-xl font-semibold text-ink">{{ title }}</h3>
+            <span v-if="canVote" :class="['shrink-0 rounded-full px-3 py-1 text-sm font-medium', todo ? 'bg-brand text-on-brand' : 'bg-fill text-ink-muted']">{{ todo ? '你還沒投' : '你投好了' }}</span>
+        </div>
         <p class="m-0 mb-3 text-base text-ink-muted">
-            已投 {{ progress.voters }} / {{ progress.total }} 人<template v-if="isFinal && myWeight > 1">・你有 {{ myWeight }} 票</template>
+            <template v-if="todo">{{ isFinal ? '選一個人，再按確認。' : '點一個人就送出，不影響勝負。' }}</template>已投 {{ progress.voters }} / {{ progress.total }} 人<template v-if="isFinal && myWeight > 1">・你有 {{ myWeight }} 票</template>
         </p>
         <div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1" role="radiogroup" :aria-labelledby="titleId">
             <button v-for="r in suspects" :key="r.id" type="button" role="radio" :aria-checked="selected === r.id"
@@ -34,8 +38,8 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
-import { tile, sectionTitle, primaryBtn } from '../../data/ui.js'
-import { suspectsOf, findRole, roleName } from '../../data/view.js'
+import { tile, primaryBtn } from '../../data/ui.js'
+import { suspectsOf, findRole, roleName, mustVote } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -48,6 +52,11 @@ const v = computed(() => props.view)
 const isFinal = computed(() => props.mode === 'vote')
 const suspects = computed(() => suspectsOf(v.value))
 const canVote = computed(() => !!v.value.me)
+const todo = computed(() => mustVote(v.value))
+const title = computed(() => {
+    if (isFinal.value) return '最終指認：誰是兇手？'
+    return canVote.value ? '現在投票：你最懷疑誰？' : '階段投票' // 主持人和觀戰者只看進度
+})
 const myChoice = computed(() => (isFinal.value ? v.value.me?.vote : v.value.me?.poll) ?? '')
 const progress = computed(() => (isFinal.value ? v.value.vote : v.value.poll) ?? { voters: 0, total: 0 })
 const myWeight = computed(() => findRole(v.value, v.value.me?.roleId)?.voteWeight ?? 1)

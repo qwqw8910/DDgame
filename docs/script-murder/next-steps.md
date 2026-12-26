@@ -1,7 +1,7 @@
 # 《辦公室謀殺案》後續優化交接
 
 > 給接手繼續優化劇本殺的人或 AI。做完一項就更新本文件（移到「已完成」、補上 PR 編號）。
-> 最後更新：2026-12-25。
+> 最後更新：2026-12-26。
 
 ## 專案位置
 
@@ -35,10 +35,15 @@
 | UI 檢查第二批：自由討論自動切到線索、手機進度卡縮成一行、點「準備好」人數看還在等誰、電腦按鈕列改放中間欄最下面不蓋內容、沒開放的地點寫出第幾幕開放、序章可以用鍵盤（焦點、方向鍵、Esc） | `useSmTabs.js`、`SmStageCard.vue`、`useSmHint.js`、`SmReadyList.vue`、`SmStageBar.vue`、`SmSearch.vue`、`SmPrologue.vue` | 分支 `feat/script-murder-ui-polish` |
 | UI 檢查第三批：「你贏了」改綠底打勾、輸了灰底打叉，倒數最後 30 秒變實心色塊，人物表和開票頁的職稱不再被切斷或斷行，超寬螢幕一行最多 40 字、線索卡兩張並排 | `SmOutcome.vue`、`SmTimer.vue`、`SmCast.vue`、`SmRevealVote.vue`、`sm-theme.css`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-ui-polish` |
 | 場景圖（本機 ComfyUI 生成，沒花 Figma 點數）：結局短片 5 個鏡頭換成插畫（原 A5）、10 個搜證地點各一張（`locations[].image`）、自我介紹過場改成偵訊室；短片與時間線 16:50 的「咖啡」改成保溫杯，和手冊、物證 L16 一致。劇本 v2.4：對過四個人每一段時間的去向，補上空檔、修掉說不通的動機與物證，3F 地圖拿掉舊版血跡（見 [office-murder.md](office-murder.md) 第 4.1 節） | `SmLocationScene.vue`、`SmSearch.vue`、`SmFilmScene.vue`、`SmActCurtain.vue`、[office-murder-scene-prompts.md](office-murder-scene-prompts.md) | 分支 `feat/script-murder-scene-art` |
+| 劇本 v3：陳志遠改成故意殺人，第四幕四位嫌疑人各收到一頁記憶補頁（線索 `kind: "memory"`，用 `privateTo` 發給本人），襯衫鑑定自動公開，開場不再說破設定。結局維持一種（見 [office-murder.md](office-murder.md) 第 0 節） | `scripts/office-murder/`、`validate.js`、`SmEvidenceBody.vue`、`SmClueCard.vue`、`office-murder.test.js` | 分支 `feat/script-murder-office-v3` |
+| 劇本 v3.1：審稿修正（提早破案、關鍵證據會被兇手藏起來、其他三人缺少排除依據、補頁和手冊衝突、多處時間地點物證矛盾），3 張圖的粉筆輪廓轉向；「你要挖的」和王建德的「建議」不寫嫌疑人的名字，並和可以潑的髒水（`book.smear`）合成一段，前三幕投票前每人要說出最懷疑誰；劇本文字可用 `==…==` 標重要訊息（見 [office-murder.md](office-murder.md) 第 0 節、[adding-a-script.md](adding-a-script.md)） | `scripts/office-murder/`、`SmText.vue`、`SmBook.vue`、`office-murder.test.js`、`map-3f.webp`、`loc-body.webp`、`act-1.webp` | 分支 `feat/script-murder-office-v3` |
+| 線索卡並排時同一排一樣高、按鈕貼齊底部；「已經有人深入調查過了」等提示移到「釘到推理板」右邊同一行 | `SmClueCard.vue`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-office-v3` |
+| 階段投票更明顯：開始時播過場、響提示音加震動，投票卡紅框＋「你還沒投」，頂列標題改成「現在投票：你最懷疑誰？」，手機底部多一顆「去投票」 | `SmVote.vue`、`SmActCurtain.vue`、`useStageBar.js`、`useSmRoomSound.js`、`view.js`（`isVoting`／`mustVote`） | 分支 `feat/script-murder-office-v3` |
+| 自由討論開始時播過場，按鈕改成「討論完了」；最終指認前那次改叫「最後討論」：有過場、標題與提示，按鈕改成「可以指認了」，房主跳過要先確認（原本和搜證的按鈕一樣，連按兩下就跳過） | `view.js`（`isLastDiscuss`）、`useStageBar.js`、`SmActCurtain.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-office-v3` |
 
 ## 必守規則
 
-1. **不能爆雷**：這本是 `hiddenKiller`，連兇手都不知道自己是兇手。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。
+1. **不能爆雷**：這本是 `hiddenKiller`，兇手到第四幕收到記憶補頁才知道自己是兇手。開場、幕名、偵探手冊不能說「不致命」「都動過手」（`office-murder.test.js` 會檢查）。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。
 2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。主持人的全部內容（`view.gm`）也只能從這裡給，條件是「看的人就是 `game.gmId`」。
 3. 字體分工：故事內容用襯線字（`font-display`、`.sm-story`），系統提示與按鈕用無襯線字。
 4. 圖片裡不放任何文字；中文由程式疊上去。
@@ -78,7 +83,7 @@
 ### C. 已知尚未驗證
 
 - 真人多人連線沒有測過，目前只用電腦補滿試玩。
-- 搜證點數比線索多：全桌每幕 11 點，但各幕新開放的卡（含深入調查）只有 6、6、5、4 張，常有人沒卡可翻。要不要調整平衡還沒決定。
+- 搜證點數比線索多：全桌每幕 11 點，但各幕新開放的卡（含深入調查）只有 6、6、7、2 張，常有人沒卡可翻，第四幕最明顯（v3.1 把 L19 改成公開之後）。要不要調整平衡還沒決定。
 
 ## 工作方式
 
