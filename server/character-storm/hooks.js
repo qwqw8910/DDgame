@@ -104,6 +104,12 @@ function createHooks(kit, roster, rounds) {
       if (game && !S.findPlayer(game, playerId)) game.players.push(newPlayer(playerId, '', socket.id));
     },
 
+    onPlayerRenamed(roomId, playerId, nickname) {
+      const game = kit.getGame(roomId);
+      const player = game && S.findPlayer(game, playerId);
+      if (player) player.nickname = nickname;
+    },
+
     // 房主轉移由統一房間模組處理
     onPlayerLeft(roomId, playerId, reason) {
       const game = kit.getGame(roomId);

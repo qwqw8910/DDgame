@@ -346,7 +346,7 @@ const confirm = useConfirm()
 
 // ── 進出房間：流程共用，暱稱與「無法進入」的畫面是甜點主題自己的 ──────
 const { toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, retry, invite, goLobby, leave } = useRoomEntry(game, {
-    lobbyRoute: 'gem-td', roomRoute: 'gem-td-room', maxFromUrl: true, toastMs: 2600,
+    lobbyRoute: 'gem-td', roomRoute: 'gem-td-room', maxFromUrl: true, toastMs: 2600, nicknameMax: NICKNAME_MAX,
     // 遊戲內的確認視窗走共用的 useConfirm（外觀是 <GemConfirm />）
     confirmLeave: () => confirm({
         title: '離開房間？',

@@ -96,17 +96,18 @@ vue-app/src/
 │   │   ├── createSfxEngine.js     ← Web Audio 合成音效引擎：偏好、解鎖、tone/noise/chord、震動
 │   │   ├── createSoundscape.js    ← 音效＋環境音兩個頻道（只要短音效就用 createSfxEngine）
 │   │   ├── createForcedTheme.js   ← App 固定用自己的主題，離開時還原
-│   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、邀請朋友、離開
+│   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、改名、toast、邀請朋友、離開
 │   │   ├── useToast.js、useTheme.js ← toast（搭配 AppToast.vue）、深淺色切換
 │   │   ├── useInvite.js           ← 打開邀請視窗（搭配 InviteDialog.vue：QR Code、系統分享、複製連結）
 │   │   ├── useSwitchGame.js       ← 換個遊戲：房主選另一款，全房一起搬過去（搭配 room/SwitchGameButton.vue；useRoomEntry 已接上）
+│   │   ├── useRename.js           ← 在房裡改名（按鈕在 RoomPlayerPanel 自己那一列；useRoomEntry 已接上）
 │   │   ├── watchSlowStart.js      ← 後端休眠、連線等太久時換掉載入文字（createGameClient 已接上）
 │   │   ├── useDismiss.js          ← 選單、設定面板：點外面或按 Esc 關閉
 │   │   ├── useMediaQuery.js、useNow.js ← 畫面寬度條件、倒數時鐘
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
-│       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）、SwitchGameButton（換個遊戲，只有房主看得到）…
-│       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
+│       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）、SwitchGameButton（換個遊戲，只有房主看得到）、RoomRenameForm（改名輸入框）…
+│       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄（踢人、移交房主、改自己的名字）
 │       ├── InviteDialog.vue       ← 邀請朋友視窗；房間頁都要放一個（固定淺色的 App 加 light）
 │       ├── GameGuideModal.vue / GameGuideSection.vue ← 遊戲說明
 │       └── PwaPrompt.vue          ← PWA 更新提示 / 安裝按鈕
@@ -246,6 +247,7 @@ export default {
 - 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
 - 房間頁：進房、暱稱、toast、邀請、離開用 `shared/composables/useRoomEntry.js`，並放一個 `<InviteDialog />`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
 - 換個遊戲：manifest 填 `party`，結算畫面放一顆 `<SwitchGameButton />`（大廳用 `RoomLobby` 就已經有）。不用 `useRoomEntry` 的房間頁要自己呼叫 `useSwitchGame(client)`。運作方式見 `server/room/README.md`
+- 改名：用 `useRoomEntry` 與 `RoomPlayerPanel` 就有，預設隨時可以改。身分要保密的遊戲，後端 hooks 與 `useRoomEntry` 都要設 `canRename`（只在等待室回傳 true）；暱稱上限不是 12 字的，傳 `nicknameMax`
 - 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表；需要環境音用 `createSoundscape.js`
 
 ### Step 4：開發完成後將 status 改為 `'beta'`（測試中）或 `'live'`
@@ -267,7 +269,7 @@ server/
 │   ├── gameResume.js      ← 存檔與 gameNamespace 的接線：什麼時候存、怎麼放回記憶體
 │   ├── processGuard.js    ← 漏接的錯誤只記錄不結束程序；關機前（SIGTERM）先存檔
 │   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
-├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events、identity.js = 核對身分、restore.js = 重啟後等人重連、switchGame.js = 換個遊戲）；細節見 room/README.md
+├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events、identity.js = 核對身分、restore.js = 重啟後等人重連、switchGame.js = 換個遊戲、rename.js = 房裡改名）；細節見 room/README.md
 ├── know-me/               ← 懂我再說（預設 namespace '/'，事件沒有前綴；index.js 事件、rounds.js 回合流程、logic.js 純規則、store.js 資料存取；admin.js = 題庫管理 API /api/km/admin）
 ├── character-storm/       ← namespace /character-storm（檔案分工見下方「字元風暴」一節）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
@@ -408,4 +410,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-12-27 — 房主可以「換個遊戲」，全房一起搬到新房間（`useSwitchGame.js`、`SwitchGameButton.vue`、manifest 的 `party`、`server/room/switchGame.js`）。*
+*最後更新：2026-12-27 — 玩家可以在房裡直接改名（`useRename.js`、`RoomRenameForm.vue`、`server/room/rename.js`）。*

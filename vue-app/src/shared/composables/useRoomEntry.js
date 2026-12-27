@@ -1,5 +1,5 @@
 // ================================================================
-//  多人房間頁的共用流程：從網址進房、補暱稱、toast、邀請朋友、換個遊戲、離開
+//  多人房間頁的共用流程：從網址進房、補暱稱、改名、toast、邀請朋友、換個遊戲、離開
 //
 //    const game = useMyGame()              // createGameClient 做出來的用戶端
 //    const entry = useRoomEntry(game, { lobbyRoute: 'my-game', roomRoute: 'my-game-room' })
@@ -13,6 +13,7 @@ import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import { useToast } from '@/shared/composables/useToast.js'
 import { openInvite } from '@/shared/composables/useInvite.js'
 import { useSwitchGame } from '@/shared/composables/useSwitchGame.js'
+import { useRename } from '@/shared/composables/useRename.js'
 
 /**
  * @param {object} client  createGameClient().use().api（或展開它的遊戲 composable）
@@ -21,13 +22,17 @@ import { useSwitchGame } from '@/shared/composables/useSwitchGame.js'
  * @param {string} spec.roomRoute   房間頁的路由名稱
  * @param {() => boolean|Promise<boolean>} [spec.confirmLeave]  離開前確認，回傳 false 就留下
  * @param {boolean} [spec.maxFromUrl]  建房時採用網址的 max 當人數上限（入口頁可選人數的遊戲才開）；沒帶就用該遊戲的預設值
+ * @param {number} [spec.nicknameMax]  暱稱最多幾個字，和入口頁一致（預設 12）
+ * @param {() => boolean} [spec.canRename]  現在能不能在房裡改名，預設隨時可以；要和後端的 hooks.canRename 一致
  * @param {number} [spec.toastMs]  toast 預設顯示多久，沒給就用 useToast 的預設值
  * @param {number} [spec.noticeMs]  通知（state.notice）顯示多久，預設同一般 toast
  * @param {(code: string, message: string) => boolean|void} [spec.onError]
  *        進房後收到錯誤時先呼叫（例：播音效、顯示在輸入框下方）；回傳 true＝已自行顯示，不再跳 toast
  * @param {(message: string) => void} [spec.onNotice]  收到通知時先呼叫（例：播音效），toast 照常顯示
  */
-export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, toastMs, noticeMs, onError, onNotice }) {
+export function useRoomEntry(client, {
+  lobbyRoute, roomRoute, confirmLeave = () => true, maxFromUrl = false, nicknameMax, canRename, toastMs, noticeMs, onError, onNotice,
+}) {
   const { state, roomState } = client
   const route = useRoute()
   const router = useRouter()
@@ -69,6 +74,7 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
   }
 
   useSwitchGame(client)
+  useRename(client, { maxLength: nicknameMax, canRename })
   const invite = () => openInvite({ link: client.inviteLink(), code: roomState.roomId })
 
   function goLobby() {

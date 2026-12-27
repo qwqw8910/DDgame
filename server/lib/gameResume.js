@@ -6,7 +6,7 @@
 const { createSnapshots, timing } = require('./gameSnapshots');
 
 // 這些 hooks 會改遊戲狀態，做完就存檔；後面是 roomId 在第幾個參數
-const TOUCHING = { onPlayerJoined: 1, onSpectatorUpgraded: 1, onPlayerLeft: 0, onHostChanged: 0 };
+const TOUCHING = { onPlayerJoined: 1, onSpectatorUpgraded: 1, onPlayerLeft: 0, onPlayerRenamed: 0, onHostChanged: 0 };
 
 const graceDeadline = at => (at ? Math.max(at, Date.now() + timing.resumeMinMs) : at);
 

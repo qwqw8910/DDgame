@@ -5,6 +5,7 @@
     "ROOM_LEAVE": "room:leave",
     "ROOM_KICK": "room:kick",
     "ROOM_READY": "room:ready",
+    "ROOM_RENAME": "room:rename",
     "ROOM_TRANSFER_HOST": "room:transfer-host",
     "ROOM_SPECTATOR_JOIN": "room:spectator-join",
     "ROOM_SWITCH_GAME": "room:switch-game",

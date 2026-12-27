@@ -22,6 +22,8 @@ export const ROOM_EVENTS = Object.freeze({
   ...roomProtocol.errors,
 })
 
+const RENAME_TIMEOUT_MS = 6000
+
 // 每條 socket 只建一個實例：頁面每次掛載都會再呼叫 useRoom()，
 // 若每次都重新 socket.on，listener 會一直疊加（事件被處理 N 次）。
 const _instances = new WeakMap()
@@ -86,6 +88,11 @@ export function useRoom(socket, callbacks = {}) {
     _hasJoined       = v
     roomState.inRoom = v
   }
+  // 名字以座位上的為準：可能剛改過名，或在別的分頁改的。重連、換遊戲都會帶著它
+  function _syncMyNickname() {
+    const me = roomState.players.find(p => p.id === roomState.myPlayerId)
+    if (me) roomState.myNickname = me.nickname
+  }
 
   // 手機切回前景 / 網路恢復時立刻重連，不等指數退避（最長 reconnectionDelayMax）
   // socket.active：仍在自動重連中（非手動 disconnect）—— 避免把已棄用的舊 socket 叫回來
@@ -126,6 +133,7 @@ export function useRoom(socket, callbacks = {}) {
       roomState.gameState  = data.gameState ?? null
       roomState.isHost     = data.room?.host_player_id === data.myPlayerId
       roomState.isSpectator = data.type === 'spectator'
+      _syncMyNickname()
       roomState.error      = ''
       roomState.errorCode  = ''
       _setJoined(true)
@@ -136,6 +144,7 @@ export function useRoom(socket, callbacks = {}) {
     socket.on(ROOM_EVENTS.PLAYERS_UPDATED, ({ players }) => {
       roomState.players = players
       roomState.isHost  = roomState.room?.host_player_id === roomState.myPlayerId
+      _syncMyNickname()
       _callbacks.onPlayersUpdated?.(players)
     })
 
@@ -313,6 +322,19 @@ export function useRoom(socket, callbacks = {}) {
     socket.emit(ROOM_EVENTS.SWITCH_GAME, { appId, toRoomId: roomId, maxPlayers })
   }
 
+  /**
+   * 在房裡改名（分數、房主、座位都留著）。新名字由 PLAYERS_UPDATED 送達。
+   * @returns {Promise<string>}  失敗原因；空字串＝成功
+   */
+  function rename(nickname) {
+    return new Promise((resolve) => {
+      socket.timeout(RENAME_TIMEOUT_MS).emit(ROOM_EVENTS.RENAME, { nickname }, (timedOut, result) => {
+        if (timedOut) return resolve('沒有收到回應，請再試一次')
+        resolve(result.ok ? '' : result.message)
+      })
+    })
+  }
+
   /** 觀戰者升為玩家 */
   function upgradeFromSpectator() {
     socket.emit(ROOM_EVENTS.SPECTATOR_JOIN)
@@ -344,6 +366,7 @@ export function useRoom(socket, callbacks = {}) {
     setReady,
     kickPlayer,
     transferHost,
+    rename,
     switchGame,
     dispose,
     ROOM_EVENTS,

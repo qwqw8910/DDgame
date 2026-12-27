@@ -28,13 +28,14 @@
 //
 //  actions 的 key 會自動加上前綴（start → qd:start）。handler 丟出的 GameError 會轉成
 //  `<prefix>:error` 回給該玩家，其餘錯誤記 log 並回 INTERNAL；async handler 一樣適用。
-//  onPlayerJoined、onSpectatorUpgraded、sync 有預設行為（推送最新視圖），需要多做事才自己定義。
+//  onPlayerJoined、onSpectatorUpgraded、onPlayerRenamed、sync 有預設行為（推送最新視圖），需要多做事才自己定義。
+//  玩家預設隨時可以改名；身分要保密的遊戲把 canRename 設成只在等待室回傳 true。
 //  handler 只在「socket 已在該房間、遊戲狀態存在」時被呼叫；host: true 另外檢查房主
 //  （host 也可以給字串，當作非房主時的錯誤訊息）。
 //
 //  較早的遊戲（懂我再說、字元風暴）逐一廣播事件、沒有「整份視圖」，用這些選項接上：
 //    prefix: ''             事件名稱不加前綴（start_game、error…）
-//    省略 viewFor           不推送 <prefix>:state，也沒有預設的 sync 與 onSpectatorUpgraded
+//    省略 viewFor           不推送 <prefix>:state，也沒有預設的 sync、onSpectatorUpgraded 與 onPlayerRenamed
 //    roomIdOptional: true   client 沒帶 roomId 時，用這條連線目前所在的房間
 //
 //  snapshot：有填就會把遊戲狀態存檔，伺服器重啟後接回（lib/gameSnapshots.js）。狀態必須能轉成 JSON（不能有 Map／Set）。
@@ -162,7 +163,12 @@ function createGameNamespace(io, db, spec) {
       ensureGame(roomId);
       pushState(roomId);
     },
-    ...(viewFor && { onSpectatorUpgraded(socket, roomId) { pushState(roomId); } }),
+    // 隨時可以在房裡改名；身分要保密的遊戲覆寫成只在等待室開放
+    canRename: () => true,
+    ...(viewFor && {
+      onSpectatorUpgraded(socket, roomId) { pushState(roomId); },
+      onPlayerRenamed(roomId) { pushState(roomId); },
+    }),
   };
   const defaultActions = viewFor && {
     // 索取最新視圖（切回前景、觀戰者加入後）；觀戰者能不能用跟著 spectatorsCanAct

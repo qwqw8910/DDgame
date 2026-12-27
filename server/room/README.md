@@ -119,6 +119,16 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 - **不會帶過去的**：分數、遊戲設定、準備狀態。觀戰者到新房間會先當玩家，坐不下才觀戰
 - 用 `lib/gameNamespace.js` 的遊戲自動就有；分帳沒有開啟
 
+### 改名（`rename.js`）
+
+玩家在房裡直接換暱稱，座位、房主、分數都不變。`room:rename` 的結果用 ack 回給本人，其他人收到 `room:players-updated`。
+
+- **什麼時候能改**：由 `hooks.canRename` 決定，沒設定就不開放。用 `lib/gameNamespace.js` 的遊戲預設隨時可以；月夜村莊、山中別館、劇本殺只在等待室開放，避免中途改名混淆身分
+- **重複**：不能和房裡的玩家或觀戰者同名
+- **重連**：以座位上的名字為準，client 帶舊名字進來也不會改回去
+- **遊戲自己存了名字**：在 `onPlayerRenamed` 更新（字元風暴）；`game.names` 由 `pushState` 自動更新
+- 分帳沒有開啟（名字就是身分），觀戰者也不能改
+
 ---
 
 ## Hooks 說明
@@ -137,6 +147,8 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `onPlayerLeft(roomId, playerId, reason)` | `async fn` | 踢出 / 主動離開 / 斷線後 | 處理遊戲邏輯 |
 | `onSpectatorUpgraded(socket, roomId, playerId)` | `async fn` | 觀戰者升格後 | 初始化玩家遊戲狀態 |
 | `onHostChanged(roomId, newHostId)` | `fn` | 房主轉移後（主動移交 / 離開 / 斷線逾時） | 更新跟房主身分有關的遊戲設定 |
+| `canRename(roomId)` | `boolean` | 玩家改名時 | 現在能不能改名；沒設定就不開放。`lib/gameNamespace.js` 預設隨時可以 |
+| `onPlayerRenamed(roomId, playerId, nickname)` | `fn` | 玩家改名後 | 更新遊戲自己存的名字；`lib/gameNamespace.js` 預設推送最新視圖 |
 | `canSwitchGame` | `boolean` | 註冊時 | 房主可以「換個遊戲」，別款也能搬過來；`lib/gameNamespace.js` 會打開 |
 | `onRoomOpened(roomId, people)` | `fn` | 從別款搬來的新房間剛開好、還沒有人到 | 依要來的人數調整預設設定（步步為營超過 2 人就開 4 人局） |
 | `loadSaved`、`loadNewer`、`onRestored` | `fn` | 房間從 DB 載入、有人進房時 | 重啟後接回進度，由 `lib/gameNamespace.js` 提供，遊戲不用自己寫 |
@@ -154,6 +166,7 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `room:leave` | — | 主動離開 |
 | `room:kick` | `{ targetPlayerId }` | 踢出玩家（僅房主）|
 | `room:ready` | `{ ready: boolean }` | 切換準備狀態 |
+| `room:rename` | `{ nickname }`，ack 收到 `{ ok, nickname }` 或 `{ ok: false, code, message }` | 改自己的暱稱 |
 | `room:transfer-host` | `{ targetPlayerId }` | 主動轉移房主 |
 | `room:spectator-join` | — | 觀戰者申請升格 |
 | `room:switch-game` | `{ appId, toRoomId, maxPlayers }` | 換個遊戲：`appId` 是目標遊戲，`toRoomId` 是前端產生的新房號（僅房主）|

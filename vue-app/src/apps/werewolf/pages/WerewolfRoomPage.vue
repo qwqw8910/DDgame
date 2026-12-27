@@ -263,6 +263,7 @@ const { view, phase, me, myId, isNight, iWon, mateIds, votedIds, seatById, seatL
 // ── 進房、離開 ────────────────────────────────────────────────────
 const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(api, {
     lobbyRoute: 'werewolf', roomRoute: 'werewolf-room', maxFromUrl: true, noticeMs: 4500,
+    canRename: () => phase.value === 'lobby', // 身分要保密：遊戲中改名會混淆大家
     confirmLeave() {
         const inGame = phase.value !== 'lobby' && phase.value !== 'finished' && !!me.value
         return confirm(inGame

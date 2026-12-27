@@ -25,6 +25,8 @@
 //    hooks.maxPlayers           {number}   房間人數上限的最大值；前端帶更大的值會被壓回這個數字
 //    hooks.idleAction           {string}   全員離線逾時後：'archive'（預設，封存）| 'evict'（只釋放快取）
 //    hooks.idleMs               {number}   全員離線多久後觸發 idleAction，預設 30 分鐘
+//    hooks.canRename            {fn}       (roomId) => boolean  現在能不能在房裡改名；未設則不開放（見 rename.js）
+//    hooks.onPlayerRenamed      {fn}       (roomId, playerId, nickname)  玩家改名後
 //    hooks.canSwitchGame        {boolean}  房主可以「換個遊戲」，把全房帶到另一款（見 switchGame.js；gameNamespace 會打開）
 //    hooks.onRoomOpened         {fn}       (roomId, people)  從別款搬過來的新房間剛開好、還沒有人到；people = 要來的人數
 //    hooks.loadSaved / loadNewer / onRestored   重啟後接回進度，由 lib/gameNamespace 提供（見 restore.js）
@@ -36,6 +38,7 @@ const { guardSocket } = require('../lib/socketGuard');
 const { claimPlayerId, validSecret } = require('./identity');
 const { createRestorer } = require('./restore');
 const { createGameSwitch } = require('./switchGame');
+const { createRename } = require('./rename');
 
 // 以可變物件匯出，讓測試可以縮短時間
 const timing = { hostTransferMs: 30 * 1000 }; // 房主斷線後自動轉移的等待時間
@@ -65,10 +68,11 @@ function socketsInRoom(namespace, roomId) {
 // ── 身分欄位的基本格式（暱稱前端上限 20 字，這裡留一點餘裕）────────
 const LIMITS = { roomId: 40, playerId: 64, nickname: 24 };
 const validRoomId = roomId => typeof roomId === 'string' && roomId.length > 0 && roomId.length <= LIMITS.roomId;
+const validNickname = nickname => typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname;
 function validIdentity({ roomId, nickname, playerId, secret }) {
   return validRoomId(roomId)
     && typeof playerId === 'string' && playerId.length > 0 && playerId.length <= LIMITS.playerId
-    && typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname
+    && validNickname(nickname)
     && validSecret(secret);
 }
 
@@ -106,6 +110,12 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   const gameSwitch = hooks.canSwitchGame ? createGameSwitch({
     server: namespace.server, appId: hooks.appId, openRoom, validRoomId, broadcast, sendError,
     getEntry: roomId => roomCache.getEntry(roomId),
+  }) : null;
+  const rename = hooks.canRename ? createRename({
+    canRename: hooks.canRename, onRenamed: hooks.onPlayerRenamed, roomCache, validNickname, broadcast,
+    save: (roomId, playerId, nickname) => persist(db.from('players')
+      .update({ nickname, updated_at: new Date().toISOString() })
+      .eq('id', playerId), 'rename'),
   }) : null;
 
   // ── 實際使用的 playerId：核對 secret 後算出來的（見 identity.js）；證明不了身分回 null ──
@@ -425,6 +435,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     // ── 換個遊戲（房主）：全房搬到另一款遊戲的新房間 ────────────
     if (gameSwitch) socket.on(EV.ROOM_SWITCH_GAME, payload => gameSwitch.switchGame(socket, payload));
 
+    // ── 改名：只能改自己的 ───────────────────────────────────
+    if (rename) socket.on(EV.ROOM_RENAME, (payload, ack) => rename(socket, payload, ack));
+
     // ── 切換準備狀態 ────────────────────────────────────────
     socket.on(EV.ROOM_READY, async ({ ready } = {}) => {
       const { roomId, playerId } = socket.data ?? {};
@@ -519,7 +532,8 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
         socket.join(roomId);
 
         socket.emit(EV.ROOM_JOIN_ACK, await buildJoinAck(roomId, playerId, 'reconnect'));
-        broadcast(roomId, EV.ROOM_PLAYER_RECONNECTED, { playerId, nickname });
+        // 座位上的名字才算數：他可能在別的分頁改過名，這一頁帶來的還是舊的
+        broadcast(roomId, EV.ROOM_PLAYER_RECONNECTED, { playerId, nickname: existingPlayer.nickname });
         broadcast(roomId, EV.ROOM_PLAYERS_UPDATED, { players: roomCache.getPlayers(roomId) });
 
         // 補發遊戲狀態
@@ -527,7 +541,7 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
           await hooks.onPlayerJoined(socket, roomId, playerId, true);
         }
 
-        console.log(`[Room] 重連 ${roomId}: ${nickname}`);
+        console.log(`[Room] 重連 ${roomId}: ${existingPlayer.nickname}`);
 
       } else {
         // 暱稱重複檢查
