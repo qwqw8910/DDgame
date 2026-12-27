@@ -165,7 +165,14 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   await until(() => host.view.actIndex === 2, 'act 2');
   assert.deepEqual(host.view.pollHistory[0].counts, { D: 5 });
 
-  // 偵探第二幕拿到私密線索
+  // 偵探第三幕才拿到私密線索
+  assert.equal(byRole.DET.view.clues.find(c => c.id === 'D2'), undefined);
+  while (host.view.actIndex < 3) {
+    const before = `${host.view.actIndex}-${host.view.step}`;
+    emit(roomId, host, 'sm:next');
+    await until(() => `${host.view.actIndex}-${host.view.step}` !== before, 'advance to act 3');
+  }
+  await until(() => [byRole.DET, byRole.A].every(p => p.view.actIndex === 3), 'act 3 views');
   assert.ok(byRole.DET.view.clues.find(c => c.id === 'D2')?.text);
   assert.equal(byRole.A.view.clues.find(c => c.id === 'D2'), undefined);
 

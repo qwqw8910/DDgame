@@ -159,7 +159,7 @@ test('深入調查：要先持有母卡；子卡的幕次沒到不能查', () =>
   assert.equal(g.clues.L5D.owner, a);
 });
 
-test('私發線索：第二幕開始時偵探拿到 D2；公開卡在劇情與必說裡依序公布', () => {
+test('私發線索：第三幕開始時偵探拿到 D2；公開卡在劇情與必說裡依序公布', () => {
   const g = goto(started(), 1, 'brief');
   assert.equal(g.clues.P1, undefined); // 旁白還沒念完，道具還沒公布
   assert.equal(g.clues.D2, undefined);
@@ -170,6 +170,8 @@ test('私發線索：第二幕開始時偵探拿到 D2；公開卡在劇情與�
   assert.equal(g.step, 'search');
   assert.ok(g.clues.P2.public && g.clues.P3.public);
   goto(g, 2, 'brief');
+  assert.equal(g.clues.D2, undefined);
+  goto(g, 3, 'brief');
   assert.equal(g.clues.D2.owner, pidOf(g, 'DET'));
   assert.equal(g.clues.D2.public, false);
 });

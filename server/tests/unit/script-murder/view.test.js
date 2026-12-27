@@ -77,7 +77,7 @@ test('線索可見性：可翻的只有標題；被拿走只顯示持有者，�
 });
 
 test('偵探私密線索：別人連標題都看不到', () => {
-  const g = goto(started(), 2, 'brief');
+  const g = goto(started(), 3, 'brief');
   assert.ok(view(g, 'p5').clues.find(c => c.id === 'D2')?.text);
   assert.equal(view(g, 'p1').clues.find(c => c.id === 'D2'), undefined);
 });

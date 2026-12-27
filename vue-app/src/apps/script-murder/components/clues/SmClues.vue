@@ -1,5 +1,13 @@
 <template>
     <div class="flex flex-col gap-3">
+        <!-- 記憶不是搜來的物證，和線索分開放 -->
+        <section v-if="memories.length" :class="tile" :aria-labelledby="memoryId">
+            <h3 :id="memoryId" :class="sectionTitle">我想起來的事</h3>
+            <div :class="clueGrid">
+                <SmClueCard v-for="c in memories" :key="c.id" :clue="c" :script-id="v.script.id" :my-id="myId" :names="v.names" />
+            </div>
+        </section>
+
         <section :class="tile" :aria-labelledby="mineId">
             <h3 :id="mineId" :class="sectionTitle">我手上的線索</h3>
             <p v-if="!mine.length" class="m-0 text-base text-ink-muted">還沒有。</p>
@@ -34,6 +42,7 @@
 import { computed, useId } from 'vue'
 import SmClueCard from './SmClueCard.vue'
 import { tile, sectionTitle, clueGrid } from '../../data/ui.js'
+import { isMyMemory } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -41,12 +50,13 @@ const props = defineProps({
 })
 const emit = defineEmits(['deep'])
 
-const mineId = useId(); const pubId = useId(); const takenId = useId()
+const memoryId = useId(); const mineId = useId(); const pubId = useId(); const takenId = useId()
 const v = computed(() => props.view)
 const clues = computed(() => v.value.clues ?? [])
 const canSearch = computed(() => !!v.value.me && v.value.phase === 'act' && v.value.step === 'search')
 // 新的在前
-const mine = computed(() => clues.value.filter(c => c.text && !c.public && c.owner === props.myId).reverse())
+const memories = computed(() => clues.value.filter(c => isMyMemory(c, props.myId)).reverse())
+const mine = computed(() => clues.value.filter(c => c.text && !c.public && c.owner === props.myId && !isMyMemory(c, props.myId)).reverse())
 const shared = computed(() => clues.value.filter(c => c.text && c.public).reverse())
 const takenByOthers = computed(() => clues.value.filter(c => c.taken))
 </script>

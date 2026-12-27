@@ -81,10 +81,11 @@
 
         <!-- 想起來的記憶 -->
         <template v-else-if="kind === 'memory'">
+            <!-- 放最前面用紅字：讀內容之前就要知道這張不必公開 -->
+            <p class="m-0 mt-2 text-base font-semibold text-(--sm-mark)">這是想起來的記憶，不是物證：可以不說，也可以說謊。</p>
             <div class="sm-ev-memory mt-3 flex flex-col gap-3">
                 <p v-for="(line, i) in memoryLines" :key="i" class="sm-paper-body m-0 text-base leading-relaxed"><SmText :text="line" /></p>
             </div>
-            <p class="m-0 mt-3 text-sm text-(--sm-paper-muted)">這是想起來的記憶，不是物證：可以不說，也可以說謊。</p>
         </template>
 
         <!-- 物品、筆記、平面圖 -->
