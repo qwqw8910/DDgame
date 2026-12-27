@@ -64,6 +64,7 @@
                 <div class="flex flex-wrap items-center justify-center gap-2 pb-2">
                     <button v-if="roomState.isHost" type="button" :class="primaryBtn" @click="restart">回大廳再玩一局</button>
                     <p v-else class="m-0 text-base text-ink-muted">等房主回大廳…</p>
+                    <SwitchGameButton :class="secondaryBtn" />
                 </div>
             </template>
         </main>
@@ -82,6 +83,7 @@ import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
@@ -97,7 +99,7 @@ import InviteDialog from '@/shared/components/InviteDialog.vue'
 import { useConfirm, settleConfirm } from '@/shared/composables/useConfirm.js'
 import { useSameWordSfx } from '../composables/useSameWordSfx.js'
 import { preloadBadges, roundLabel, MIN_PLAYERS, DEFAULT_OPTIONS } from '../data/constants.js'
-import { primaryBtn } from '../data/ui.js'
+import { primaryBtn, secondaryBtn } from '../data/ui.js'
 import AppToast from '@/shared/components/AppToast.vue'
 import { useRoomEntry } from '@/shared/composables/useRoomEntry.js'
 

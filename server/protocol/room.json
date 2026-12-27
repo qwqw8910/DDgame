@@ -7,6 +7,7 @@
     "ROOM_READY": "room:ready",
     "ROOM_TRANSFER_HOST": "room:transfer-host",
     "ROOM_SPECTATOR_JOIN": "room:spectator-join",
+    "ROOM_SWITCH_GAME": "room:switch-game",
     "ROOM_JOIN_ACK": "room:join-ack",
     "ROOM_PLAYER_JOINED": "room:player-joined",
     "ROOM_PLAYER_RECONNECTED": "room:player-reconnected",
@@ -18,6 +19,7 @@
     "ROOM_SPECTATORS_UPDATED": "room:spectators-updated",
     "ROOM_HOST_CHANGED": "room:host-changed",
     "ROOM_KICKED": "room:kicked",
+    "ROOM_MOVED": "room:moved",
     "ROOM_ERROR": "room:error",
     "ROOM_CLOSED": "room:closed"
   },

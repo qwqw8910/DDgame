@@ -14,6 +14,7 @@ export default {
     status: 'live',
     tags: ['多人', '遊戲', '默契'],
   },
+  party: { room: 'same-word-room', min: 2, max: 12 },
   routes: [
     { path: '/same-word', name: 'same-word', component: () => import('./pages/SameWordLobbyPage.vue'), meta: { autoUpdate: true } }, // 同詞相遇 入口
     { path: '/same-word/room', name: 'same-word-room', component: () => import('./pages/SameWordRoomPage.vue') }, // 同詞相遇 房間

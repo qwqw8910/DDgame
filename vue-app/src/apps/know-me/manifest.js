@@ -14,6 +14,7 @@ export default {
     status: 'live',
     tags: ['多人', '遊戲'],
   },
+  party: { room: 'room', min: 2, max: 12 },
   routes: [
     // 題庫管理：知道網址才能到，不登記進首頁
     { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue') },

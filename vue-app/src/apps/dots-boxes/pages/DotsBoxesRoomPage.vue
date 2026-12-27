@@ -91,6 +91,7 @@
                     <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
                         <button v-if="isPlayer" type="button" :class="primaryBtn" @click="restart">回大廳再玩一局</button>
                         <p v-else class="m-0 text-base text-ink-muted">等玩家回大廳…</p>
+                        <SwitchGameButton :class="secondaryBtn" />
                     </div>
                 </section>
 
@@ -117,6 +118,7 @@ import RoomPlayerPanel from '@/shared/components/RoomPlayerPanel.vue'
 import ConnectionBanner from '@/shared/components/ConnectionBanner.vue'
 import RoomHeader from '@/shared/components/room/RoomHeader.vue'
 import RoomLobby from '@/shared/components/room/RoomLobby.vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomBlocked from '@/shared/components/room/RoomBlocked.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'

@@ -105,6 +105,12 @@ export function createGameClient(spec) {
       },
       ...(syncOnResume && { onResume() { emit('sync') } }),
       onKicked(reason) { store.kicked = reason || '你被房主踢出了房間' },
+      // 換頁由 useSwitchGame 處理；新頁面下載完之前先蓋住舊畫面
+      onMoved() {
+        stopWaiting()
+        store.loading = true
+        store.loadingText = '換遊戲中，大家一起過去…'
+      },
       onRoomError: setError,
     })
 
@@ -144,6 +150,7 @@ export function createGameClient(spec) {
       // 房間操作（轉發 useRoom）
       kickPlayer:           room.kickPlayer,
       transferHost:         room.transferHost,
+      switchGame:           room.switchGame,
       leaveRoom:            room.leaveRoom,
       upgradeFromSpectator: room.upgradeFromSpectator,
     }

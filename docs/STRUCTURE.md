@@ -88,6 +88,7 @@ vue-app/src/
 │   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
 │   ├── data/shareLink.js          ← 要貼給別人的連結一律用這個產生（貼到 LINE、Discord 才有遊戲名稱與封面）
 │   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱
+│   ├── data/portalCovers.js       ← 各 App 的封面圖（首頁卡片、換遊戲選單共用）
 │   ├── composables/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
 │   │   ├── createGameSocket.js    ← App 的 socket：建立連線、事件只註冊一次、重連後回到房間（分帳直接用這個）
@@ -98,12 +99,13 @@ vue-app/src/
 │   │   ├── useRoomEntry.js        ← 房間頁共用流程：從網址進房、補暱稱、toast、邀請朋友、離開
 │   │   ├── useToast.js、useTheme.js ← toast（搭配 AppToast.vue）、深淺色切換
 │   │   ├── useInvite.js           ← 打開邀請視窗（搭配 InviteDialog.vue：QR Code、系統分享、複製連結）
+│   │   ├── useSwitchGame.js       ← 換個遊戲：房主選另一款，全房一起搬過去（搭配 room/SwitchGameButton.vue；useRoomEntry 已接上）
 │   │   ├── watchSlowStart.js      ← 後端休眠、連線等太久時換掉載入文字（createGameClient 已接上）
 │   │   ├── useDismiss.js          ← 選單、設定面板：點外面或按 Esc 關閉
 │   │   ├── useMediaQuery.js、useNow.js ← 畫面寬度條件、倒數時鐘
 │   │   └── useGameGuide.js        ← 遊戲說明彈窗狀態
 │   └── components/
-│       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）…
+│       ├── room/                  ← 房間頁共用外觀：RoomHeader、RoomLobby、RoomSoundButton（音效開關）、SwitchGameButton（換個遊戲，只有房主看得到）…
 │       ├── RoomPlayerPanel.vue    ← 房間玩家清單側欄
 │       ├── InviteDialog.vue       ← 邀請朋友視窗；房間頁都要放一個（固定淺色的 App 加 light）
 │       ├── GameGuideModal.vue / GameGuideSection.vue ← 遊戲說明
@@ -227,6 +229,8 @@ export default {
     status: 'coming-soon',    // coming-soon | beta | live
     tags: ['標籤'],           // 含「多人」的放首頁上方
   },
+  // 多人連線遊戲才填：讓房主可以從別款「換個遊戲」帶全房過來。人數直接寫數字，和後端規則一致
+  party: { room: 'my-new-app-room', min: 2, max: 6 },
   routes: [
     { path: '/my-new-app', name: 'my-new-app', component: () => import('./pages/MyNewAppPage.vue') },
   ],
@@ -241,6 +245,7 @@ export default {
 - 資料不是「一局遊戲」的房間制 App（例：分帳）改用 `shared/composables/createGameSocket.js`，自己註冊事件
 - 後端：`server/my-new-app/index.js` 用 `server/lib/gameNamespace.js` 的 `createGameNamespace()`，在 `server.js` 的 `GAMES` 註冊表加一行
 - 房間頁：進房、暱稱、toast、邀請、離開用 `shared/composables/useRoomEntry.js`，並放一個 `<InviteDialog />`（參考 `script-murder/pages/ScriptMurderRoomPage.vue`）
+- 換個遊戲：manifest 填 `party`，結算畫面放一顆 `<SwitchGameButton />`（大廳用 `RoomLobby` 就已經有）。不用 `useRoomEntry` 的房間頁要自己呼叫 `useSwitchGame(client)`。運作方式見 `server/room/README.md`
 - 音效：用 `shared/composables/createSfxEngine.js`，只定義音色表；需要環境音用 `createSoundscape.js`
 
 ### Step 4：開發完成後將 status 改為 `'beta'`（測試中）或 `'live'`
@@ -262,7 +267,7 @@ server/
 │   ├── gameResume.js      ← 存檔與 gameNamespace 的接線：什麼時候存、怎麼放回記憶體
 │   ├── processGuard.js    ← 漏接的錯誤只記錄不結束程序；關機前（SIGTERM）先存檔
 │   └── adminAuth.js       ← 管理 API 密碼驗證（x-admin-password，含錯誤次數限制）
-├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events、identity.js = 核對身分、restore.js = 重啟後等人重連）；細節見 room/README.md
+├── room/                  ← 共用房間模組（registerRoomHandlers、RoomCache、events、identity.js = 核對身分、restore.js = 重啟後等人重連、switchGame.js = 換個遊戲）；細節見 room/README.md
 ├── know-me/               ← 懂我再說（預設 namespace '/'，事件沒有前綴；index.js 事件、rounds.js 回合流程、logic.js 純規則、store.js 資料存取；admin.js = 題庫管理 API /api/km/admin）
 ├── character-storm/       ← namespace /character-storm（檔案分工見下方「字元風暴」一節）
 ├── mountain-lodge/        ← 山中別館殺人事件（index.js、gameLogic.js）
@@ -403,4 +408,4 @@ server/character-storm/
 
 ---
 
-*最後更新：2026-12-27 — 邀請連結有預覽圖與標題，邀請視窗加上 QR Code 與系統分享（`vue-app/build/`、`shareLink.js`、`InviteDialog.vue`）。*
+*最後更新：2026-12-27 — 房主可以「換個遊戲」，全房一起搬到新房間（`useSwitchGame.js`、`SwitchGameButton.vue`、manifest 的 `party`、`server/room/switchGame.js`）。*

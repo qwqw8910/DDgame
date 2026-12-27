@@ -98,6 +98,7 @@
         <p v-else-if="roomState.isSpectator" class="m-0 text-(--gt-muted)">你正在觀戰。
             <button class="gt-btn gt-btn--small" @click="emit('join')">加入遊戲</button></p>
         <p v-else class="m-0 text-(--gt-muted)">等房主開始遊戲。</p>
+        <SwitchGameButton light class="gt-btn" />
     </main>
 </template>
 
@@ -107,6 +108,7 @@
 //  房主：先挑一組快速設定，要細調再展開進階；其他人只看目前的設定。設定變更一律 emit 給房間頁送出。
 // ================================================================
 import { computed } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import GemHeaderIcon from './GemHeaderIcon.vue'
 import { COOP_LIMITS, PRESETS, WAVE_CHOICES, BUILD_CHOICES, LIVES_CHOICES, DIFFICULTY_CHOICES, MODE_CHOICES, ZONE_CHOICES, PLAYER_MARKS } from '../data/gems.js'
 

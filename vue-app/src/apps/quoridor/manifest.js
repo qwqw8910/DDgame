@@ -14,6 +14,7 @@ export default {
     status: 'beta',
     tags: ['多人', '遊戲', '策略'],
   },
+  party: { room: 'quoridor-room', min: 2, max: 4, counts: [2, 4] },
   routes: [
     { path: '/quoridor', name: 'quoridor', component: () => import('./pages/QuoridorLobbyPage.vue'), meta: { autoUpdate: true } }, // 步步為營 入口
     { path: '/quoridor/room', name: 'quoridor-room', component: () => import('./pages/QuoridorRoomPage.vue') }, // 步步為營 房間

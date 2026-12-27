@@ -30,15 +30,17 @@
         </template>
         <SmRevealSummary v-else :view="view" />
 
-        <div class="flex justify-center pt-2">
+        <div class="flex flex-wrap justify-center gap-2 pt-2">
             <button v-if="isHost" type="button" :class="stageId === 'summary' ? primaryBtn : secondaryBtn" @click="emit('restart')">回大廳</button>
             <p v-else-if="stageId === 'summary'" class="m-0 text-base text-ink-muted">等房主回大廳…</p>
+            <SwitchGameButton v-if="stageId === 'summary'" :class="secondaryBtn" />
         </div>
     </div>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import SmRevealVote from './SmRevealVote.vue'
 import SmRevealKiller from './SmRevealKiller.vue'
 import SmRevealTruth from './SmRevealTruth.vue'

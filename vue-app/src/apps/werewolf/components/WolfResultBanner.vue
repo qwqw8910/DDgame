@@ -13,6 +13,7 @@
         <div class="mt-3 flex flex-wrap justify-center gap-2">
             <button type="button" :class="primaryBtnClass" @click="emit('replay')">真相回放</button>
             <button v-if="isHost" type="button" :class="ghostBtnClass" @click="emit('again')">再來一局</button>
+            <SwitchGameButton :class="ghostBtnClass" />
         </div>
         <p v-if="!isHost" class="m-0 mt-2 text-base text-ink-faint">等房主按「再來一局」…</p>
     </div>
@@ -20,6 +21,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import { TEAM_NAMES, REASON_LABELS } from '../data/constants.js'
 import { BG } from '../data/assets.js'
 import { ghostBtnClass, primaryBtnClass } from '../data/ui.js'

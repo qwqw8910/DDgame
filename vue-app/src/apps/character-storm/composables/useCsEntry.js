@@ -3,11 +3,13 @@
 import { ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
+import { useSwitchGame } from '@/shared/composables/useSwitchGame.js'
 import { THEME_ALL } from '../data/themes.js'
 
 export function useCsEntry(game) {
     const route = useRoute()
     const router = useRouter()
+    useSwitchGame(game)
     const needNickname = ref(false)
     const roomId = (route.query.id || '').toUpperCase()
 

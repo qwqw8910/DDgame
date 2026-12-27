@@ -25,6 +25,8 @@
 //    hooks.maxPlayers           {number}   房間人數上限的最大值；前端帶更大的值會被壓回這個數字
 //    hooks.idleAction           {string}   全員離線逾時後：'archive'（預設，封存）| 'evict'（只釋放快取）
 //    hooks.idleMs               {number}   全員離線多久後觸發 idleAction，預設 30 分鐘
+//    hooks.canSwitchGame        {boolean}  房主可以「換個遊戲」，把全房帶到另一款（見 switchGame.js；gameNamespace 會打開）
+//    hooks.onRoomOpened         {fn}       (roomId, people)  從別款搬過來的新房間剛開好、還沒有人到；people = 要來的人數
 //    hooks.loadSaved / loadNewer / onRestored   重啟後接回進度，由 lib/gameNamespace 提供（見 restore.js）
 // ================================================================
 
@@ -33,9 +35,10 @@ const EV = require('./events');
 const { guardSocket } = require('../lib/socketGuard');
 const { claimPlayerId, validSecret } = require('./identity');
 const { createRestorer } = require('./restore');
+const { createGameSwitch } = require('./switchGame');
 
-// 房主斷線後自動轉移的等待時間（毫秒）
-const HOST_TRANSFER_DELAY_MS = 30 * 1000;
+// 以可變物件匯出，讓測試可以縮短時間
+const timing = { hostTransferMs: 30 * 1000 }; // 房主斷線後自動轉移的等待時間
 
 // Socket.io 連線狀態恢復：短暫斷線（切網路、進電梯、App 切背景）在時限內接回時，
 // 伺服器還原 socket.data / 房間頻道並補送漏掉的廣播。new Server() 時傳入。
@@ -61,8 +64,9 @@ function socketsInRoom(namespace, roomId) {
 
 // ── 身分欄位的基本格式（暱稱前端上限 20 字，這裡留一點餘裕）────────
 const LIMITS = { roomId: 40, playerId: 64, nickname: 24 };
+const validRoomId = roomId => typeof roomId === 'string' && roomId.length > 0 && roomId.length <= LIMITS.roomId;
 function validIdentity({ roomId, nickname, playerId, secret }) {
-  return typeof roomId === 'string' && roomId.length > 0 && roomId.length <= LIMITS.roomId
+  return validRoomId(roomId)
     && typeof playerId === 'string' && playerId.length > 0 && playerId.length <= LIMITS.playerId
     && typeof nickname === 'string' && nickname.trim().length > 0 && nickname.length <= LIMITS.nickname
     && validSecret(secret);
@@ -73,6 +77,15 @@ function persist(promise, label) {
   Promise.resolve(promise)
     .then(res => { if (res?.error) console.error(`[Room] ${label} DB error:`, res.error.message); })
     .catch(err => console.error(`[Room] ${label} DB error:`, err.message));
+}
+
+// 新入座的人：players 表的一列，也是快取裡的樣子
+function newSeat(roomId, playerId, nickname, joinOrder) {
+  const now = new Date().toISOString();
+  return {
+    id: playerId, room_id: roomId, nickname, is_online: true, is_ready: false,
+    join_order: joinOrder, score: 0, created_at: now, updated_at: now,
+  };
 }
 
 function registerRoomHandlers(namespace, db, hooks = {}) {
@@ -90,6 +103,10 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     roomCache, hooks, broadcast, markOffline,
     isConnected: (roomId, playerId) => socketsInRoom(namespace, roomId).some(s => s.data.playerId === playerId),
   });
+  const gameSwitch = hooks.canSwitchGame ? createGameSwitch({
+    server: namespace.server, appId: hooks.appId, openRoom, validRoomId, broadcast, sendError,
+    getEntry: roomId => roomCache.getEntry(roomId),
+  }) : null;
 
   // ── 實際使用的 playerId：核對 secret 後算出來的（見 identity.js）；證明不了身分回 null ──
   function resolveId(roomId, nickname, claim, players) {
@@ -147,14 +164,16 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   }
 
   // ── 房主離線 → 30 秒後還沒回來就自動轉移 ──────────────────────
-  function scheduleHostTransfer(roomId, playerId) {
+  // retry：時間到了還沒有別人可以接手就再等一輪（換遊戲的新房間，大家可能都還在路上）
+  function scheduleHostTransfer(roomId, playerId, { retry = false } = {}) {
     const t = setTimeout(() => {
       const current = roomCache.getEntry(roomId);
       // 確認房主仍然是此玩家且仍然離線
       if (!current || current.room.host_player_id !== playerId) return;
-      const stillOffline = !current.players.find(p => p.id === playerId)?.is_online;
-      if (stillOffline) transferHostToNext(roomId, playerId);
-    }, HOST_TRANSFER_DELAY_MS);
+      if (current.players.find(p => p.id === playerId)?.is_online) return;
+      if (retry && !current.players.some(p => p.is_online)) return scheduleHostTransfer(roomId, playerId, { retry });
+      transferHostToNext(roomId, playerId);
+    }, timing.hostTransferMs);
     t.unref();
   }
 
@@ -173,22 +192,39 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     if (entry.room.host_player_id === playerId) scheduleHostTransfer(roomId, playerId);
   }
 
+  // ── 開房：寫入 rooms 與房主的位子，再放進快取 ────────────────
+  // 人數上限由前端帶入，遊戲模組有設定 hooks.maxPlayers 時不可超過
+  function capMaxPlayers(value) {
+    if (!hooks.maxPlayers) return value;
+    return Math.min(Math.max(1, Math.floor(Number(value)) || hooks.maxPlayers), hooks.maxPlayers);
+  }
+  async function insertRoom({ roomId, appId, maxPlayers, hostId }) {
+    const room = { id: roomId, host_player_id: hostId, max_players: maxPlayers, app_id: appId, status: 'waiting' };
+    const { error } = await db.from('rooms').insert({ ...room, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    return room;
+  }
+  async function seatHost(room, nickname) {
+    const { data, error } = await db.from('players')
+      .upsert(newSeat(room.id, room.host_player_id, nickname, 0), { onConflict: 'id' }).select().single();
+    if (error) throw error;
+    roomCache.init(room.id, { room, players: [data] });
+  }
+
+  // 別款遊戲搬過來的新房間（switchGame.js）：房主的位子先留著、算離線，等他到
+  async function openRoom({ roomId, host, maxPlayers = 6, people }) {
+    const room = await insertRoom({ roomId, appId: hooks.appId, maxPlayers: capMaxPlayers(maxPlayers), hostId: host.id });
+    await seatHost(room, host.nickname);
+    roomCache.setPlayerOnline(roomId, host.id, false); // 一直沒人來的話，和一般空房一樣會封存
+    hooks.onRoomOpened?.(roomId, people);
+    scheduleHostTransfer(roomId, host.id, { retry: true });
+  }
+
   // ── 入座：先同步佔位、再寫 DB ───────────────────────────────
   // 檢查人數與暱稱之後、DB 寫完之前還會有別人進來；不先佔位的話，同時加入的人都會通過檢查而超收。
   // 呼叫前的檢查到這裡之間不能有 await。
   async function takeSeat(roomId, playerId, nickname, beforeWrite) {
-    const now = new Date().toISOString();
-    const seat = {
-      id:         playerId,
-      room_id:    roomId,
-      nickname,
-      is_online:  true,
-      is_ready:   false,
-      join_order: roomCache.getPlayers(roomId).length,
-      score:      0,
-      created_at: now,
-      updated_at: now,
-    };
+    const seat = newSeat(roomId, playerId, nickname, roomCache.getPlayers(roomId).length);
     roomCache.addPlayer(roomId, seat);
     try {
       await beforeWrite?.();
@@ -213,52 +249,19 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
 
     // ── 建立房間 ────────────────────────────────────────────
     socket.on(EV.ROOM_CREATE, async (payload) => {
-      const { roomId, nickname, appId = '' } = payload;
-      let { maxPlayers = 6 } = payload;
+      const { roomId, nickname, appId = '', maxPlayers = 6 } = payload;
       if (!roomId || !nickname || !payload.playerId) return;
       if (!validIdentity(payload)) {
         return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
       }
-      // 人數上限由前端帶入，遊戲模組有設定 hooks.maxPlayers 時不可超過
-      if (hooks.maxPlayers) {
-        maxPlayers = Math.min(Math.max(1, Math.floor(Number(maxPlayers)) || hooks.maxPlayers), hooks.maxPlayers);
-      }
       const playerId = resolveId(roomId, nickname, payload);
       if (!playerId) return rejectIdentity(socket);
       try {
-        // 寫入 DB
-        const { error: roomErr } = await db.from('rooms').insert({
-          id:             roomId,
-          host_player_id: playerId,
-          max_players:    maxPlayers,
-          app_id:         appId,
-          status:         'waiting',
-          updated_at:     new Date().toISOString(),
-        });
-        if (roomErr) throw roomErr;
+        const room = await insertRoom({ roomId, appId, maxPlayers: capMaxPlayers(maxPlayers), hostId: playerId });
 
         // 同一條 socket 還掛在別的房間 → 先離開（否則會殘留幽靈並繼續收到舊房廣播）
         await leaveCurrentRoom(socket, roomId);
-
-        const now = new Date().toISOString();
-        const { data: playerRow, error: pErr } = await db.from('players').upsert({
-          id:         playerId,
-          room_id:    roomId,
-          nickname,
-          is_online:  true,
-          is_ready:   false,
-          join_order: 0,
-          score:      0,
-          created_at: now,
-          updated_at: now,
-        }, { onConflict: 'id' }).select().single();
-        if (pErr) throw pErr;
-
-        // 初始化 cache
-        roomCache.init(roomId, {
-          room:    { id: roomId, host_player_id: playerId, max_players: maxPlayers, app_id: appId, status: 'waiting' },
-          players: [playerRow],
-        });
+        await seatHost(room, nickname);
 
         socket.data = { roomId, playerId };
         socket.join(roomId);
@@ -419,6 +422,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
       }
     });
 
+    // ── 換個遊戲（房主）：全房搬到另一款遊戲的新房間 ────────────
+    if (gameSwitch) socket.on(EV.ROOM_SWITCH_GAME, payload => gameSwitch.switchGame(socket, payload));
+
     // ── 切換準備狀態 ────────────────────────────────────────
     socket.on(EV.ROOM_READY, async ({ ready } = {}) => {
       const { roomId, playerId } = socket.data ?? {};
@@ -467,6 +473,9 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
     if (!validIdentity(claim)) {
       return sendError(socket, EV.ERR_BAD_PAYLOAD, '房號或暱稱格式不正確');
     }
+    // 這間房已經換成別的遊戲：告訴他新房間在哪，由前端帶過去
+    const movedTo = gameSwitch?.targetOf(roomId);
+    if (movedTo) return socket.emit(EV.ROOM_MOVED, movedTo);
     try {
       await restorer.adoptNewer(roomId);
       // 從 cache（或 DB 重建）取得房間
@@ -682,4 +691,4 @@ function registerRoomHandlers(namespace, db, hooks = {}) {
   return { roomCache, broadcast, socketsInRoom: roomId => socketsInRoom(namespace, roomId), adoptNewer: restorer.adoptNewer };
 }
 
-module.exports = { registerRoomHandlers, socketsInRoom, CONNECTION_STATE_RECOVERY };
+module.exports = { registerRoomHandlers, socketsInRoom, CONNECTION_STATE_RECOVERY, timing };

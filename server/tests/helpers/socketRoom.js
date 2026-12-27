@@ -30,12 +30,12 @@ async function startServer({ path, appId, register }) {
   register(io);
   const own = [...managers].filter(m => !existing.has(m)); // 這台伺服器的存檔
   await new Promise(r => httpServer.listen(0, r));
-  const url = `http://localhost:${httpServer.address().port}${path}`;
+  const origin = `http://localhost:${httpServer.address().port}`;
   const sockets = [];
 
   // p.log 依序存 { ev, data }；of(ev) = 收過的所有 payload、last(ev) = 最近一次、clear() = 從現在開始重新記
-  async function connect(name) {
-    const socket = ioc(url, { transports: ['websocket'], reconnection: false, forceNew: true });
+  async function connect(name, ns = path) {
+    const socket = ioc(`${origin}${ns}`, { transports: ['websocket'], reconnection: false, forceNew: true });
     sockets.push(socket);
     const p = {
       name, id: `id-${name}`, socket, log: [],
@@ -53,7 +53,7 @@ async function startServer({ path, appId, register }) {
   // 帶 secret 的 client（新版頁面）由伺服器算出 playerId，進房後以 join-ack 為準
   async function enter(p, event, payload) {
     p.send(event, payload);
-    await until(() => p.last('room:join-ack') || p.last('room:error'), `${p.name} 進房結果`);
+    await until(() => p.last('room:join-ack') || p.last('room:error') || p.last('room:moved'), `${p.name} 進房結果`);
     p.id = p.last('room:join-ack')?.myPlayerId ?? p.id;
     return p;
   }
@@ -65,8 +65,9 @@ async function startServer({ path, appId, register }) {
     return p;
   }
 
-  async function join(roomId, name, { secret, playerId } = {}) {
-    const p = await connect(name);
+  // ns：進同一台伺服器的另一款遊戲（register 有註冊才行）
+  async function join(roomId, name, { secret, playerId, ns } = {}) {
+    const p = await connect(name, ns);
     return enter(p, 'room:join', { roomId, nickname: name, playerId: playerId ?? p.id, secret });
   }
 

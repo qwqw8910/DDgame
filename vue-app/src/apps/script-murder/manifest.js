@@ -14,6 +14,7 @@ export default {
     status: 'beta',
     tags: ['多人', '遊戲', '推理'],
   },
+  party: { room: 'script-murder-room', min: 5, max: 6 }, // 5 人本；第 6 人當主持人
   routes: [
     { path: '/script-murder', name: 'script-murder', component: () => import('./pages/ScriptMurderLobbyPage.vue'), meta: { autoUpdate: true } }, // 劇本殺 入口
     { path: '/script-murder/room', name: 'script-murder-room', component: () => import('./pages/ScriptMurderRoomPage.vue') }, // 劇本殺 房間

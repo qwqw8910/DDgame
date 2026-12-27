@@ -43,11 +43,13 @@
             </p>
         </template>
         <p v-else style="text-align:center;font-size:14px;color:var(--body)">等待房主開始遊戲…</p>
+        <SwitchGameButton class="btn-ghost mt-3 w-full" />
     </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import { avatarChar, playerColor } from '../data/playerLook.js'
 
 const props = defineProps({

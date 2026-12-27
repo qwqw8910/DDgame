@@ -18,7 +18,7 @@
 //    });
 //
 //    kit.register({
-//      hooks:   { canJoinAsPlayer, onPlayerLeft, ... },   // 傳給 server/room 的 hooks（appId/minPlayers 由框架補）
+//      hooks:   { canJoinAsPlayer, onPlayerLeft, ... },   // 傳給 server/room 的 hooks（appId 由框架補，房主也能「換個遊戲」）
 //      actions: {
 //        start: { host: true, run: ({ roomId, game, playerId, socket }, payload) => { ... } },
 //        move:  ({ game, playerId }, { to }) => { L.movePawn(game, playerId, to); kit.pushState(roomId) },
@@ -171,7 +171,7 @@ function createGameNamespace(io, db, spec) {
 
   // ── 註冊 ─────────────────────────────────────────────────────
   function register({ hooks = {}, actions = {}, onConnection } = {}) {
-    const result = registerRoomHandlers(ns, db, resume.wrapHooks({ appId, ...defaultHooks, ...hooks }));
+    const result = registerRoomHandlers(ns, db, resume.wrapHooks({ appId, canSwitchGame: true, ...defaultHooks, ...hooks }));
     roomCache = result.roomCache;
     broadcast = result.broadcast;
     adoptNewer = result.adoptNewer;
