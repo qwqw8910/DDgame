@@ -14,6 +14,7 @@ export default {
     status: 'beta',
     tags: ['多人', '遊戲', '推理'],
   },
+  party: { room: 'werewolf-room', min: 6, max: 12 },
   routes: [
     { path: '/werewolf', name: 'werewolf', component: () => import('./pages/WerewolfLobbyPage.vue'), meta: { autoUpdate: true } }, // 月夜村莊（狼人殺）入口
     { path: '/werewolf/room', name: 'werewolf-room', component: () => import('./pages/WerewolfRoomPage.vue') }, // 月夜村莊 房間

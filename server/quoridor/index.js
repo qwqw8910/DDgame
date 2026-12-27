@@ -72,6 +72,11 @@ function registerNamespace(io, db) {
         return L.buildView(core, null);
       },
 
+      // 從別款遊戲一起搬過來超過 2 人：直接開 4 人局，不然後到的人會變成觀戰
+      onRoomOpened(roomId, people) {
+        if (people > 2) kit.ensureGame(roomId).options = L.resolveOptions({ players: 4 });
+      },
+
       onPlayerLeft(roomId, playerId, reason) {
         const game = kit.getGame(roomId);
         if (!game) return;

@@ -22,12 +22,14 @@
         <div class="finished-actions">
             <button v-if="isHost" class="btn-primary" @click="$emit('restart')">🔄 再玩一次</button>
             <p v-else class="section-hint">等待房主重新開始…</p>
+            <SwitchGameButton class="btn-ghost mt-2.5" />
         </div>
     </section>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import { getPlayerEmoji, getPlayerColor } from '@/shared/data/identity.js'
 
 const props = defineProps({

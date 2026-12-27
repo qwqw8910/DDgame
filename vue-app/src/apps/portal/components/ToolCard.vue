@@ -40,6 +40,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { COVERS } from '@/shared/data/portalCovers.js'
 
 const props = defineProps({
     tool: { type: Object, required: true },
@@ -47,11 +48,7 @@ const props = defineProps({
     eager: { type: Boolean, default: false },
 })
 
-// 封面插畫（貼紙風，768×512 webp），檔名 = App id；沒有專屬封面的用 default.webp
-const COVERS = Object.fromEntries(
-    Object.entries(import.meta.glob('../../../assets/portal-covers/*.webp', { eager: true, import: 'default' }))
-        .map(([path, url]) => [path.split('/').pop().replace('.webp', ''), url])
-)
+// 沒有專屬封面的用 default.webp
 const DEFAULT_COVER = COVERS.default
 // 載入失敗（例如離線且沒快取過）時換成預設封面；預設封面也失敗就收起圖片，只留底色
 const failed = ref(new Set())

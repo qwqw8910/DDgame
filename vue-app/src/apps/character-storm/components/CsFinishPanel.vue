@@ -42,6 +42,7 @@
             <button class="btn-primary cs-cta" @click="emit('continue')">
                 繼續下一局 🔁
             </button>
+            <SwitchGameButton class="btn-ghost" />
             <button class="btn-secondary" @click="emit('end')">結束遊戲</button>
         </div>
         <p v-else style="color:var(--body);font-size:14px">等待房主決定…</p>
@@ -49,6 +50,7 @@
 </template>
 
 <script setup>
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import CsMascot from './CsMascot.vue'
 import { THEME_ALL, THEME_RANDOM } from '../data/themes.js'
 import { avatarChar, playerColor } from '../data/playerLook.js'

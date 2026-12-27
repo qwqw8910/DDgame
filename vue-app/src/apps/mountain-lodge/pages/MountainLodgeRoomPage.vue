@@ -134,6 +134,7 @@
                         <button class="btn-primary btn-full" @click="showReplay = true">真相回放</button>
                         <button v-if="roomState.isHost" class="btn-secondary btn-full" :disabled="pending" @click="playAgain">再來一局</button>
                         <p v-else class="m-0 text-center text-sm text-body">等待房主開啟下一局…</p>
+                        <SwitchGameButton class="btn-ghost btn-full" />
                     </section>
                 </div>
                 </div>
@@ -176,6 +177,7 @@ import RoomNicknameGate from '@/shared/components/room/RoomNicknameGate.vue'
 import RoomSpectatorBar from '@/shared/components/room/RoomSpectatorBar.vue'
 import ConfirmDialog from '@/shared/components/ConfirmDialog.vue'
 import InviteDialog from '@/shared/components/InviteDialog.vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import AppToast from '@/shared/components/AppToast.vue'
 import PartyAwards from '@/shared/components/PartyAwards.vue'
 import { useConfirm } from '@/shared/composables/useConfirm.js'

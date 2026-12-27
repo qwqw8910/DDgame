@@ -82,6 +82,7 @@
                 <button v-if="isHost" class="gt-btn gt-btn--lamp" @click="emit('restart')">回大廳再來一局</button>
                 <p v-else class="m-0 text-center text-(--gt-muted)">等房主開新的一局。</p>
                 <button v-if="canJoin" class="gt-btn" :class="!isHost && 'gt-btn--lamp'" @click="emit('join')">加入下一局</button>
+                <SwitchGameButton light class="gt-btn" />
                 <button class="gt-btn" @click="emit('leave')">離開房間</button>
             </div>
         </div>
@@ -93,6 +94,7 @@
 //  甜點守衛戰 — 結算畫面：勝負、各人成績、合作迷宮隊伍貢獻、排行榜分數與榜單、最強的塔、本局指標、環形接力分區統計
 // ================================================================
 import { computed, ref, nextTick, onMounted } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import { formatBig } from '../data/format.js'
 import GemIcon from './GemIcon.vue'
 import GemHeaderIcon from './GemHeaderIcon.vue'

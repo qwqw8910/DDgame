@@ -1,5 +1,5 @@
 // ================================================================
-//  多人房間頁的共用流程：從網址進房、補暱稱、toast、邀請朋友、離開
+//  多人房間頁的共用流程：從網址進房、補暱稱、toast、邀請朋友、換個遊戲、離開
 //
 //    const game = useMyGame()              // createGameClient 做出來的用戶端
 //    const entry = useRoomEntry(game, { lobbyRoute: 'my-game', roomRoute: 'my-game-room' })
@@ -12,6 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getSavedNickname, saveNickname } from '@/shared/data/identity.js'
 import { useToast } from '@/shared/composables/useToast.js'
 import { openInvite } from '@/shared/composables/useInvite.js'
+import { useSwitchGame } from '@/shared/composables/useSwitchGame.js'
 
 /**
  * @param {object} client  createGameClient().use().api（或展開它的遊戲 composable）
@@ -67,6 +68,7 @@ export function useRoomEntry(client, { lobbyRoute, roomRoute, confirmLeave = () 
     enter(nickname, false)
   }
 
+  useSwitchGame(client)
   const invite = () => openInvite({ link: client.inviteLink(), code: roomState.roomId })
 
   function goLobby() {

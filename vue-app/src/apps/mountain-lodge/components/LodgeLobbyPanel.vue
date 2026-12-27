@@ -54,6 +54,7 @@
         <p v-else class="text-center text-body m-0">
             {{ blockReason || '等待房主開始遊戲…' }}
         </p>
+        <SwitchGameButton class="btn-ghost btn-full" />
 
         <details class="text-sm text-body">
             <summary class="cursor-pointer text-label">玩法簡介</summary>
@@ -70,6 +71,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import { LEVEL_CHOICES, LEVEL_PLAYERS, DISCUSSION_CHOICES, REVEAL_SECONDS } from '../data/constants.js'
 
 const props = defineProps({

@@ -34,6 +34,7 @@ const _instances = new WeakMap()
  *   callbacks.onJoinAck(data)         - 收到 join-ack（含 gameState）
  *   callbacks.onPlayersUpdated(players)
  *   callbacks.onKicked(reason)
+ *   callbacks.onMoved({ appId, roomId }) - 房間換成別款遊戲了（帶人過去的是 useSwitchGame）
  *   callbacks.onHostChanged(newHostId)
  *   callbacks.onSpectatorCanJoin()
  *   callbacks.onRoomError(code, message)
@@ -66,6 +67,8 @@ export function useRoom(socket, callbacks = {}) {
     joinType: null,
     // 觀戰者可升為玩家
     spectatorCanJoin: false,
+    // 房間換成別款遊戲：{ appId, roomId } 是新房間
+    movedTo: null,
     // 錯誤
     error:     '',
     errorCode: '',
@@ -186,6 +189,14 @@ export function useRoom(socket, callbacks = {}) {
       _callbacks.onKicked?.(reason)
     })
 
+    // ── 房間換成別款遊戲 ────────────────────────────────────
+    // 換的當下通知全房；之後用舊房號進來（重連、舊的邀請連結）也會收到，這時不會有 join-ack
+    socket.on(ROOM_EVENTS.MOVED, (to) => {
+      _setJoined(false)
+      roomState.movedTo = to
+      _callbacks.onMoved?.(to)
+    })
+
     // ── 房間錯誤 ────────────────────────────────────────────
     socket.on(ROOM_EVENTS.ERROR, ({ code, message }) => {
       roomState.error     = message
@@ -217,6 +228,7 @@ export function useRoom(socket, callbacks = {}) {
     _registerHandlers()
     _setJoined(false)
     _resetIfSwitching(roomId)
+    roomState.movedTo    = null
     roomState.error      = ''
     roomState.errorCode  = ''
     roomState.roomId     = roomId
@@ -243,6 +255,7 @@ export function useRoom(socket, callbacks = {}) {
     _registerHandlers()
     _setJoined(false)
     _resetIfSwitching(roomId)
+    roomState.movedTo    = null
     roomState.error      = ''
     roomState.errorCode  = ''
     roomState.roomId     = roomId
@@ -295,6 +308,11 @@ export function useRoom(socket, callbacks = {}) {
     return acked
   }
 
+  /** 換個遊戲：開一間另一款遊戲的新房間，全房一起過去（僅房主） */
+  function switchGame({ appId, roomId, maxPlayers }) {
+    socket.emit(ROOM_EVENTS.SWITCH_GAME, { appId, toRoomId: roomId, maxPlayers })
+  }
+
   /** 觀戰者升為玩家 */
   function upgradeFromSpectator() {
     socket.emit(ROOM_EVENTS.SPECTATOR_JOIN)
@@ -326,6 +344,7 @@ export function useRoom(socket, callbacks = {}) {
     setReady,
     kickPlayer,
     transferHost,
+    switchGame,
     dispose,
     ROOM_EVENTS,
   }

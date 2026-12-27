@@ -1,6 +1,6 @@
 <template>
     <!--
-      等待室（所有遊戲同一套結構）：邀請卡 → 玩家 → #settings（遊戲設定）→ 底部開始按鈕。
+      等待室（所有遊戲同一套結構）：邀請卡 → 玩家 → #settings（遊戲設定）→ 底部開始按鈕（房主旁邊多一顆「換個遊戲」）。
       遊戲只需要提供設定內容與人數規則，其餘文案、狀態、按鈕行為都在這裡統一。
 
       選配擴充（不需要就不用傳）：
@@ -91,11 +91,15 @@
         <!-- 開始：黏在捲動區底部，手機上不用捲到最下面才按得到 -->
         <div class="sticky bottom-0 -mx-3 mt-auto bg-linear-to-t from-canvas from-70% to-transparent px-3 pt-6 pb-3">
             <template v-if="starter">
-                <button type="button" :disabled="!!blocker" :aria-describedby="blocker ? 'room-lobby-hint' : undefined"
-                    class="flex h-12 w-full cursor-pointer items-center justify-center rounded-full border-0 bg-brand text-lg font-medium text-on-brand transition-[opacity,scale] duration-150 ease-soft active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none"
-                    @click="emit('start')">
-                    {{ startLabel }}
-                </button>
+                <div class="flex gap-2">
+                    <button type="button" :disabled="!!blocker" :aria-describedby="blocker ? 'room-lobby-hint' : undefined"
+                        class="flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full border-0 bg-brand text-lg font-medium text-on-brand transition-[opacity,scale] duration-150 ease-soft active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none"
+                        @click="emit('start')">
+                        {{ startLabel }}
+                    </button>
+                    <!-- 不想玩這款：帶大家換到別款（房主才有） -->
+                    <SwitchGameButton class="flex h-12 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-raised px-5 text-lg text-ink shadow-(--shadow-tile) transition-[background-color,scale] duration-150 ease-soft enabled:hover:bg-fill active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none" />
+                </div>
                 <p v-if="blocker" id="room-lobby-hint" class="m-0 mt-2 text-center text-base text-ink-muted">{{ blocker }}</p>
             </template>
             <template v-else>
@@ -122,6 +126,7 @@
 <script setup>
 import { computed } from 'vue'
 import RoomIcon from './RoomIcon.vue'
+import SwitchGameButton from './SwitchGameButton.vue'
 
 const props = defineProps({
     roomId: { type: String, default: '' },

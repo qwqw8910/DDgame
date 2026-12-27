@@ -14,6 +14,7 @@ export default {
     status: 'live',
     tags: ['單人', '多人', '遊戲', '塔防'],
   },
+  party: { room: 'gem-td-room', min: 1, max: 6 },
   routes: [
     { path: '/gem-td', name: 'gem-td', component: () => import('./pages/GemTdLobbyPage.vue'), meta: { autoUpdate: true } }, // 寶石塔防 入口
     { path: '/gem-td/room', name: 'gem-td-room', component: () => import('./pages/GemTdRoomPage.vue') }, // 寶石塔防 房間

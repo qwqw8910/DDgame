@@ -14,6 +14,7 @@ export default {
     status: 'live',
     tags: ['雙人', '遊戲', '策略'],
   },
+  party: { room: 'dots-boxes-room', min: 2, max: 2 },
   routes: [
     { path: '/dots-boxes', name: 'dots-boxes', component: () => import('./pages/DotsBoxesLobbyPage.vue'), meta: { autoUpdate: true } }, // 點格棋 入口
     { path: '/dots-boxes/room', name: 'dots-boxes-room', component: () => import('./pages/DotsBoxesRoomPage.vue') }, // 點格棋 房間

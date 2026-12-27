@@ -105,6 +105,20 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 - 重啟前在線的人先當作在線，等他們重連 20 秒；時間到還沒回來才算斷線（`onPlayerLeft`、30 秒後轉移房主）
 - 部署時新舊伺服器會同時運作約一分鐘：啟動後 5 分鐘內，有人進房或要存檔時，都會檢查舊的那台有沒有存下更新的進度；有就改接那一份，不會蓋掉它
 
+### 換個遊戲（`switchGame.js`）
+
+房間綁定一款遊戲，所以換遊戲是在目標遊戲的 namespace 開一間新房，再通知大家過去：
+
+1. 房主送出 `room:switch-game`
+2. 伺服器先開好新房間、替房主留位子（算離線），再對舊房間廣播 `room:moved`
+3. 包含房主在內，每個人都用 `room:join` 進新房間，所以誰先到都可以
+
+- **晚到的人**：舊房號之後 12 小時都指向新房間。用舊房號 `room:join` 不會收到 `room:join-ack`，而是 `room:moved`，所以斷線的人和最初的邀請連結都會被帶過去；連換好幾次就一站一站接過去
+- **指向只在記憶體**：伺服器重啟或部署後就沒有了，舊房號會變回一間沒人的舊房間
+- **房主沒到**：30 秒後由在場的人接手；還沒有人到就再等一輪
+- **不會帶過去的**：分數、遊戲設定、準備狀態。觀戰者到新房間會先當玩家，坐不下才觀戰
+- 用 `lib/gameNamespace.js` 的遊戲自動就有；分帳沒有開啟
+
 ---
 
 ## Hooks 說明
@@ -123,6 +137,8 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `onPlayerLeft(roomId, playerId, reason)` | `async fn` | 踢出 / 主動離開 / 斷線後 | 處理遊戲邏輯 |
 | `onSpectatorUpgraded(socket, roomId, playerId)` | `async fn` | 觀戰者升格後 | 初始化玩家遊戲狀態 |
 | `onHostChanged(roomId, newHostId)` | `fn` | 房主轉移後（主動移交 / 離開 / 斷線逾時） | 更新跟房主身分有關的遊戲設定 |
+| `canSwitchGame` | `boolean` | 註冊時 | 房主可以「換個遊戲」，別款也能搬過來；`lib/gameNamespace.js` 會打開 |
+| `onRoomOpened(roomId, people)` | `fn` | 從別款搬來的新房間剛開好、還沒有人到 | 依要來的人數調整預設設定（步步為營超過 2 人就開 4 人局） |
 | `loadSaved`、`loadNewer`、`onRestored` | `fn` | 房間從 DB 載入、有人進房時 | 重啟後接回進度，由 `lib/gameNamespace.js` 提供，遊戲不用自己寫 |
 
 ---
@@ -140,6 +156,7 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `room:ready` | `{ ready: boolean }` | 切換準備狀態 |
 | `room:transfer-host` | `{ targetPlayerId }` | 主動轉移房主 |
 | `room:spectator-join` | — | 觀戰者申請升格 |
+| `room:switch-game` | `{ appId, toRoomId, maxPlayers }` | 換個遊戲：`appId` 是目標遊戲，`toRoomId` 是前端產生的新房號（僅房主）|
 
 ### Server → Client
 
@@ -156,6 +173,7 @@ const { roomCache, broadcast, socketsInRoom } = registerRoomHandlers(...);
 | `room:spectator-can-join` | — | 通知觀戰者現可升格 |
 | `room:host-changed` | `{ newHostId }` | 房主變動 |
 | `room:kicked` | `{ reason }` | 告知被踢出的玩家 |
+| `room:moved` | `{ appId, roomId }` | 房間換成別款遊戲了，請到新房間；用舊房號進房時也會收到 |
 | `room:error` | `{ code, message }` | 操作失敗 |
 
 ---
