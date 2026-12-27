@@ -11,19 +11,46 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,800&amp;family=Noto+Sans+TC:wght@300;400;500;600;700&amp;family=Noto+Serif+TC:wght@400;500;600;700;900&amp;family=Huninn&amp;family=Source+Code+Pro:wght@400;500;600;700&amp;display=swap" />
+    <!-- 字型樣式表很大（約 370 KB）：先用 media="print" 在背景下載，載好才套用，不擋住第一個畫面 -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,800&amp;family=Noto+Sans+TC:wght@300;400;500;600;700&amp;family=Noto+Serif+TC:wght@400;500;600;700;900&amp;family=Huninn&amp;family=Source+Code+Pro:wght@400;500;600;700&amp;display=swap" media="print" onload="this.onload=null;this.media='all'" />
     <title>甜甜的小秘密</title>
     <script>
       (function(){
-        var t = localStorage.getItem('theme');
-        if (t === 'light') document.documentElement.setAttribute('data-theme','light');
+        // 瀏覽器禁止儲存時，光是讀 localStorage 就會丟錯
+        try {
+          if (localStorage.getItem('theme') === 'light') document.documentElement.setAttribute('data-theme','light');
+        } catch (e) {}
         // 裝了 PWA 時，點邀請連結（/DDgame/i/<id>/#…）會直接拿到這一頁：把網址換回首頁，# 後面照舊
         if (location.pathname.indexOf('/DDgame/i/') === 0) history.replaceState(null, '', '/DDgame/' + location.hash);
       })();
     </script>
+    <style>
+      /* 載入畫面：Vue 掛載時會整塊換掉。用系統字型，不必等字型下載 */
+      #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; font-family: system-ui, sans-serif; color: var(--color-ink, #F5F5F4); }
+      #boot p { margin: 0; font-size: 16px; }
+      #boot i { width: 32px; height: 32px; border: 3px solid currentColor; border-top-color: transparent; border-radius: 50%; opacity: .7; animation: boot-spin 1s linear infinite; }
+      #boot button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; font: 600 16px system-ui, sans-serif; color: var(--color-on-brand, #1C1917); background: var(--color-brand, #FB7185); cursor: pointer; }
+      #boot:not(.is-stuck) .boot-stuck, #boot.is-stuck .boot-wait { display: none; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div id="boot" role="status">
+        <i class="boot-wait" aria-hidden="true"></i>
+        <p class="boot-wait">載入中…</p>
+        <p class="boot-stuck">載入不太順利，請確認網路後再試一次</p>
+        <button class="boot-stuck" type="button" onclick="location.reload()">重新整理</button>
+      </div>
+    </div>
+    <script>
+      // 等太久就給重新整理按鈕；第一個頁面下載失敗時 main.js 也會加上 is-stuck
+      setTimeout(function(){
+        var boot = document.getElementById('boot');
+        if (boot) boot.classList.add('is-stuck');
+      }, 20000);
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

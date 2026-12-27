@@ -35,11 +35,30 @@ function randomUuid() {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
+// 瀏覽器禁止儲存時（例：封鎖所有 Cookie），一碰 localStorage 就會丟錯：改記在記憶體，
+// 照樣能進房和重連，只是重新整理後不會記得。memory 裡只有寫不進 localStorage 的值。
+const memory = new Map()
+
+function read(key) {
+  if (memory.has(key)) return memory.get(key)
+  try { return localStorage.getItem(key) } catch { return null }
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(key, value)
+    memory.delete(key)
+  } catch { memory.set(key, value) }
+}
+function remove(key) {
+  memory.delete(key)
+  try { localStorage.removeItem(key) } catch { /* 本來就沒存進去 */ }
+}
+
 function getOrCreate(key) {
-  let value = localStorage.getItem(key)
+  let value = read(key)
   if (!value) {
     value = randomUuid()
-    localStorage.setItem(key, value)
+    write(key, value)
   }
   return value
 }
@@ -49,12 +68,12 @@ export const getOrCreatePlayerSecret = () => getOrCreate(PLAYER_SECRET_KEY)
 
 // 主動退出房間時呼叫：丟掉舊身分，下次進房就是全新的人
 export function resetPlayerId() {
-  localStorage.removeItem(PLAYER_ID_KEY)
-  localStorage.removeItem(PLAYER_SECRET_KEY)
+  remove(PLAYER_ID_KEY)
+  remove(PLAYER_SECRET_KEY)
 }
 
-export function getSavedNickname() { return localStorage.getItem(NICKNAME_KEY) || '' }
-export function saveNickname(n)    { localStorage.setItem(NICKNAME_KEY, n) }
+export function getSavedNickname() { return read(NICKNAME_KEY) || '' }
+export function saveNickname(n)    { write(NICKNAME_KEY, n) }
 
 export function getPlayerEmoji(joinOrder) { return PLAYER_EMOJIS[joinOrder % PLAYER_EMOJIS.length] }
 export function getPlayerColor(joinOrder) { return PLAYER_COLORS[joinOrder % PLAYER_COLORS.length] }
