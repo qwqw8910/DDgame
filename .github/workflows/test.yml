@@ -50,7 +50,7 @@ jobs:
           - group: party
             files: same-word werewolf mountain-lodge
           - group: room
-            files: room room-join switch-game restart-games restart-events restart-room socket-guard game-namespace
+            files: room room-join switch-game rename restart-games restart-events restart-room socket-guard game-namespace
           - group: others
             files: know-me character-storm dots-boxes quoridor script-murder split-bill
     defaults:

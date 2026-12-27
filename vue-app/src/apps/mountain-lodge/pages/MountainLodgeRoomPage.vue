@@ -209,7 +209,8 @@ const { state, roomState, setSettings, startGame, kickPlayer, transferHost, upgr
 
 // ── 進房、離開 ────────────────────────────────────────────────────
 const { roomCode, toast, showToast, needNickname, nicknameError, blocked, joinWithNickname, invite, goLobby, leave } = useRoomEntry(api, {
-    lobbyRoute: 'mountain-lodge', roomRoute: 'mountain-lodge-room', maxFromUrl: true, noticeMs: 4500,
+    lobbyRoute: 'mountain-lodge', roomRoute: 'mountain-lodge-room', maxFromUrl: true, noticeMs: 4500, nicknameMax: NICKNAME_MAX,
+    canRename: () => phase.value === 'lobby', // 身分要保密：遊戲中改名會混淆大家
     confirmLeave() {
         const playing = phase.value !== 'lobby' && phase.value !== 'result' && !!view.value?.me
         return confirm(playing

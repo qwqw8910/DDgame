@@ -172,6 +172,7 @@ function registerNamespace(io, db) {
       // 遊戲進行中不能加入，改為觀戰
       canJoinAsPlayer: inLobby,
       spectatorCanUpgrade: inLobby,
+      canRename: inLobby, // 身分要保密：遊戲中改名會混淆大家
 
       // room:join-ack 帶的遊戲狀態（觀戰者只會收到這份，所以直接給公開視圖）
       buildGameState(roomId) {

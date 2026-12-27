@@ -128,6 +128,7 @@ function registerNamespace(io, db) {
       minPlayers: P.minPlayers,
       canJoinAsPlayer: seatOpen,
       spectatorCanUpgrade: seatOpen,
+      canRename: roomId => (getGame(roomId)?.phase ?? 'lobby') === 'lobby', // 身分要保密：遊戲中改名會混淆大家
       buildGameState(roomId) {
         const game = getGame(roomId);
         return game ? buildView(game, { names: game.names, hostId: kit.hostOf(roomId) }) : null;

@@ -148,6 +148,7 @@ const now = useNow()
 // ── 進房、離開 ────────────────────────────────────────────────────
 const entry = useRoomEntry(game, {
     lobbyRoute: 'script-murder', roomRoute: 'script-murder-room',
+    canRename: () => phase.value === 'lobby', // 身分要保密：遊戲中改名會混淆大家
     confirmLeave: () => !isPlaying(phase.value) || !(isPlayer.value || isGm.value)
         || confirm({
             title: '確定要離開嗎？', confirmText: '離開', danger: true,

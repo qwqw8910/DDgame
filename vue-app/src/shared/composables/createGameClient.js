@@ -150,6 +150,7 @@ export function createGameClient(spec) {
       // 房間操作（轉發 useRoom）
       kickPlayer:           room.kickPlayer,
       transferHost:         room.transferHost,
+      rename:               room.rename,
       switchGame:           room.switchGame,
       leaveRoom:            room.leaveRoom,
       upgradeFromSpectator: room.upgradeFromSpectator,
