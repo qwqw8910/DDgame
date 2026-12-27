@@ -87,7 +87,7 @@ vue-app/src/
 │   ├── api/config.js              ← 後端 URL 等共用設定（讀 VITE_* 環境變數）
 │   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
 │   ├── data/shareLink.js          ← 要貼給別人的連結一律用這個產生（貼到 LINE、Discord 才有遊戲名稱與封面）
-│   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱
+│   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱；瀏覽器禁止儲存時改記在記憶體
 │   ├── data/portalCovers.js       ← 各 App 的封面圖（首頁卡片、換遊戲選單共用）
 │   ├── composables/
 │   │   ├── useRoom.js             ← Socket.io 房間狀態 composable 基底（事件名稱讀 @protocol/room.json）
@@ -118,7 +118,7 @@ vue-app/src/
 │   ├── main.css                   ← Tailwind 4 入口：只依序 @import styles/ 底下的分檔（見下一節）
 │   └── styles/                    ← 全站共用：tokens、base、keyframes、components-*、gravity-run、pwa
 ├── App.vue                        ← 根元件（只放 <RouterView />）
-└── main.js                        ← app 初始化
+└── main.js                        ← app 初始化；第一個頁面下載好才掛載，在那之前顯示 vue-app/index.html 的「載入中」
 ```
 
 ---
