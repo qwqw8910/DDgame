@@ -6,7 +6,7 @@
 // 剛進房、重新整理時把當下已有的內容都當成看過，不會一進來就滿屏標記。
 import { computed, reactive, watch } from 'vue'
 import { hasSearchLeft } from '../data/search.js'
-import { isPlaying, isMyTurn } from '../data/view.js'
+import { isPlaying, isMyTurn, isMyMemory } from '../data/view.js'
 
 /**
  * @param {import('vue').Ref<object|null>} view  sm:state 視圖
@@ -22,10 +22,10 @@ export function useSmTabBadges(view, visibleTabs, myId) {
     function markSeen() {
         const vis = visibleTabs.value
         if (vis.includes('clues')) for (const id of clueIds.value) seen.clues.add(id)
-        // 搜證分頁翻到的卡、劇情裡公布的道具，當下就看到了，不用再提醒去線索分頁
+        // 搜證分頁翻到的卡、劇情裡公布的道具與自己想起來的事，當下就看到了，不用再提醒去線索分頁
         const clues = view.value?.clues ?? []
         if (vis.includes('search')) for (const c of clues) if (c.text && c.owner && c.owner === myId.value) seen.clues.add(c.id)
-        if (vis.includes('story')) for (const c of clues) if (c.text && c.public) seen.clues.add(c.id)
+        if (vis.includes('story')) for (const c of clues) if (c.text && (c.public || isMyMemory(c, myId.value))) seen.clues.add(c.id)
         if (vis.includes('book')) for (const a of mustActs.value) seen.acts.add(a)
         // 劇情分頁也會列出「這一幕必說」，看到了就不用再提醒去手冊
         else if (vis.includes('story') && view.value?.phase === 'act') seen.acts.add(String(view.value.actIndex))

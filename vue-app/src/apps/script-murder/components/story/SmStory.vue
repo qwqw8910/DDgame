@@ -1,6 +1,7 @@
 <template>
     <div class="flex flex-col gap-3">
         <SmSpotlight :view="v" :my-id="myId" />
+        <SmMemory :view="v" :my-id="myId" />
 
         <!-- 劇情與必說的流程：旁白 → 逐一公布道具 → 依序發言 -->
         <section v-if="brief" :class="tile" :aria-labelledby="flowId">
@@ -43,12 +44,13 @@
 </template>
 
 <script setup>
-// 劇情分頁：發言聚光燈、本段流程、公布道具、本幕劇情、必說、階段投票與風向、人物表
+// 劇情分頁：發言聚光燈、想起來的事、本段流程、公布道具、本幕劇情、必說、階段投票與風向、人物表
 import { computed, useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmVote from './SmVote.vue'
 import SmCast from './SmCast.vue'
 import SmSpotlight from './SmSpotlight.vue'
+import SmMemory from './SmMemory.vue'
 import SmNarration from './SmNarration.vue'
 import SmPollHistory from './SmPollHistory.vue'
 import SmClueCard from '../clues/SmClueCard.vue'

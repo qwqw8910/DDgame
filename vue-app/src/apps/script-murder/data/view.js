@@ -46,6 +46,9 @@ export const HURRY_SEC = 30
 export const secondsLeft = (endsAt, now) => (endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : null)
 export const clockText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 
+// 發給我的記憶（想起來的事）：不是搜到的線索，劇情、線索分頁都自己獨立一塊
+export const isMyMemory = (clue, myId) => clue.kind === 'memory' && !!clue.text && !!myId && clue.owner === myId
+
 // 某位玩家這一幕要說的必說（序幕只有自我介紹，沒有必說）
 export function mustSayNow(view) {
     if (view?.phase !== 'act' || view.actIndex < 1) return []

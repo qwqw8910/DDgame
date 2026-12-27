@@ -50,6 +50,17 @@ test('襯衫鑑定：陳志遠先拿走襯衫，第四幕仍會公開給所有�
   }
 });
 
+test('第二幕不會全指向陳志遠：只有血字寫到他，襯衫、借閱紀錄不寫是誰的，換衣服的證詞第三幕才給偵探', () => {
+  const s = S.getScript('office-murder');
+  const byId = id => s.clues.find(c => c.id === id);
+  const named = s.clues.filter(c => c.act === 2 && /陳/.test(JSON.stringify(c))).map(c => c.id);
+  assert.deepEqual(named, ['L8']);
+  assert.ok(!/淡黃|嘔吐/.test(byId('L7').text), '襯衫上有嘔吐物，要等第四幕 F5 才知道');
+  assert.equal(byId('D2').act, 3);
+  const { mustSay } = s.roles.find(r => r.id === 'B').book;
+  for (const r of s.roles.filter(x => x.suspect)) assert.ok(!mustSay[4].join('').includes(r.name), '林雅雯第四幕必說不直接講出名字');
+});
+
 test('第四幕：證明「先側躺嘔吐、後來才被翻面」的 L19 直接公開，不會被兇手拿走藏起來', () => {
   const g = goto(4, 'search');
   assert.throws(() => E.searchClue(g, g.playerOf.A, 'L19'));

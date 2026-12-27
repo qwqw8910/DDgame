@@ -1,7 +1,7 @@
 # 《辦公室謀殺案》後續優化交接
 
 > 給接手繼續優化劇本殺的人或 AI。做完一項就更新本文件（移到「已完成」、補上 PR 編號）。
-> 最後更新：2026-12-26。
+> 最後更新：2026-12-27。
 
 ## 專案位置
 
@@ -40,6 +40,8 @@
 | 線索卡並排時同一排一樣高、按鈕貼齊底部；「已經有人深入調查過了」等提示移到「釘到推理板」右邊同一行 | `SmClueCard.vue`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-office-v3` |
 | 階段投票更明顯：開始時播過場、響提示音加震動，投票卡紅框＋「你還沒投」，頂列標題改成「現在投票：你最懷疑誰？」，手機底部多一顆「去投票」 | `SmVote.vue`、`SmActCurtain.vue`、`useStageBar.js`、`useSmRoomSound.js`、`view.js`（`isVoting`／`mustVote`） | 分支 `feat/script-murder-office-v3` |
 | 自由討論開始時播過場，按鈕改成「討論完了」；最終指認前那次改叫「最後討論」：有過場、標題與提示，按鈕改成「可以指認了」，房主跳過要先確認（原本和搜證的按鈕一樣，連按兩下就跳過） | `view.js`（`isLastDiscuss`）、`useStageBar.js`、`SmActCurtain.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-office-v3` |
+| 劇本 v3.2：第二幕的線索太集中指向陳志遠，改成襯衫、借閱紀錄、林雅雯第四幕必說都不寫他的名字，偵探私密證詞 D2 延到第三幕（見 [office-murder.md](office-murder.md) 第 0 節） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-act4-memory` |
+| 第四幕的記憶獨立顯示：「劇情」最上面多一塊「你想起了一些事」（剛換幕時攤開，開始公布道具後收成一行），「線索」裡也和搜到的線索分開；卡片上「可以不說，也可以說謊」移到最前面並改紅字 | `SmMemory.vue`、`SmClues.vue`、`SmEvidenceBody.vue`、`data/view.js`（`isMyMemory`） | 分支 `feat/script-murder-act4-memory` |
 
 ## 必守規則
 
