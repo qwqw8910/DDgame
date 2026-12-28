@@ -25,7 +25,7 @@
     "三個月前，業務部一位經理和部門同事的戀情被發現，兩個人一起收到了辭退通知。從那之後，大家說話都更小心了。",
     "最近，公司開始清查供應商合約，總公司的稽核室也悄悄派了人。報價過高、虛報價格的供應商都會被剔除。有些人開始睡不好。",
     "大樓一樓是大廳、更衣室和員工餐廳；二樓是檔案室、會議室、廁所和茶水間；三樓是採購部辦公室。樓梯在大樓右側。",
-    "今晚，有幾個人在下班後還留在這棟大樓裡。每個人都恨他。",
+    "今晚，大樓裡還有人沒走：二樓有一場會議，清潔人員也還在打掃。其中有四個人，每個人都恨他。",
     "而他，再也沒有走出那間辦公室。害死他的那個人..."
   ],
   "maps": [
@@ -37,13 +37,16 @@
     { "id": "desk", "name": "死者的辦公桌", "map": "3f", "x": 15, "y": 44, "fromAct": 1, "image": "loc-desk.webp" },
     { "id": "body", "name": "屍體", "map": "3f", "x": 36, "y": 44, "fromAct": 1, "image": "loc-body.webp" },
     { "id": "cabinet", "name": "中間的文件櫃", "map": "3f", "x": 52, "y": 40, "fromAct": 1, "image": "loc-cabinet.webp" },
+    { "id": "lobby", "name": "1F 大廳", "map": "1f", "x": 51, "y": 62, "fromAct": 1 },
     { "id": "archive", "name": "檔案室", "map": "2f", "x": 20, "y": 24, "fromAct": 2, "image": "loc-archive.webp" },
     { "id": "toilet", "name": "2F 廁所", "map": "2f", "x": 12, "y": 80, "fromAct": 2, "image": "loc-toilet.webp" },
     { "id": "pantry", "name": "2F 茶水間", "map": "2f", "x": 40, "y": 80, "fromAct": 2, "image": "loc-pantry.webp" },
     { "id": "locker", "name": "1F 更衣室", "map": "1f", "x": 18, "y": 60, "fromAct": 2, "image": "loc-locker.webp" },
     { "id": "meeting", "name": "會議室", "map": "2f", "x": 58, "y": 24, "fromAct": 3, "image": "loc-meeting.webp" },
     { "id": "bag", "name": "林雅雯的隨身包", "map": null, "fromAct": 3, "image": "loc-bag.webp" },
-    { "id": "stairs4f", "name": "4F 樓梯間", "map": null, "fromAct": 3, "image": "loc-stairs4f.webp" }
+    { "id": "stairs4f", "name": "4F 樓梯間", "map": null, "fromAct": 3, "image": "loc-stairs4f.webp" },
+    { "id": "canteen", "name": "1F 員工餐廳", "map": "1f", "x": 38, "y": 24, "fromAct": 4 },
+    { "id": "car", "name": "王建德的車", "map": null, "fromAct": 4 }
   ],
   "roles": ["A", "B", "C", "D", "DET"],
   "voteNarration": ["時間到。誰殺了李無義？請指認一個人。偵探擁有兩票，其他人各一票。得票最多的人，將被視為兇手。"],

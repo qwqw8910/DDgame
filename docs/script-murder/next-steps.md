@@ -1,7 +1,7 @@
 # 《辦公室謀殺案》後續優化交接
 
 > 給接手繼續優化劇本殺的人或 AI。做完一項就更新本文件（移到「已完成」、補上 PR 編號）。
-> 最後更新：2026-12-27。
+> 最後更新：2026-12-28。
 
 ## 專案位置
 
@@ -42,6 +42,9 @@
 | 自由討論開始時播過場，按鈕改成「討論完了」；最終指認前那次改叫「最後討論」：有過場、標題與提示，按鈕改成「可以指認了」，房主跳過要先確認（原本和搜證的按鈕一樣，連按兩下就跳過） | `view.js`（`isLastDiscuss`）、`useStageBar.js`、`SmActCurtain.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-office-v3` |
 | 劇本 v3.2：第二幕的線索太集中指向陳志遠，改成襯衫、借閱紀錄、林雅雯第四幕必說都不寫他的名字，偵探私密證詞 D2 延到第三幕（見 [office-murder.md](office-murder.md) 第 0 節） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-act4-memory` |
 | 第四幕的記憶獨立顯示：「劇情」最上面多一塊「你想起了一些事」（剛換幕時攤開，開始公布道具後收成一行），「線索」裡也和搜到的線索分開；卡片上「可以不說，也可以說謊」移到最前面並改紅字 | `SmMemory.vue`、`SmClues.vue`、`SmEvidenceBody.vue`、`data/view.js`（`isMyMemory`） | 分支 `feat/script-murder-act4-memory` |
+| 劇本 v3.3：新增 8 張秘密線索 L21～L28（四位嫌疑人各 2 張），多開放 1F 大廳、1F 員工餐廳、王建德的車；手冊補上對應的內容（見 [office-murder.md](office-murder.md) 第 5.1 節） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
+| 劇本 v3.4：會議中間暫停 15 分鐘，張浩然到第四幕仍有嫌疑，搜到 L29 報價核對表才能排除他（見 [office-murder.md](office-murder.md) 第 0 節） | `clues.json`、`roles/C.json`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
+| 劇本 v4：真兇從陳志遠改成林雅雯，反轉放在「19:10 他已經死了」只有她說過；新增照片鑑定 F6，D2 換成報案筆錄，陳志遠的不在場證明只靠自己的必說、不加證人（和 v3.4 的差異、下次怎麼調見 [office-murder-v4-changes.md](office-murder-v4-changes.md)） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
 
 ## 必守規則
 
@@ -71,7 +74,9 @@
 - **A3（選做）重生合照二**：讓王建德站在中間。他目前在合照最左邊，裁切後頭看起來比其他人稍大。
 - **A4（謹慎）公開物證照片**：例如 P2 碎掉的石頭擺件。圖必須和文字完全一致，否則不做。
 
+- **A7（選做）新地點的場景圖**：1F 大廳、1F 員工餐廳、王建德的車還沒有圖（畫面會直接不顯示圖）。
 - **A6（選做）最終指認的過場圖**：目前用封面墊底。試過「四份一樣的檔案夾」，模型只畫出兩份，像在暗示嫌疑人剩兩個，沒有採用。
+- **A8 兇手圖重畫**：真相頁的 `finale-1.webp` 是男性剪影，v4 的真兇是林雅雯，先沿用當假圖（2026-12-28 使用者決定，等有 ComfyUI 再畫）。
 
 ### B. 不需要出圖
 
@@ -84,8 +89,8 @@
 
 ### C. 已知尚未驗證
 
-- 真人多人連線沒有測過，目前只用電腦補滿試玩。
-- 搜證點數比線索多：全桌每幕 11 點，但各幕新開放的卡（含深入調查）只有 6、6、7、2 張，常有人沒卡可翻，第四幕最明顯（v3.1 把 L19 改成公開之後）。要不要調整平衡還沒決定。
+- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4、v4 都還沒有真人試玩。
+- 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、8、10、5 張（v3.4），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
 
 ## 工作方式
 

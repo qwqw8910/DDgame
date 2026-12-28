@@ -122,14 +122,14 @@ test('真相公開：角色陣營、票型、時間線，所有線索內容都�
   const g = started();
   E.advance(g, 0);
   while (g.phase !== 'vote') E.advance(g, 0);
-  E.castVote(g, 'p5', 'A');
+  E.castVote(g, 'p5', 'B');
   E.advance(g, 0);
   const v = view(g, null);
-  assert.equal(v.reveal.factions.A, 'killer');
+  assert.equal(v.reveal.factions.B, 'killer');
   assert.equal(v.reveal.winner, 'good');
   assert.ok(v.reveal.truth.timeline.length > 5);
-  assert.ok(v.narration[0].includes('陳志遠'));
-  assert.equal(view(g, 'p1').me.faction, 'killer', '揭曉後兇手才看到自己的陣營');
+  assert.ok(v.narration[0].includes('林雅雯'));
+  assert.equal(view(g, g.playerOf.B).me.faction, 'killer', '揭曉後兇手才看到自己的陣營');
 });
 
 test('還沒翻的卡只在搜證步驟列出', () => {
@@ -182,7 +182,7 @@ test('主持人視角：看得到所有手冊、線索與真相；其他人與�
   assert.equal(v.me, null);
   assert.ok(!v.seats.some(s => s.playerId === 'gm'));
   assert.equal(v.gm.roles.length, 5);
-  assert.equal(v.gm.roles.find(r => r.roleId === 'A').faction, 'killer');
+  assert.equal(v.gm.roles.find(r => r.roleId === 'B').faction, 'killer');
   assert.deepEqual(Object.keys(v.gm.roles[0].book.mustSay), ['1', '2', '3', '4'], '之後幕次的必說也看得到');
   assert.ok(v.gm.clues.every(c => c.text));
   assert.equal(v.gm.clues.find(c => c.id === 'L1').owner, 'p1');

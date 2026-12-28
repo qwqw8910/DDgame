@@ -1,6 +1,6 @@
 'use strict';
 
-// 《辦公室謀殺案》這一本特有的規則：第四幕的記憶補頁、自動公開的襯衫鑑定、開場不爆雷
+// 《辦公室謀殺案》這一本特有的規則：真兇與記憶補頁、自動公開的鑑定、陳志遠的假答案、開場不爆雷
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,21 +50,98 @@ test('襯衫鑑定：陳志遠先拿走襯衫，第四幕仍會公開給所有�
   }
 });
 
-test('第二幕不會全指向陳志遠：只有血字寫到他，襯衫、借閱紀錄不寫是誰的，換衣服的證詞第三幕才給偵探', () => {
+test('真兇是林雅雯：手冊只留白、不說謊，19:10 不寫他趴著，也不寫他已經死了', () => {
+  const s = S.getScript('office-murder');
+  assert.equal(s.roles.find(r => r.faction === 'killer').id, 'B');
+  const { memory } = s.roles.find(r => r.id === 'B').book;
+  const at = t => memory.find(x => x.startsWith(t));
+  assert.match(at('19:10'), /想不起來/);
+  assert.doesNotMatch(at('19:10'), /臉朝下|趴|側躺|呼吸|死/);
+  assert.match(at('19:30'), /臉朝下趴著/);
+  assert.match(s.clues.find(c => c.id === 'MB').text, /側躺/);
+  assert.match(s.clues.find(c => c.id === 'MA').text, /你走的時候，他側躺在地上，還活著/);
+});
+
+test('報案筆錄 D2：第三幕只給偵探，而且標成證詞，因為「臉朝下」是假的', () => {
+  const d2 = S.getScript('office-murder').clues.find(c => c.id === 'D2');
+  assert.deepEqual([d2.act, d2.privateTo, d2.kind], [3, 'DET', 'statement']);
+  assert.match(d2.text, /林雅雯.*一進門就看到他臉朝下/);
+});
+
+test('照片鑑定 F6：林雅雯先拿走合照，第四幕仍會公開，而且不寫是從誰身上找到', () => {
+  const g = goto(3, 'search');
+  E.searchClue(g, g.playerOf.B, 'L10');
+  while (!(g.actIndex === 4 && g.step === 'search')) E.advance(g, 0);
+  for (const pid of PIDS) {
+    const card = cluesOf(g, pid).find(c => c.id === 'F6');
+    assert.ok(card.public && card.text);
+    assert.ok(!/林雅雯|張浩然|包包/.test(card.text));
+  }
+});
+
+test('陳志遠的不在場證明只靠自己的必說，沒有任何線索替他作證', () => {
+  const s = S.getScript('office-murder');
+  const { mustSay } = s.roles.find(r => r.id === 'A').book;
+  assert.ok(mustSay[4].some(t => t.includes('19:10') && t.includes('員工餐廳')));
+  for (const c of s.clues.filter(x => x.id !== 'MA')) {
+    const text = JSON.stringify(c);
+    assert.ok(!(text.includes('陳志遠') && /餐廳|更衣室|側躺/.test(text)), c.id);
+  }
+});
+
+test('第二幕不會全指向陳志遠：只有血字寫到他，而且不說破是不是嫁禍；襯衫、借閱紀錄不寫是誰的', () => {
   const s = S.getScript('office-murder');
   const byId = id => s.clues.find(c => c.id === id);
   const named = s.clues.filter(c => c.act === 2 && /陳/.test(JSON.stringify(c))).map(c => c.id);
   assert.deepEqual(named, ['L8']);
   assert.ok(!/淡黃|嘔吐/.test(byId('L7').text), '襯衫上有嘔吐物，要等第四幕 F5 才知道');
-  assert.equal(byId('D2').act, 3);
+  assert.doesNotMatch(byId('L8').text, /被人|握著|嫁禍/, '是死前留言還是嫁禍，讓玩家自己吵');
   const { mustSay } = s.roles.find(r => r.id === 'B').book;
   for (const r of s.roles.filter(x => x.suspect)) assert.ok(!mustSay[4].join('').includes(r.name), '林雅雯第四幕必說不直接講出名字');
 });
 
-test('第四幕：證明「先側躺嘔吐、後來才被翻面」的 L19 直接公開，不會被兇手拿走藏起來', () => {
+test('第四幕四個人都還可疑：張浩然承認受傷前見過他，王建德承認進過現場，會議記錄不再提早排除張浩然', () => {
+  const s = S.getScript('office-murder');
+  const say = id => s.roles.find(r => r.id === id).book.mustSay[4].join('');
+  assert.match(say('C'), /17:25 我在辦公室見過李無義/);
+  assert.match(say('D'), /18:30 我進過採購部辦公室.*合照.*丟在地上/);
+  assert.equal(s.clues.find(c => c.id === 'L25').rows.at(-1).t, '18:50');
+});
+
+test('秘密線索：四位嫌疑人各 2 張，到了那一幕就搜得到；抹布不寫是誰的', () => {
+  const secrets = { A: ['L26', 'L28'], B: ['L22', 'L24'], C: ['L23', 'L25'], D: ['L21', 'L27'] };
+  const { clues } = S.getScript('office-murder');
+  for (const id of Object.values(secrets).flat()) {
+    const c = clues.find(x => x.id === id);
+    const g = goto(c.act, 'search');
+    const det = g.playerOf.DET;
+    E.searchClue(g, det, id);
+    assert.ok(cluesOf(g, det).find(x => x.id === id).text, id);
+    assert.equal(cluesOf(g, g.playerOf.A).find(x => x.id === id).text, undefined, `${id} 只有拿到的人看得到內容`);
+    if (c.act > 1) assert.throws(() => E.searchClue(goto(c.act - 1, 'search'), det, id), { code: 'NO_CLUE' });
+  }
+  for (const r of S.getScript('office-murder').roles) assert.ok(!JSON.stringify(clues.find(c => c.id === 'L28')).includes(r.name));
+});
+
+test('張浩然的不在場證明：第三幕只知道會議暫停過，第四幕搜到 L29 才能證明他沒有離開', () => {
+  const s = S.getScript('office-murder');
+  const byId = id => s.clues.find(c => c.id === id);
+  const stayed = /沒有離開/;
+  assert.ok(byId('L25').rows.some(r => r.t === '18:35' && r.text.includes('暫停')));
+  assert.match(byId('L29').text, stayed);
+  assert.equal(byId('L29').act, 4);
+  for (const c of s.clues.filter(x => x.location === 'meeting' && x.id !== 'L29')) assert.doesNotMatch(c.text, stayed, c.id);
+  const { mustSay } = s.roles.find(r => r.id === 'C').book;
+  assert.ok(!JSON.stringify(mustSay).includes('20:00'), '必說不能替他保證整場都在');
+  const g = goto(4, 'search');
+  E.searchClue(g, g.playerOf.DET, 'L29');
+  assert.ok(cluesOf(g, g.playerOf.DET).find(c => c.id === 'L29').text);
+});
+
+test('第四幕：證明「先側躺嘔吐、合照被拿走、最後才被翻面」的 L19 直接公開，不會被兇手拿走藏起來', () => {
   const g = goto(4, 'search');
   assert.throws(() => E.searchClue(g, g.playerOf.A, 'L19'));
-  for (const pid of PIDS) assert.ok(cluesOf(g, pid).find(c => c.id === 'L19').text);
+  for (const pid of PIDS) assert.match(cluesOf(g, pid).find(c => c.id === 'L19').text, /側躺.*長方形的空白.*劃過了這塊空白/);
 });
 
 test('開場不爆雷：大廳、規則、序幕、幕名、偵探手冊與第三幕前的線索都不說「不致命」「都動過手」', () => {

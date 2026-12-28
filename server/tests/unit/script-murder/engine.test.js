@@ -26,7 +26,7 @@ test('劇本驗證：辦公室謀殺案通過，壞劇本會被擋', () => {
   assert.ok(S.getScript('office-murder'));
   assert.equal(S.catalog()[0].players, 5);
   const bad = JSON.parse(JSON.stringify(S.getScript('office-murder')));
-  bad.roles[1].faction = 'killer';
+  bad.roles.find(r => r.faction === 'innocent').faction = 'killer';
   assert.throws(() => S.validate(bad), /恰好一名兇手/);
   const bad2 = JSON.parse(JSON.stringify(S.getScript('office-murder')));
   bad2.clues[3].location = 'nowhere';
@@ -200,27 +200,27 @@ function toVote() {
 
 test('最終投票：偵探 2 票；投中兇手好人勝', () => {
   const g = toVote();
-  E.castVote(g, pidOf(g, 'DET'), 'A');   // 2 票（A 是兇手）
-  E.castVote(g, pidOf(g, 'C'), 'A');
+  E.castVote(g, pidOf(g, 'DET'), 'B');   // 2 票（B 是兇手）
+  E.castVote(g, pidOf(g, 'C'), 'B');
   E.castVote(g, pidOf(g, 'B'), 'D');
   E.castVote(g, pidOf(g, 'A'), 'C');
   E.castVote(g, pidOf(g, 'D'), 'C');
   E.advance(g, 0);
   assert.equal(g.phase, 'reveal');
-  assert.equal(g.result.tally.A, 3);
+  assert.equal(g.result.tally.B, 3);
   assert.equal(g.result.winner, 'good');
-  assert.deepEqual(new Set(E.winnerIds(g)), new Set(['B', 'C', 'D', 'DET'].map(r => pidOf(g, r))));
+  assert.deepEqual(new Set(E.winnerIds(g)), new Set(['A', 'C', 'D', 'DET'].map(r => pidOf(g, r))));
 });
 
 test('最終投票：平票算兇手勝；沒人投票也是兇手勝', () => {
   const g = toVote();
-  E.castVote(g, pidOf(g, 'DET'), 'A');   // A 2 票
+  E.castVote(g, pidOf(g, 'DET'), 'B');   // B 2 票
   E.castVote(g, pidOf(g, 'A'), 'C');
   E.castVote(g, pidOf(g, 'D'), 'C');     // C 2 票
   E.advance(g, 0);
   assert.equal(g.result.tie, true);
   assert.equal(g.result.winner, 'killer');
-  assert.deepEqual(E.winnerIds(g), [pidOf(g, 'A')]);
+  assert.deepEqual(E.winnerIds(g), [pidOf(g, 'B')]);
 
   const g2 = toVote();
   E.advance(g2, 0);
