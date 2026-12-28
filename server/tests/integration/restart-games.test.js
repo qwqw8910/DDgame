@@ -50,17 +50,21 @@ const GAMES = {
       await see(v => v.phase === 'reading');
       ps.forEach((_, i) => send(i, 'sm:ready', { ready: true }));
       await see(v => v.phase === 'act');
-      for (let idx = view().brief.idx; view().step === 'brief'; idx++) { // 輪流自我介紹
-        ps.find(p => p.id === view().brief.items[idx].playerId).send('sm:ready', { roomId: 'R1', ready: true });
-        await see(v => v.step !== 'brief' || v.brief.idx > idx);
+      // 序幕和第一幕的劇情：發言由輪到的人按「我說完了」，旁白和公布道具由房主按下一個
+      while (view().step === 'brief') {
+        const { actIndex, brief: { idx, items } } = view();
+        const speaker = ps.find(p => p.id === items[idx].playerId);
+        if (speaker) speaker.send('sm:ready', { roomId: 'R1', ready: true });
+        else send(0, 'sm:brief-next');
+        await see(v => v.step !== 'brief' || v.actIndex > actIndex || v.brief.idx > idx);
       }
-      await see(v => v.step === 'discuss' && v.endsAt);
+      await see(v => v.actIndex === 1 && v.step === 'search' && v.endsAt); // 停在有倒數的步驟
     },
     async carryOn({ ps, send, see }) {
       ps.forEach((_, i) => send(i, 'sm:ready', { ready: true }));
-      await see(v => v.actIndex === 1);
+      await see(v => v.step === 'discuss');
     },
-    expired: v => v.actIndex === 1,
+    expired: v => v.step === 'discuss',
   },
   werewolf: {
     event: 'ww:state', names: ['a', 'b', 'c', 'd', 'e', 'f'],
