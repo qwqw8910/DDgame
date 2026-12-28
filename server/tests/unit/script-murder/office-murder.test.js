@@ -61,6 +61,36 @@ test('第二幕不會全指向陳志遠：只有血字寫到他，襯衫、借�
   for (const r of s.roles.filter(x => x.suspect)) assert.ok(!mustSay[4].join('').includes(r.name), '林雅雯第四幕必說不直接講出名字');
 });
 
+test('秘密線索：四位嫌疑人各 2 張，到了那一幕就搜得到；抹布不寫是誰的', () => {
+  const secrets = { A: ['L26', 'L28'], B: ['L22', 'L24'], C: ['L23', 'L25'], D: ['L21', 'L27'] };
+  const { clues } = S.getScript('office-murder');
+  for (const id of Object.values(secrets).flat()) {
+    const c = clues.find(x => x.id === id);
+    const g = goto(c.act, 'search');
+    const det = g.playerOf.DET;
+    E.searchClue(g, det, id);
+    assert.ok(cluesOf(g, det).find(x => x.id === id).text, id);
+    assert.equal(cluesOf(g, g.playerOf.A).find(x => x.id === id).text, undefined, `${id} 只有拿到的人看得到內容`);
+    if (c.act > 1) assert.throws(() => E.searchClue(goto(c.act - 1, 'search'), det, id), { code: 'NO_CLUE' });
+  }
+  for (const r of S.getScript('office-murder').roles) assert.ok(!JSON.stringify(clues.find(c => c.id === 'L28')).includes(r.name));
+});
+
+test('張浩然的不在場證明：第三幕只知道會議暫停過，第四幕搜到 L29 才能證明他沒有離開', () => {
+  const s = S.getScript('office-murder');
+  const byId = id => s.clues.find(c => c.id === id);
+  const stayed = /沒有離開/;
+  assert.ok(byId('L25').rows.some(r => r.t === '18:35' && r.text.includes('暫停')));
+  assert.match(byId('L29').text, stayed);
+  assert.equal(byId('L29').act, 4);
+  for (const c of s.clues.filter(x => x.location === 'meeting' && x.id !== 'L29')) assert.doesNotMatch(c.text, stayed, c.id);
+  const { mustSay } = s.roles.find(r => r.id === 'C').book;
+  assert.ok(!JSON.stringify(mustSay).includes('20:00'), '必說不能替他保證整場都在');
+  const g = goto(4, 'search');
+  E.searchClue(g, g.playerOf.DET, 'L29');
+  assert.ok(cluesOf(g, g.playerOf.DET).find(c => c.id === 'L29').text);
+});
+
 test('第四幕：證明「先側躺嘔吐、後來才被翻面」的 L19 直接公開，不會被兇手拿走藏起來', () => {
   const g = goto(4, 'search');
   assert.throws(() => E.searchClue(g, g.playerOf.A, 'L19'));
