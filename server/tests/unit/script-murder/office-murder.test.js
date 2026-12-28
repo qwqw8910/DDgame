@@ -123,6 +123,21 @@ test('秘密線索：四位嫌疑人各 2 張，到了那一幕就搜得到；�
   for (const r of S.getScript('office-murder').roles) assert.ok(!JSON.stringify(clues.find(c => c.id === 'L28')).includes(r.name));
 });
 
+test('四個秘密分散在前三幕證明：王建德 → 林雅雯 → 張浩然和陳志遠，第四幕留給死因', () => {
+  const s = S.getScript('office-murder');
+  const proof = { L1: 1, L21: 1, L24: 2, L14: 3, L10: 3, L20: 3 };
+  for (const [id, act] of Object.entries(proof)) {
+    const c = s.clues.find(x => x.id === id);
+    const loc = s.locations.find(l => l.id === c.location);
+    assert.equal(Math.max(c.act, loc.fromAct), act, id);
+  }
+  // 便條只說在查什麼，不寫是誰，也不寫他能得到什麼好處
+  assert.doesNotMatch(JSON.stringify(s.clues.find(c => c.id === 'L20')), /陳志遠|主管/);
+  // 旁白要在開放的那一幕介紹隨身包
+  const bag = s.acts.filter(a => a.narration.join('').includes('林雅雯的隨身包')).map(a => a.id);
+  assert.deepEqual(bag, [2]);
+});
+
 test('張浩然的不在場證明：第三幕只知道會議暫停過，第四幕搜到 L29 才能證明他沒有離開', () => {
   const s = S.getScript('office-murder');
   const byId = id => s.clues.find(c => c.id === id);
@@ -147,7 +162,7 @@ test('第四幕：證明「先側躺嘔吐、合照被拿走、最後才被翻�
 test('證據不直接指名林雅雯：合照和保溫杯丟在公用的茶水間，不寫是誰的；她身上只搜得到藥袋', () => {
   const s = S.getScript('office-murder');
   const at = loc => s.clues.filter(c => c.location === loc).map(c => [c.id, c.act]);
-  assert.deepEqual(at('bag'), [['L24', 3]]);
+  assert.deepEqual(at('bag'), [['L24', 2]]);
   assert.deepEqual(at('pantry'), [['L15', 2], ['L10', 3], ['L16', 4]]);
   for (const c of s.clues.filter(x => ['bag', 'pantry'].includes(x.location))) assert.doesNotMatch(c.title, /照片|合照|杯|藥/, c.id);
   for (const id of ['L15', 'L16', 'L18', 'L19', 'F3', 'F4', 'F5', 'F6']) {
@@ -166,6 +181,21 @@ test('開場不爆雷：大廳、規則、序幕、幕名、偵探手冊與第�
   const det = s.roles.find(r => r.id === 'DET').book;
   const early = JSON.stringify([S.catalog(), S.publicScript(s), s.acts.slice(0, 4), { ...det, hints: null }, s.clues.filter(c => c.act < 4), s.voteNarration]);
   for (const word of ['下過手', '動過手', '致命', '致死量', '不知道自己']) assert.ok(!early.includes(word), `出現「${word}」`);
+});
+
+test('員工誠信條款：自我介紹前公布給全桌，寫明禁止婚外情與賄賂；開場旁白不直接點名', () => {
+  const s = S.getScript('office-murder');
+  const g = goto(0, 'brief');
+  assert.equal(E.briefItem(g).clueId, 'P0');
+  for (const viewerId of [...PIDS, null]) {
+    const card = buildView(g, { viewerId, names: {}, onlineIds: PIDS }).clues.find(c => c.id === 'P0');
+    assert.deepEqual(card.rows.map(r => r.t), ['第一條', '第二條', '第三條', '第四條'], String(viewerId));
+    assert.match(card.rows[2].text, /婚外情/);
+    assert.match(card.rows[3].text, /賄賂/);
+  }
+  assert.doesNotMatch(JSON.stringify([s.background, s.prologue]), /婚外情|賄賂/);
+  assert.match(s.background, /誠信條款/);
+  assert.ok(s.prologue.some(t => t.includes('誠信條款')));
 });
 
 test('驗證：記憶只能用 privateTo 發給本人', () => {
@@ -198,6 +228,32 @@ test('潑髒水：四人排成一圈，一人潑一個；王建德不認識林�
   assert.deepEqual(targets, { A: 'D', B: 'C', C: 'A', D: '', DET: '' });
   assert.match(roles.find(r => r.id === 'D').book.smear[0], /一位女士/);
   assert.equal(roles.find(r => r.id === 'DET').book.smear, undefined, '偵探不潑髒水');
+});
+
+test('每個人都確定知道另一個人的秘密，四人排成一圈，而且只有本人看得到', () => {
+  const { roles, clues } = S.getScript('office-murder');
+  const book = id => roles.find(r => r.id === id).book;
+  // 重要訊息標記 ==…== 裡寫的就是那個秘密
+  const known = {
+    A: /==[^=]*王建德一直塞錢給李無義[^=]*==/,
+    B: /==陳志遠是總公司稽核室的人[^=]*==/,
+    C: /==林雅雯在他的咖啡裡下了安眠藥==/,
+    D: /==我們經理跟別人的太太[^=]*把柄在我手上[^=]*==/,
+  };
+  const g = goto(1, 'discuss');
+  for (const [r, re] of Object.entries(known)) {
+    for (const pid of PIDS) {
+      const seen = JSON.stringify(buildView(g, { viewerId: pid, names: {}, onlineIds: PIDS }).me.book);
+      assert.equal(re.test(seen), pid === g.playerOf[r], `${r} 知道的秘密，${pid}`);
+    }
+  }
+  // 張浩然看到藥袋的那一刻，林雅雯的手冊也要對得上
+  for (const id of ['B', 'C']) assert.match(book(id).memory.find(x => x.startsWith('17:05')), /包包拿面紙/);
+  // 中午那通電話不在死者的手機紀錄裡，所以要用辦公室電話；王建德不知道對方是誰的太太
+  const call = book('D').knowledge.find(x => x.startsWith('今天中午'));
+  assert.match(call, /用辦公室電話打給你/);
+  assert.doesNotMatch(call, /張浩然|林雅雯|我太太/);
+  for (const id of ['L5', 'L5D']) assert.equal(clues.find(c => c.id === id).rows[0].t, '17:50');
 });
 
 test('潑髒水：前三幕只有本人看得到自己的', () => {

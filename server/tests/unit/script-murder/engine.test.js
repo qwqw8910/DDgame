@@ -268,8 +268,9 @@ test('劇情與必說：電腦發言也不倒數，由房主換下一位；序�
   E.advance(g, 0);
   assert.deepEqual([g.actIndex, g.step], [0, 'brief']);
   assert.equal(g.brief.filter(it => it.kind === 'speak').length, 5);
-  assert.equal(g.brief.length, 5, '序幕旁白在讀手冊前就看過，這裡直接輪流發言');
-  assert.deepEqual(g.brief.map(it => it.roleId), ['A', 'B', 'C', 'D', 'DET'], '序幕自我介紹照角色順序');
+  assert.deepEqual(g.brief.map(it => it.clueId ?? it.roleId), ['P0', 'A', 'B', 'C', 'D', 'DET'],
+    '序幕旁白在讀手冊前就看過；先公布道具，再照角色順序自我介紹');
+  E.nextBriefItem(g, 0);
   for (let i = 0; i < 5; i++) {
     assert.equal(E.briefItem(g).kind, 'speak');
     assert.equal(g.endsAt, null);

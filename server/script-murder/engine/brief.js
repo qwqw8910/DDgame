@@ -8,7 +8,7 @@ const { scriptOf } = require('./state');
 function buildBrief(game, act, index) {
   const script = scriptOf(game);
   const items = [];
-  // 序幕旁白在讀手冊前就看過了（見 publicScript 的 opening），這裡直接輪流自我介紹
+  // 序幕旁白在讀手冊前就看過了（見 publicScript 的 opening），這裡從公布道具（有的話）和自我介紹開始
   if (index > 0 && act.narration?.length) items.push({ kind: 'narration' });
   for (const c of script.clues) {
     if (c.act === index && c.public && !game.clues[c.id]) items.push({ kind: 'clue', clueId: c.id });
