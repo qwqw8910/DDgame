@@ -157,7 +157,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
       votes: game.votes,
       truth: {
         notes: script.truth?.notes ?? [], timeline: script.truth?.timeline ?? [],
-        images: script.truth?.images ?? {}, film: script.truth?.film ?? [],
+        images: script.truth?.images ?? {}, film: script.truth?.film ?? [], secrets: script.truth?.secrets ?? [],
       },
     };
   }

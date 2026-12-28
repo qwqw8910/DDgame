@@ -91,11 +91,11 @@
     "privateTo": null                           // 角色 id：幕開始時直接發給該角色（偵探私密資訊）
   }],
   "finalVote": { "tie": "killer" },
-  "truth": { "images": { "killer": "finale-1.webp", "truth": "finale-2.webp" }, "narration": ["…"], "notes": ["記憶誤差的由來…"], "timeline": [{ "t": "17:35", "text": "…", "loc": "desk" }] }  // loc：選填，真相重演時平面圖上亮起的地點
+  "truth": { "images": { "truth": "finale-2.webp" }, "narration": ["…"], "notes": ["記憶誤差的由來…"], "secrets": [{ "role": "A", "secret": "他的秘密", "night": "那天晚上做了什麼" }], "timeline": [{ "t": "17:35", "text": "…", "loc": "desk" }] }  // secrets 選填，一人一張；narration 給主持人看，沒做短片的劇本也會演給玩家看；loc 選填，目前畫面沒有用到，只用來檢查
 }
 ```
 
-`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、記憶（`memory`）只能用 `privateTo` 發給本人、`rows` 每列有 text、幕 id 連續、插畫是圖檔名、結局短片的角色與地點存在。
+`scripts/validate.js` 在啟動時驗證：角色數＝人數、恰好一名 killer、`deepOf`／`location`／`privateTo`／時間線 `loc` 參照存在、`kind` 合法、記憶（`memory`）只能用 `privateTo` 發給本人、`rows` 每列有 text、幕 id 連續、插畫是圖檔名、大家的秘密一人一張且兩段都有寫、結局短片的角色與地點存在。
 
 物證內容只能有一個版本：`text`＋`head`／`rows`／`hand` 合起來才是一張卡的完整內容，不要在兩處重複寫同一件事。驗證失敗直接 throw（開發期就會發現）。
 
@@ -104,6 +104,7 @@
 一個鏡頭一項，照順序自動播。每句字幕停留多久由字數決定，不用自己寫秒數。
 
 ```jsonc
+{ "secret": true, "role": "A", "lines": ["…", "…"] }                      // 開頭：介紹一個人的秘密，不用寫時間和地點
 { "t": "17:35", "role": "C", "loc": "desk", "from": [56, 20], "victimAt": "desk", "fx": "hit", "lines": ["第一句", "最後一句"] }
 { "t": "18:40", "role": "A", "image": "finale-2.webp", "lines": ["…"] }   // 用整張插畫代替平面圖
 { "lineup": true, "lines": ["…", "…"] }                                   // 收尾：嫌疑人並排，最後一句時只剩兇手亮著
@@ -118,6 +119,8 @@
 | `from` | 選填，頭像從平面圖的哪裡走過來，`[x, y]` 百分比 |
 | `victimAt` | 選填，死者頭像在哪個地點（要和 `loc` 同一張圖） |
 | `fx` | 選填，**最後一句字幕出現時**的特效：`hit` 重擊、`blackout` 關燈、`drain` 失去顏色 |
+
+兇手到收尾（`lineup`）才揭曉，前面的字幕不要寫出「兇手」是誰。
 
 ## 4. 狀態機
 
@@ -142,7 +145,7 @@ lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0]
 - 開始階段投票時播 2 秒過場、響提示音並震動；還沒投的人投票卡有紅框和「你還沒投」，手機底部有「去投票」。
 - 第一幕起，`discuss` 開始時播過場，準備按鈕是「討論完了」。最後一幕的 `discuss` 在畫面上叫「最後討論」，準備按鈕是「可以指認了」，房主提前結束要先確認。
 - 最終投票（`vote`）：每人 1 票、偵探 `voteWeight` 2 票，只能投 `suspect` 角色；可改票直到結束。得票最高者若是 killer → 好人勝；否則（含平票）→ 兇手勝。
-- `reveal`：公開所有人的角色、最終票型、真相旁白、時間線、記憶誤差說明；勝方玩家 `players.score +1`。前端分段演出（每人自己往下點）：開票 → 兇手 → 真相 → 時間線重演（平面圖亮出 `loc`）→ 結算（身分、風向變化、記憶誤差）。從投票直接進來才從開票播；重新整理停在上次的段落，沒紀錄就到結算。
+- `reveal`：公開所有人的角色、最終票型、真相旁白、時間線、記憶誤差說明；勝方玩家 `players.score +1`。前端分段演出（每人自己往下點）：開票（只說誰被指認）→ 案發重演（結局短片，最後才揭曉兇手；沒做短片的劇本改放真相旁白）→ 真相大白（兇手與勝負、大家的秘密，案發過程、投票變化、記憶誤差預設收起來）。從投票直接進來才從開票播；重新整理停在上次的段落，沒紀錄就到真相大白。
 
 ## 5. 搜證規則
 
@@ -163,7 +166,7 @@ lobby ──start──▶ reading ──(全員讀完／房主)──▶ act[0]
 
 斷線玩家：必說不由系統公開（只能本人口頭說）；輪到他時房主按「換下一位」即可，不會卡關。
 
-`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`（含插畫檔名 `images`、結局短片 `film`）、`reveal.winner`。
+`reveal` 時才有：`reveal.roles`（每人角色）、`reveal.votes`、`reveal.truth`（含插畫檔名 `images`、結局短片 `film`、大家的秘密 `secrets`）、`reveal.winner`。
 
 觀戰者：只看公開資訊（`me` 為 null）。
 

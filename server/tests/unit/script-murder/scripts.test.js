@@ -81,11 +81,13 @@ test('驗證：結局短片寫錯會被擋，沒寫短片也能載入', () => {
   assert.throws(() => S.validate(withFilm([{ ...shot, loc: 'bag' }])), /平面圖上的地點/, '不在平面圖上的地點');
   assert.throws(() => S.validate(withFilm([{ ...shot, from: [120, 0] }])), /from 要是/);
   assert.throws(() => S.validate(withFilm([{ ...shot, victimAt: 'archive' }])), /同一張平面圖/);
+  assert.doesNotThrow(() => S.validate(withFilm([{ secret: true, role: 'A', lines: ['…'] }])), '介紹秘密的鏡頭不用寫時間和地點');
+  assert.throws(() => S.validate(withFilm([{ secret: true, role: 'Z', lines: ['…'] }])), /不存在的角色 Z/);
 });
 
 test('辦公室謀殺案：短片的時間都對得上真相時間線', () => {
   const { film, timeline } = S.getScript('office-murder').truth;
-  for (const shot of film.filter(x => !x.lineup)) {
+  for (const shot of film.filter(x => !x.lineup && !x.secret)) {
     assert.ok(timeline.some(e => e.t.startsWith(shot.t)), `${shot.t} 不在時間線上`);
   }
 });
@@ -127,6 +129,30 @@ test('辦公室謀殺案：秘密獨立成段，不混在「你知道的事」�
     assert.ok(!JSON.stringify(r.book).includes('絕對不能說'), `${r.id} 不用再寫【絕對不能說】`);
     assert.ok(!JSON.stringify(r.book.goal).includes('你要挖的'), `${r.id} 的 dig 不放在 goal`);
   }
+});
+
+test('驗證：大家的秘密要寫存在的角色、一人一張、兩段都要有', () => {
+  const s = S.getScript('office-murder');
+  const withSecrets = secrets => ({ ...s, truth: { ...s.truth, secrets } });
+  const one = { role: 'A', secret: '…', night: '…' };
+  assert.doesNotThrow(() => S.validate(withSecrets(undefined)));
+  assert.throws(() => S.validate(withSecrets([{ ...one, role: 'Z' }])), /不存在的角色 Z/);
+  assert.throws(() => S.validate(withSecrets([one, one])), /只能有一張/);
+  assert.throws(() => S.validate(withSecrets([{ role: 'A', secret: '…' }])), /要有 secret 和 night/);
+});
+
+test('辦公室謀殺案：四位嫌疑人的秘密，結局的卡片和短片開頭都有；短片演到最後才說出誰是兇手', () => {
+  const s = S.getScript('office-murder');
+  const suspects = s.roles.filter(r => r.suspect).map(r => r.id);
+  const { secrets, film } = s.truth;
+  assert.deepEqual(secrets.map(x => x.role), suspects);
+  assert.deepEqual(film.slice(0, 4).map(x => [x.secret, x.role]), suspects.map(id => [true, id]));
+  assert.ok(film.slice(4).every(x => !x.secret));
+  assert.ok(film.at(-1).lineup);
+  assert.doesNotMatch(JSON.stringify(film.slice(0, -1)), /兇手|殺了他/);
+  // 原本結局完全沒提到的兩個秘密
+  assert.match(secrets.find(x => x.role === 'A').secret, /稽核室/);
+  assert.match(secrets.find(x => x.role === 'D').secret, /賄賂/);
 });
 
 test('手機紀錄都有螢幕日期（head），畫面不寫死日期', () => {

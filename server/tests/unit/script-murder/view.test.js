@@ -189,8 +189,9 @@ test('插畫：只給目前這一幕的圖，真相插畫揭曉後才送', () =>
   while (g.phase !== 'vote') { assert.ok(!JSON.stringify(view(g, 'p1')).includes('finale-')); E.advance(g, 0); }
   assert.ok(!JSON.stringify(view(g, 'p1')).includes('finale-'));
   E.advance(g, 0);
-  assert.equal(view(g, 'p1').reveal.truth.images.killer, 'finale-1.webp');
+  assert.equal(view(g, 'p1').reveal.truth.images.truth, 'finale-2.webp');
   assert.ok(view(g, 'p1').reveal.truth.film.length > 0);
+  assert.equal(view(g, 'p1').reveal.truth.secrets.length, 4);
 });
 
 test('插畫檔名要是圖檔名', () => {

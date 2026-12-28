@@ -21,6 +21,7 @@
                     <div class="relative min-h-0 flex-1">
                         <Transition name="sm-film">
                             <SmFilmLineup v-if="shot.lineup" :key="`l${run}`" :view="view" :fired="fired" />
+                            <SmFilmSecret v-else-if="shot.secret" :key="`s${run}`" :script="view.script" :role-id="shot.role" :fired="fired" />
                             <SmFilmScene v-else :key="run" :shot="shot" :script="view.script" :fired="fired" />
                         </Transition>
                     </div>
@@ -28,8 +29,9 @@
                     <!-- 字幕 -->
                     <div class="mx-auto flex min-h-44 w-full max-w-3xl shrink-0 flex-col [@media(max-height:500px)]:min-h-0 [@media(max-height:500px)]:w-2/5 [@media(max-height:500px)]:justify-center gap-1.5 px-2">
                         <p v-if="!shot.lineup" class="m-0 flex flex-wrap items-baseline gap-x-3">
-                            <SmFilmClock :from="shots[idx - 1]?.t" :to="shot.t" :elapsed="elapsed" :stopped="fired && shot.fx === 'drain'" />
+                            <SmFilmClock v-if="shot.t" :from="shots[idx - 1]?.t" :to="shot.t" :elapsed="elapsed" :stopped="fired && shot.fx === 'drain'" />
                             <span class="font-display text-xl"><SmText :text="personName" /></span>
+                            <span v-if="shot.secret" class="text-base text-white/75">{{ findRole(view, shot.role)?.title }}</span>
                         </p>
                         <div aria-live="polite">
                             <p v-for="line in shot.lines.slice(0, cue)" :key="`${run}${line}`" class="sm-film-line sm-story m-0 text-lg text-white sm:text-xl">
@@ -43,7 +45,7 @@
                 <div class="flex shrink-0 flex-wrap items-center justify-center gap-2">
                     <template v-if="ended">
                         <button type="button" :class="darkBtn" @click="replay">再看一次</button>
-                        <button type="button" :class="primaryBtn" @click="emit('next')">看完整時間線</button>
+                        <button type="button" :class="primaryBtn" @click="emit('next')">看大家的秘密</button>
                     </template>
                     <template v-else>
                         <button type="button" :class="darkBtn" :disabled="idx === 0" @click="go(idx - 1)">上一段</button>
@@ -62,9 +64,10 @@ import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogClose } fro
 import SmText from '../common/SmText.vue'
 import SmFilmScene from './SmFilmScene.vue'
 import SmFilmLineup from './SmFilmLineup.vue'
+import SmFilmSecret from './SmFilmSecret.vue'
 import SmFilmClock from './SmFilmClock.vue'
 import { btnBase, primaryBtn } from '../../data/ui.js'
-import { roleName } from '../../data/view.js'
+import { findRole, roleName } from '../../data/view.js'
 import { useFilmPlayer } from '../../composables/useFilmPlayer.js'
 import { useSmSound } from '../../composables/useSmSound.js'
 
@@ -86,7 +89,7 @@ const FX_SOUND = { hit: 'impact', blackout: 'switch', drain: 'heartbeat' }
 watch(run, () => { if (!still && !shot.value.lineup) sound.play('tick') })
 watch([run, cue], ([r, c], [prevRun]) => {
     if (still || r !== prevRun || !c) return
-    if (fired.value) sound.play(shot.value.lineup ? 'sting' : FX_SOUND[shot.value.fx])
+    if (fired.value) sound.play(shot.value.lineup ? 'sting' : shot.value.secret ? 'ballot' : FX_SOUND[shot.value.fx])
     else if (c === 1 && !shot.value.lineup) sound.play('tick', { tock: true })
 })
 onMounted(() => sound.setAmbient(props.view.script.ambient ?? null))
