@@ -31,6 +31,7 @@
 | 開場順序：序章 → 序幕旁白 → 手冊 → 自我介紹（`script.opening`） | `SmPrologue.vue`、`data/narration.js`、`engine/brief.js` | #171 |
 | 房主可以當主持人：不參加遊戲、看得到全部、帶流程（2026-12-24 使用者決定主持人看得到全部） | `gmPanel.js`、`components/gm/`、`SmGmSetting.vue` | #173 |
 | 結局短片「重演」：7 個鏡頭約 69 秒，用現有立繪、平面圖和真相插畫，沒有另外生圖（`truth.film`，揭曉後才送到前端） | `SmFilm*.vue`、`SmRevealFilm.vue`、`useFilmPlayer.js`、`data/film.js` | #174 |
+| 結局從六頁改成三頁：開票 → 案發重演 → 真相大白（使用者決定）。兇手等短片最後才揭曉；短片開頭先介紹四個人的秘密，補上 18:20、19:20 兩個鏡頭；最後一頁放大家的秘密，案發過程、投票變化、記憶誤差收起來。拿掉「兇手」「時間線」兩頁和「身分公開」 | `truth.json`（`secrets`、`film`）、`SmReveal.vue`、`SmRevealSummary.vue`、`SmSecrets.vue`、`SmFold.vue`、`SmFilmSecret.vue` | 分支 `feat/script-murder-ending-film` |
 | UI 檢查第一批：手機投票卡移到分頁上方、手機頂列收進「更多」、拿掉深淺色按鈕、面板裡看得到倒數、換幕過場蓋過面板、最終指認與「結束投票」要確認、1024px 三欄不再被切掉 | `SmVote.vue`、`SmGameMobile.vue`、`SmHeaderMenu.vue`、`SmHeaderActions.vue`、`SmTimer.vue`、`useSmHostActions.js` | 分支 `feat/script-murder-ui-polish` |
 | UI 檢查第二批：自由討論自動切到線索、手機進度卡縮成一行、點「準備好」人數看還在等誰、電腦按鈕列改放中間欄最下面不蓋內容、沒開放的地點寫出第幾幕開放、序章可以用鍵盤（焦點、方向鍵、Esc） | `useSmTabs.js`、`SmStageCard.vue`、`useSmHint.js`、`SmReadyList.vue`、`SmStageBar.vue`、`SmSearch.vue`、`SmPrologue.vue` | 分支 `feat/script-murder-ui-polish` |
 | UI 檢查第三批：「你贏了」改綠底打勾、輸了灰底打叉，倒數最後 30 秒變實心色塊，人物表和開票頁的職稱不再被切斷或斷行，超寬螢幕一行最多 40 字、線索卡兩張並排 | `SmOutcome.vue`、`SmTimer.vue`、`SmCast.vue`、`SmRevealVote.vue`、`sm-theme.css`、`ui.js`（`clueGrid`） | 分支 `feat/script-murder-ui-polish` |
@@ -80,7 +81,7 @@
 
 - **A7（選做）新地點的場景圖**：1F 大廳、1F 員工餐廳、王建德的車還沒有圖（畫面會直接不顯示圖）。
 - **A6（選做）最終指認的過場圖**：目前用封面墊底。試過「四份一樣的檔案夾」，模型只畫出兩份，像在暗示嫌疑人剩兩個，沒有採用。
-- **A8 兇手圖重畫**：真相頁的 `finale-1.webp` 是男性剪影，v4 的真兇是林雅雯，先沿用當假圖（2026-12-28 使用者決定，等有 ComfyUI 再畫）。
+- ~~**A8 兇手圖重畫**~~：不用畫了。結局改版後拿掉「兇手」那一頁，`finale-1.webp` 沒有地方會用到（檔案還留著）。
 
 ### B. 不需要出圖
 

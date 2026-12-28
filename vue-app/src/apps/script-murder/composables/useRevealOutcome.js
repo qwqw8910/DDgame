@@ -1,4 +1,4 @@
-// 劇本殺 — 揭曉後的勝負文字（兇手頁與結算頁共用）
+// 劇本殺 — 揭曉後的勝負文字（真相大白那一頁用）
 import { computed, toValue } from 'vue'
 import { findRole, roleName } from '../data/view.js'
 
@@ -10,7 +10,7 @@ export function useRevealOutcome(source) {
     const headline = computed(() => (res.value.winner === 'good' ? '好人獲勝' : '兇手獲勝'))
     const detail = computed(() => {
         const k = killer.value?.name ?? ''
-        if (res.value.winner === 'good') return `大家指認了 ${k}，他就是兇手。`
+        if (res.value.winner === 'good') return `大家指認了 ${k}，沒有投錯人。`
         if (res.value.tie) return `最高票平手，兇手 ${k} 逃過一劫。`
         if (!res.value.accused) return `沒有人被指認，兇手 ${k} 逃過一劫。`
         return `大家指認了 ${roleName(view.value, res.value.accused)}，但真正的兇手是 ${k}。`

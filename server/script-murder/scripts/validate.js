@@ -114,7 +114,7 @@ function checkClues(s, fail) {
 
 function checkTruth(s, fail) {
   for (const [k, f] of Object.entries(s.truth?.images ?? {})) {
-    if (!['killer', 'truth'].includes(k) || !IMAGE_FILE.test(f)) fail(`truth.images.${k} 不合法（只能有 killer／truth，值要是圖檔名）`);
+    if (k !== 'truth' || !IMAGE_FILE.test(f)) fail(`truth.images.${k} 不合法（只能有 truth，值要是圖檔名）`);
   }
   const locIds = new Set((s.locations ?? []).map(l => l.id));
   for (const t of s.truth?.timeline ?? []) {
@@ -122,7 +122,20 @@ function checkTruth(s, fail) {
   }
 }
 
-// 結局短片（選填）：一個鏡頭一項。lineup 是收尾的嫌疑人並排，其他鏡頭要有時間、人物，以及平面圖地點或整張插畫
+// 大家的秘密（選填）：揭曉後一人一張卡，寫他的秘密和那天晚上做了什麼
+function checkSecrets(s, fail) {
+  const list = s.truth?.secrets;
+  if (list == null) return;
+  if (!Array.isArray(list)) fail('truth.secrets 必須是陣列');
+  const roleIds = new Set(s.roles.map(r => r.id));
+  if (new Set(list.map(x => x.role)).size !== list.length) fail('truth.secrets 同一個角色只能有一張');
+  for (const x of list) {
+    if (!roleIds.has(x.role)) fail(`truth.secrets 參照不存在的角色 ${x.role}`);
+    if (!isTextList([x.secret, x.night])) fail(`truth.secrets 的 ${x.role} 要有 secret 和 night`);
+  }
+}
+
+// 結局短片（選填）：一個鏡頭一項。lineup 是收尾的嫌疑人並排，secret 是介紹一個人的秘密，其他鏡頭要有時間、人物，以及平面圖地點或整張插畫
 function checkFilm(s, fail) {
   const film = s.truth?.film;
   if (film == null) return;
@@ -135,6 +148,10 @@ function checkFilm(s, fail) {
     if (!isTextList(shot.lines) || !shot.lines.length) bad('的 lines 必須是非空字串陣列');
     if (shot.fx != null && !FILM_FX.has(shot.fx)) bad(`的 fx 不合法：${shot.fx}`);
     if (shot.lineup) return;
+    if (shot.secret) {
+      if (!roleIds.has(shot.role)) bad(`參照不存在的角色 ${shot.role}`);
+      return;
+    }
     if (typeof shot.t !== 'string' || !shot.t) bad('缺少時間 t');
     if (shot.role === 'victim' ? !s.victim : !roleIds.has(shot.role)) bad(`參照不存在的角色 ${shot.role}`);
     if (shot.image != null) {
@@ -148,7 +165,7 @@ function checkFilm(s, fail) {
 }
 
 // 依序檢查；後面的檢查可以假設前面的已經通過
-const CHECKS = [checkBasics, checkRoles, checkNames, checkActs, checkLocations, checkClues, checkTruth, checkFilm];
+const CHECKS = [checkBasics, checkRoles, checkNames, checkActs, checkLocations, checkClues, checkTruth, checkSecrets, checkFilm];
 
 function validate(s) {
   const fail = (msg) => { throw new Error(`[script-murder] 劇本 ${s?.id ?? '(no id)'} 格式錯誤：${msg}`); };

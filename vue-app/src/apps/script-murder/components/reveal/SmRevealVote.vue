@@ -1,5 +1,5 @@
 <template>
-    <!-- 開票：一張一張開，開完才能往下 -->
+    <!-- 開票：一張一張開，開完才能往下。只說誰被指認，不說對不對：兇手留到短片最後才揭曉 -->
     <section :class="tile" aria-live="polite" :aria-labelledby="titleId">
         <p class="m-0 text-base text-ink-muted">{{ v.script.title }}</p>
         <h2 :id="titleId" class="m-0 mt-1 font-display text-3xl font-normal text-ink">開票</h2>
@@ -36,7 +36,7 @@
         </p>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button v-if="!counted" type="button" :class="ghostBtn" @click="finishCount">直接看票數</button>
-            <button v-else type="button" :class="primaryBtn" @click="emit('next')">揭曉兇手</button>
+            <button v-else type="button" :class="primaryBtn" @click="emit('next')">看案發經過</button>
         </div>
     </section>
 </template>

@@ -1,12 +1,11 @@
 <template>
-    <!-- 風向變化：每位嫌疑人一列，每一欄是一次投票（各幕階段投票＋最終指認）。
+    <!-- 投票變化（放在 SmFold 裡，標題由外面給）：每位嫌疑人一列，每一欄是一次投票（各幕階段投票＋最終指認）。
          格子裡上方是票數、下方橫條是這次投票的得票占比；本身就是表格，螢幕閱讀器可以逐格讀。
          只用一個顏色（主色）表示多寡，兇手那一列另外用文字標籤標出，不靠顏色。 -->
-    <section :class="tile" :aria-labelledby="titleId">
-        <h3 :id="titleId" :class="sectionTitle">風向變化</h3>
+    <div>
         <p class="m-0 mb-3 text-sm text-ink-muted">大家在每一幕懷疑誰。橫條是那次投票的得票占比（最終指認含偵探的加權票）。</p>
         <div class="overflow-x-auto">
-            <table class="w-full table-fixed border-collapse text-left">
+            <table class="w-full table-fixed border-collapse text-left" aria-label="投票變化">
                 <thead>
                     <tr>
                         <th scope="col" class="w-[5.5rem] pb-2 text-sm font-medium text-ink-muted"><span class="sr-only">嫌疑人</span></th>
@@ -29,19 +28,17 @@
                 </tbody>
             </table>
         </div>
-    </section>
+    </div>
 </template>
 
 <script setup>
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
 import SmText from '../common/SmText.vue'
-import { tile, sectionTitle } from '../../data/ui.js'
 import { suspectsOf, actShortTitle } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
 })
-const titleId = useId()
 
 const suspects = computed(() => suspectsOf(props.view))
 const killerId = computed(() => props.view.reveal?.killerRoleId ?? '')

@@ -32,6 +32,7 @@
 | 從視圖取角色、嫌疑人、輪到誰 | 前端 `data/view.js`（不要在元件裡重寫） |
 | 開場順序（序章 → 序幕 → 手冊） | 前端 `components/room/SmPrologue.vue`；旁白怎麼分段、排清單在 `data/narration.js` |
 | 結局短片的分鏡與字幕 | 後端 `scripts/<劇本 id>/truth.json` 的 `film`（欄位見規格第 3 節） |
+| 結局的「大家的秘密」「案發過程」 | 後端 `scripts/<劇本 id>/truth.json` 的 `secrets`、`timeline`；前端 `components/reveal/SmSecrets.vue`、`SmRevealSummary.vue` |
 | 結局短片的畫面、節奏、聲音 | 前端 `components/reveal/SmFilm*.vue`；播放控制 `composables/useFilmPlayer.js`；字幕停留秒數 `data/film.js` |
 | 角色顏色、文字裡的人名辨識 | 前端 `data/roleColors.js` |
 | 手冊每段「能不能說」 | 前端 `data/bookHints.js` |
@@ -50,7 +51,7 @@
 | `clues/` | 搜證地圖、線索清單、線索卡、物證版型 |
 | `board/` | 我的推理：推理板、筆記、釘選 |
 | `gm/` | 主持人畫面：電腦三欄／手機分頁、角色與手冊、全部線索、真相 |
-| `reveal/` | 真相六段：開票、兇手、真相、重演（結局短片）、時間線、結算 |
+| `reveal/` | 結局三段：開票、案發重演（結局短片；沒做短片改放真相旁白）、真相大白（勝負、大家的秘密，其他收在 `SmFold.vue`） |
 | `common/` | 到處都會用的 `SmText`（人名上色）、`SmPortrait`（立繪）、`SmTimer`（倒數，剩不到 30 秒變實心色塊） |
 
 ## 其他遊戲也能用的

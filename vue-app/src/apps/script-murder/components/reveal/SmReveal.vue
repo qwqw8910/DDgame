@@ -1,8 +1,8 @@
 <template>
     <!--
       真相揭曉：分段演出，每個人在自己的手機上往下點
-        開票 → 兇手 → 真相 → 重演（結局短片，劇本有寫 truth.film 才有）→ 時間線（平面圖） → 結算（身分、風向、記憶誤差）
-      剛從投票進來（live）從開票開始播；重新整理、中途加入直接停在上次看到的段落（沒有紀錄就到結算）。
+        開票 → 案發重演（結局短片，最後才揭曉兇手；劇本沒寫 truth.film 就改放真相旁白）→ 真相大白（勝負、大家的秘密、案發過程）
+      剛從投票進來（live）從開票開始播；重新整理、中途加入直接停在上次看到的段落（沒有紀錄就到真相大白）。
     -->
     <div ref="root" class="flex flex-col gap-3 pb-6">
         <!-- 段落切換 -->
@@ -19,15 +19,8 @@
         </nav>
 
         <SmRevealVote v-if="stageId === 'vote'" :view="view" :my-id="myId" @next="nextStage" />
-        <SmRevealKiller v-else-if="stageId === 'killer'" :view="view" @next="nextStage" />
         <SmRevealTruth v-else-if="stageId === 'truth'" :view="view" @next="nextStage" />
         <SmRevealFilm v-else-if="stageId === 'film'" :view="view" :autoplay="filmAutoplay" @next="nextStage" />
-        <template v-else-if="stageId === 'timeline'">
-            <SmRevealTimeline :timeline="view.reveal.truth.timeline" :script="view.script" />
-            <div class="flex justify-end">
-                <button type="button" :class="primaryBtn" @click="nextStage">看結算</button>
-            </div>
-        </template>
         <SmRevealSummary v-else :view="view" />
 
         <div class="flex flex-wrap justify-center gap-2 pt-2">
@@ -42,13 +35,10 @@
 import { ref, computed, watch } from 'vue'
 import SwitchGameButton from '@/shared/components/room/SwitchGameButton.vue'
 import SmRevealVote from './SmRevealVote.vue'
-import SmRevealKiller from './SmRevealKiller.vue'
 import SmRevealTruth from './SmRevealTruth.vue'
 import SmRevealFilm from './SmRevealFilm.vue'
-import SmRevealTimeline from './SmRevealTimeline.vue'
 import SmRevealSummary from './SmRevealSummary.vue'
 import { primaryBtn, secondaryBtn } from '../../data/ui.js'
-import { useSmSound } from '../../composables/useSmSound.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -58,23 +48,19 @@ const props = defineProps({
     storageKey: { type: String, default: '' },     // 記住看到哪一段（sessionStorage）
 })
 const emit = defineEmits(['restart'])
-const { play } = useSmSound()
 
 const root = ref(null)
 const STAGES = [
     { id: 'vote', label: '開票' },
-    { id: 'killer', label: '兇手' },
-    { id: 'truth', label: '真相' },
-    ...(props.view.reveal.truth.film?.length ? [{ id: 'film', label: '重演' }] : []),
-    { id: 'timeline', label: '時間線' },
-    { id: 'summary', label: '結算' },
+    props.view.reveal.truth.film?.length ? { id: 'film', label: '案發重演' } : { id: 'truth', label: '真相' },
+    { id: 'summary', label: '真相大白' },
 ]
 
 function savedStage() {
     if (!props.storageKey) return null
     try {
         const raw = sessionStorage.getItem(props.storageKey)
-        return raw === null ? null : Number(raw)
+        return raw === null ? null : Math.min(STAGES.length - 1, Number(raw) || 0)
     } catch { return null }
 }
 const stage = ref(savedStage() ?? (props.live ? 0 : STAGES.length - 1))
@@ -91,10 +77,7 @@ function goStage(i) {
     root.value?.closest('main')?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 const nextStage = () => goStage(stage.value + 1)
-const stingPlayed = ref(false)
 watch(stage, (i) => {
     try { if (props.storageKey) sessionStorage.setItem(props.storageKey, String(i)) } catch { /* 略過 */ }
-    // 第一次翻開兇手時一聲重音
-    if (STAGES[i]?.id === 'killer' && !stingPlayed.value) { stingPlayed.value = true; play('sting') }
 })
 </script>
