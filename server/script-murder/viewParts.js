@@ -10,14 +10,14 @@ function clueCard(c) {
   };
 }
 
-/** @param {number} upToAct 必說解鎖到第幾幕 */
+/** @param {number} upToAct 必說（mustSay）與只給本人看的提醒（cues）解鎖到第幾幕 */
 function bookFor(role, upToAct) {
   const b = role.book;
-  const mustSay = {};
-  for (const [k, lines] of Object.entries(b.mustSay ?? {})) if (Number(k) <= upToAct) mustSay[k] = lines;
+  const unlocked = byAct => Object.fromEntries(Object.entries(byAct ?? {}).filter(([k]) => Number(k) <= upToAct));
   return {
     intro: b.intro, secret: b.secret ?? [], knowledge: b.knowledge ?? [], ability: b.ability ?? [], memory: b.memory ?? [],
-    advice: b.advice ?? [], goal: [].concat(b.goal ?? []), dig: b.dig ?? [], smear: b.smear ?? [], mustSay, // goal 一律給陣列，一個元素一段
+    advice: b.advice ?? [], goal: [].concat(b.goal ?? []), dig: b.dig ?? [], smear: b.smear ?? [], // goal 一律給陣列，一個元素一段
+    mustSay: unlocked(b.mustSay), cues: unlocked(b.cues),
     hints: b.hints ?? {}, // 手冊各段註解覆寫（見前端 data/bookHints.js）
   };
 }

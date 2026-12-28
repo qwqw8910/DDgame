@@ -13,7 +13,7 @@
       "③ 物證不會說謊，偵探也不會。",
       "④ 最後只有一個問題：誰殺了李無義？"
     ],
-    "search": false, "discussSec": 180, "poll": false
+    "search": false, "discuss": false, "poll": false
   },
   {
     "id": 1, "title": "第一幕：命案現場", "image": "act-1.webp",

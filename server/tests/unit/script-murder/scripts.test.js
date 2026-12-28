@@ -61,6 +61,14 @@ test('驗證：手冊的選填段落必須是非空字串陣列', () => {
   assert.throws(() => S.validate(bad), /dig 必須是非空字串陣列/);
 });
 
+test('驗證：依幕解鎖的台詞與提醒要是文字陣列、幕要存在；discuss 要是布林值', () => {
+  const s = S.getScript('office-murder');
+  const withBook = extra => ({ ...s, roles: s.roles.map((r, i) => (i ? r : { ...r, book: { ...r.book, ...extra } })) });
+  assert.throws(() => S.validate(withBook({ cues: { 1: '不是陣列' } })), /第 1 幕的 cues 必須是非空字串陣列/);
+  assert.throws(() => S.validate(withBook({ mustSay: { 9: ['…'] } })), /不存在的第 9 幕/);
+  assert.throws(() => S.validate({ ...s, acts: s.acts.map(a => ({ ...a, discuss: 'no' })) }), /discuss 必須是布林值/);
+});
+
 test('驗證：結局短片寫錯會被擋，沒寫短片也能載入', () => {
   const s = S.getScript('office-murder');
   const withFilm = film => ({ ...s, truth: { ...s.truth, film } });

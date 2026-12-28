@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { EXTEND_MIN, FACTION_TEXT } from '../data/constants.js'
 import { primaryBtn, ghostBtn, smallBtn } from '../data/ui.js'
-import { roleName, briefItemOf, isMyTurn, stepLabel, isPollStep, isLastDiscuss, mustVote } from '../data/view.js'
+import { roleName, briefItemOf, isMyTurn, stepLabel, isPollStep, isLastDiscuss, discussLabel, hasDetective, mustVote, mustSayNow } from '../data/view.js'
 
 /**
  * @param {object} props  view、isHost、myId（SmStageBar 的 props）
@@ -24,13 +24,13 @@ export function useStageBar(props, emit) {
     const title = computed(() => {
         if (v.value.phase === 'reading') return v.value.gm ? '玩家閱讀手冊' : '閱讀你的角色手冊'
         if (isPollStep(v.value)) return v.value.me ? '現在投票：你最懷疑誰？' : '階段投票' // 要動手的步驟，標題直接寫要做什麼
-        if (isLastDiscuss(v.value)) return v.value.me ? '最後討論：說出你的推理' : '最後討論'
+        if (isLastDiscuss(v.value)) return v.value.me ? `${discussLabel(v.value)}：說出你的推理` : discussLabel(v.value)
         if (v.value.phase === 'act') return act.value?.title ?? ''
         if (v.value.phase === 'vote') return '最終指認'
         return '真相'
     })
 
-    // 幕名是故事（襯線字）；「閱讀你的角色手冊」「現在投票」「最後討論」「最終指認」是系統指示（無襯線字）
+    // 幕名是故事（襯線字）；「閱讀你的角色手冊」「現在投票」「最後問話」「最終指認」是系統指示（無襯線字）
     const titleFont = computed(() => (v.value.phase === 'act' && !isPollStep(v.value) && !isLastDiscuss(v.value) ? 'font-display font-normal' : 'font-text font-semibold'))
 
     const HINTS = {
@@ -39,7 +39,18 @@ export function useStageBar(props, emit) {
         discuss: '自由討論，質問可疑的人。時間到或全員按「討論完了」就進下一步。',
         poll: '點一個你最懷疑的人。只公布票數，不會公開誰投誰，也不影響勝負。',
     }
-    const LAST_DISCUSS_HINT = '指認前最後一次討論：每個人說出認為誰是兇手、為什麼。時間到或全員按「可以指認了」就開始指認。'
+    const LAST_DISCUSS_HINT = '指認前最後一次機會：每個人說出認為誰是兇手、為什麼。時間到或全員按「可以指認了」就開始指認。'
+    // 有偵探的劇本，討論由偵探主持：偵探、其他玩家、主持人看到的說法不同
+    const DETECTIVE_HINTS = {
+        lead: '由你問話：照手冊上這一幕的題目點名問人。時間到或全員按「討論完了」就進下一步。',
+        others: '由偵探問話，也可以互相質問、拿出線索。還沒問到的事，可以說「這個之後再說」。時間到或全員按「討論完了」就進下一步。',
+        gm: '由偵探問話。有人講到後面幕次的事，請他之後再說。時間到或全員準備就進下一步。',
+    }
+    const discussHint = computed(() => {
+        if (!hasDetective(v.value)) return (v.value.gm ? GM_HINTS : HINTS).discuss
+        if (v.value.gm) return DETECTIVE_HINTS.gm
+        return v.value.me?.faction === 'detective' ? DETECTIVE_HINTS.lead : DETECTIVE_HINTS.others
+    })
     // 主持人（沒有角色的房主）看到的說法
     const GM_HINTS = {
         reading: '玩家正在讀手冊。全員按「讀完了」，就開始自我介紹。',
@@ -59,8 +70,8 @@ export function useStageBar(props, emit) {
         if (it.kind === 'narration') return host ? '先看這一幕的劇情。大家看完後，按「下一個」開始公布道具。' : '先看這一幕的劇情，房主會帶大家往下。'
         if (it.kind === 'clue') return host ? `公布道具：${it.title}。大家看完後按「下一個」。` : `公布道具：${it.title}。等房主繼續。`
         if (myTurn.value) {
-            return v.value.actIndex === 0
-                ? '輪到你了：用一句話介紹自己，以及你和死者的關係。說完按「我說完了」。'
+            return v.value.actIndex === 0 && !mustSayNow(v.value).length
+                ? '輪到你了：用一句話介紹自己，以及你和死者的關係。當天的經過先不說。說完按「我說完了」。'
                 : '輪到你了：說出你這一幕的「必說」（手冊裡有列出來，可以用自己的話說）。說完按「我說完了」。'
         }
         const who = roleName(v.value, it.roleId) // SmText 會補上扮演者暱稱
@@ -73,6 +84,7 @@ export function useStageBar(props, emit) {
         .map(r => `${r.detective ? FACTION_TEXT.detective : r.name}有 ${r.voteWeight} 票。`).join(''))
     const hint = computed(() => {
         if (isLastDiscuss(v.value)) return LAST_DISCUSS_HINT
+        if (v.value.phase === 'act' && v.value.step === 'discuss') return discussHint.value
         if (v.value.gm && !briefItem.value) return GM_HINTS[v.value.phase === 'act' ? v.value.step : v.value.phase] ?? ''
         if (v.value.phase === 'reading') return '慢慢讀，記住你這天做了什麼。全員按「讀完了」，就開始自我介紹。'
         if (briefItem.value) return briefHint.value
@@ -82,7 +94,7 @@ export function useStageBar(props, emit) {
         return ''
     })
 
-    // 正在等大家按準備的步驟：讀手冊、搜證、自由討論
+    // 正在等大家按準備的步驟：讀手冊、搜證、討論
     const awaitingReady = computed(() => !briefItem.value && (v.value.phase === 'reading' || (v.value.phase === 'act' && v.value.step !== 'poll')))
     const showReady = computed(() => {
         if (!isPlayer.value) return false

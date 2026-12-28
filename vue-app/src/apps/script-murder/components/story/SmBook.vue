@@ -28,8 +28,8 @@
                         {{ actName(a) }}<span v-if="a === currentAct" class="ml-1 text-sm opacity-70">・現在</span>
                     </button>
                 </div>
-                <template v-if="selected === 0">
-                    <p class="m-0 text-base leading-relaxed text-ink">輪到你時，用一句話介紹自己，以及你和死者的關係。</p>
+                <template v-if="selected === 0 && !book.mustSay[0]">
+                    <p class="m-0 text-base leading-relaxed text-ink">輪到你時，用一句話介紹自己，以及你和死者的關係。當天的經過先不說。</p>
                 </template>
                 <template v-else>
                     <div class="mb-1 flex items-center gap-2">
@@ -40,6 +40,7 @@
                         <li v-for="(line, i) in book.mustSay[selected] ?? []" :key="i" :class="[storyText, 'text-lg']"><SmText :text="line" /></li>
                     </ul>
                 </template>
+                <SmCues class="mt-3" :lines="book.cues?.[selected]" />
             </section>
 
             <section v-for="sec in sections" :key="sec.key" :class="tile" :aria-labelledby="`${uid}-${sec.key}`">
@@ -66,6 +67,7 @@
 import { computed, ref, watch, useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmPortrait from '../common/SmPortrait.vue'
+import SmCues from './SmCues.vue'
 import { tile, labelTitle, storyText } from '../../data/ui.js'
 import { sectionHint } from '../../data/bookHints.js'
 import { isVoting } from '../../data/view.js'

@@ -267,10 +267,31 @@ test('潑髒水：前三幕只有本人看得到自己的', () => {
   }
 });
 
-test('前三幕投票前要說出最懷疑誰：規則有寫，偵探每一幕都有提示；第四幕不要求', () => {
+test('偵探主持問話：是警方派來的刑警，序幕先介紹自己，之後每一幕先說出題目，再請大家說必說', () => {
+  const s = S.getScript('office-murder');
+  const det = s.roles.find(r => r.id === 'DET');
+  assert.match(det.title, /警方.*刑警/);
+  assert.match(det.book.mustSay[0].join(''), /刑警.*今晚的經過先不談/);
+  const topics = {
+    1: '今晚為什麼在這？17:00 到 18:20 在哪、看到誰？',
+    2: '藥是誰下的？誰去過二樓、做了什麼？',
+    3: '兩處傷怎麼來的？18:20 之後各自在哪？',
+    4: '誰進過辦公室、做了什麼？誰殺了他？',
+  };
+  for (const [act, topic] of Object.entries(topics)) {
+    assert.ok(det.book.mustSay[act][0].includes(topic), `第 ${act} 幕`);
+    assert.match(det.book.mustSay[act][1], /必說/);
+  }
+  assert.ok(s.rules.some(t => t.includes('這個之後再說')));
+  // 題目由偵探口頭問：畫面上大家都看得到的旁白、規則、線索都不列出來
+  const shared = JSON.stringify([S.publicScript(s), s.acts, s.clues]);
+  for (const topic of Object.values(topics)) assert.ok(!shared.includes(topic), topic);
+});
+
+test('前三幕投票前要說出最懷疑誰：規則有寫，偵探每一幕都有提醒；第四幕不要求', () => {
   const s = S.getScript('office-murder');
   assert.ok(s.rules.some(t => t.includes('最懷疑誰')));
-  const { mustSay } = s.roles.find(r => r.id === 'DET').book;
-  for (const act of [1, 2, 3]) assert.ok(mustSay[act].some(t => t.includes('最懷疑誰')), `第 ${act} 幕`);
-  assert.ok(!mustSay[4].some(t => t.includes('最懷疑誰')));
+  const { cues } = s.roles.find(r => r.id === 'DET').book;
+  for (const act of [1, 2, 3]) assert.ok(cues[act].some(t => t.includes('最懷疑誰')), `第 ${act} 幕`);
+  assert.ok(!cues[4].some(t => t.includes('最懷疑誰')));
 });

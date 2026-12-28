@@ -92,14 +92,12 @@ test('開局：人數必須等於劇本人數，角色一人一個', () => {
   assert.deepEqual(new Set(Object.values(g.roleOf)), new Set(['A', 'B', 'C', 'D', 'DET']));
 });
 
-test('流程：序幕沒有搜證與投票，第一幕 brief → search → discuss → poll，最後一幕之後是最終投票', () => {
+test('流程：序幕只有自我介紹，第一幕 brief → search → discuss → poll，最後一幕之後是最終投票', () => {
   const g = started();
   E.advance(g, 0);
   assert.deepEqual([g.phase, g.actIndex, g.step], ['act', 0, 'brief']);
   E.advance(g, 0);
-  assert.equal(g.step, 'discuss');
-  E.advance(g, 0);
-  assert.deepEqual([g.actIndex, g.step], [1, 'brief']);
+  assert.deepEqual([g.actIndex, g.step], [1, 'brief'], '序幕寫了 discuss: false，介紹完直接進第一幕');
   for (const s of ['search', 'discuss', 'poll']) { E.advance(g, 0); assert.equal(g.step, s); }
   goto(g, 4, 'discuss');
   E.advance(g, 0);
@@ -242,7 +240,7 @@ test('劇情與必說：旁白 → 逐一公布道具 → 輪流發言，偵探�
   assert.deepEqual(kinds, ['narration', 'P1', 'P2', 'P3', 'DET', 'A', 'B', 'C', 'D']);
   assert.equal(g.endsAt, null, '劇情與必說不倒數');
   for (let i = 0; i < 4; i++) E.nextBriefItem(g, 0); // 劇情、三個道具都由房主往下
-  assert.equal(E.briefItem(g).roleId, 'DET', '偵探的必說是「請大家依序說出…」，要排在大家前面');
+  assert.equal(E.briefItem(g).roleId, 'DET', '偵探先說出這一幕的題目，要排在大家前面');
   E.setReady(g, pidOf(g, 'DET'), true, 0);
   assert.equal(E.briefItem(g).roleId, 'A');
   assert.equal(g.endsAt, null);
@@ -268,15 +266,15 @@ test('劇情與必說：電腦發言也不倒數，由房主換下一位；序�
   E.advance(g, 0);
   assert.deepEqual([g.actIndex, g.step], [0, 'brief']);
   assert.equal(g.brief.filter(it => it.kind === 'speak').length, 5);
-  assert.deepEqual(g.brief.map(it => it.clueId ?? it.roleId), ['P0', 'A', 'B', 'C', 'D', 'DET'],
-    '序幕旁白在讀手冊前就看過；先公布道具，再照角色順序自我介紹');
+  assert.deepEqual(g.brief.map(it => it.clueId ?? it.roleId), ['P0', 'DET', 'A', 'B', 'C', 'D'],
+    '序幕旁白在讀手冊前就看過；先公布道具，偵探先介紹自己，其他人再照角色順序');
   E.nextBriefItem(g, 0);
   for (let i = 0; i < 5; i++) {
     assert.equal(E.briefItem(g).kind, 'speak');
     assert.equal(g.endsAt, null);
     E.nextBriefItem(g, 0);
   }
-  assert.equal(g.step, 'discuss');
+  assert.deepEqual([g.actIndex, g.step], [1, 'brief']);
 });
 
 test('主持人：不佔座位、不分配角色；遊戲開始後不能改，換局保留', () => {

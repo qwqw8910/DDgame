@@ -26,13 +26,14 @@
         <SmNarration :view="v" />
 
         <!-- 本幕必說 -->
-        <section v-if="showMustSay && myMustSay.length && !myTurn" :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="mustId">
+        <section v-if="showMustSay && (myMustSay.length || myCues.length) && !myTurn" :class="tile + ' shadow-[inset_0_0_0_2px_var(--color-brand)]'" :aria-labelledby="mustId">
             <div class="mb-2 flex items-center justify-between gap-2">
                 <h3 :id="mustId" :class="labelTitle">你這一幕必說</h3>
             </div>
             <ul class="m-0 flex list-none flex-col gap-2 p-0">
                 <li v-for="(line, i) in myMustSay" :key="i" :class="[storyText, 'text-lg']"><SmText :text="line" /></li>
             </ul>
+            <SmCues class="mt-3" :lines="myCues" />
         </section>
 
         <!-- 階段投票的進度：只有主持人在這裡看，玩家的投票卡放在更顯眼的位置 -->
@@ -49,6 +50,7 @@ import { computed, useId } from 'vue'
 import SmText from '../common/SmText.vue'
 import SmVote from './SmVote.vue'
 import SmCast from './SmCast.vue'
+import SmCues from './SmCues.vue'
 import SmSpotlight from './SmSpotlight.vue'
 import SmMemory from './SmMemory.vue'
 import SmNarration from './SmNarration.vue'
@@ -56,7 +58,7 @@ import SmPollHistory from './SmPollHistory.vue'
 import SmClueCard from '../clues/SmClueCard.vue'
 import RoomIcon from '@/shared/components/room/RoomIcon.vue'
 import { tile, sectionTitle, labelTitle, storyText } from '../../data/ui.js'
-import { roleName, briefItemOf, isMyTurn, mustSayNow } from '../../data/view.js'
+import { roleName, findRole, briefItemOf, isMyTurn, mustSayNow, cuesNow } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, required: true },
@@ -73,12 +75,14 @@ const brief = computed(() => v.value.brief ?? null)
 const briefItem = computed(() => briefItemOf(v.value))
 const myTurn = computed(() => isMyTurn(v.value, props.myId))
 const myMustSay = computed(() => mustSayNow(v.value))
+const myCues = computed(() => cuesNow(v.value))
 const currentClue = computed(() => (briefItem.value?.kind === 'clue'
     ? (v.value.clues ?? []).find(c => c.id === briefItem.value.clueId && c.text) ?? null : null))
 function itemLabel(it) {
     if (it.kind === 'narration') return '本幕劇情'
     if (it.kind === 'clue') return `公布道具：${it.title}`
     const who = roleName(v.value, it.roleId) // SmText 會補上扮演者（你／暱稱／電腦 N）
-    return v.value.actIndex === 0 ? `${who} 自我介紹` : `${who} 說必說`
+    if (v.value.actIndex === 0) return `${who} 自我介紹`
+    return findRole(v.value, it.roleId)?.detective ? `${who} 開場` : `${who} 說必說`
 }
 </script>

@@ -1,5 +1,5 @@
 <template>
-    <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。幕中間換到自由討論、階段投票時也播一次（短一點）。
+    <!-- 換幕過場：黑幕＋大字幕名，幾秒後自己淡出；點一下也能關。幕中間換到討論、階段投票時也播一次（短一點）。
          只在「遊戲中真的換過去」時出現，重新整理、斷線重連不會重播。
          圖層要高過手機的底部面板（z-50）和釘選選單（z-60）；面板開著時 body 不收點擊，所以這裡自己打開，
          pointerdown 不往外傳，點掉過場才不會連面板一起關掉 -->
@@ -27,7 +27,7 @@
 <script setup>
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { assetUrl } from '../../data/constants.js'
-import { actShortTitle, isPollStep, isLastDiscuss } from '../../data/view.js'
+import { actShortTitle, isPollStep, isLastDiscuss, discussLabel } from '../../data/view.js'
 
 const props = defineProps({
     view: { type: Object, default: null },
@@ -39,12 +39,12 @@ const card = ref(null)
 // 有本幕主視覺就用它，沒有（最終指認、真相，或劇本沒給圖）用封面墊底
 const cover = computed(() => assetUrl(props.view?.script?.id, card.value?.image || props.view?.script?.cover))
 
-// 幕中間要提醒的步驟：自由討論（最後一幕叫最後討論）、階段投票。序幕很短，不另外播
+// 幕中間要提醒的步驟：討論（名稱見 discussLabel）、階段投票。序幕很短，不另外播
 function stepText(v) {
     if (v.phase !== 'act' || v.actIndex === 0) return null
     if (isPollStep(v)) return { title: '階段投票', subtitle: '你現在最懷疑誰？' }
-    if (isLastDiscuss(v)) return { title: '最後討論', subtitle: '討論完，就要指認兇手' }
-    if (v.step === 'discuss') return { title: '自由討論', subtitle: v.script?.acts?.[v.actIndex]?.poll ? '投票前，說出你最懷疑誰' : '' }
+    if (isLastDiscuss(v)) return { title: discussLabel(v), subtitle: '討論完，就要指認兇手' }
+    if (v.step === 'discuss') return { title: discussLabel(v), subtitle: v.script?.acts?.[v.actIndex]?.poll ? '投票前，說出你最懷疑誰' : '' }
     return null
 }
 

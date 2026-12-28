@@ -5,8 +5,8 @@
             <h3 :id="spotId" class="m-0 font-text text-base font-semibold tracking-wider text-brand-ink">輪到你發言</h3>
             <span class="sm-spot-mic" aria-hidden="true"><RoomIcon name="chat" /></span>
         </div>
-        <template v-if="v.actIndex === 0">
-            <p class="m-0 mt-2 text-base text-ink-muted">用一句話介紹自己，以及你和死者的關係：</p>
+        <template v-if="v.actIndex === 0 && !myMustSay.length">
+            <p class="m-0 mt-2 text-base text-ink-muted">用一句話介紹自己，以及你和死者的關係。當天的經過先不說：</p>
             <p :class="[storyText, 'm-0 mt-3 text-2xl max-sm:text-xl']"><SmText :text="myRole?.name" :nick="false" /><span class="ml-2 text-lg text-ink-muted">{{ myRole?.title }}</span></p>
         </template>
         <template v-else>
