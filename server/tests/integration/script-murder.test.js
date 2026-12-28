@@ -184,15 +184,15 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   }
   assert.equal(host.view.phase, 'vote');
 
-  // 投 A（兇手）：偵探 2 票 + C + D
-  emit(roomId, byRole.DET, 'sm:vote', { roleId: 'A' });
+  // 投 B（兇手）：偵探 2 票 + C + D
+  emit(roomId, byRole.DET, 'sm:vote', { roleId: 'B' });
   emit(roomId, byRole.A, 'sm:vote', { roleId: 'C' });
   emit(roomId, byRole.B, 'sm:vote', { roleId: 'D' });
-  emit(roomId, byRole.C, 'sm:vote', { roleId: 'A' });
-  emit(roomId, byRole.D, 'sm:vote', { roleId: 'A' });
+  emit(roomId, byRole.C, 'sm:vote', { roleId: 'B' });
+  emit(roomId, byRole.D, 'sm:vote', { roleId: 'B' });
   await until(() => host.view.phase === 'reveal', 'reveal');
   assert.equal(host.view.reveal.winner, 'good');
-  assert.equal(host.view.reveal.factions.A, 'killer');
+  assert.equal(host.view.reveal.factions.B, 'killer');
   assert.equal(f.view.phase, 'reveal');
 
   // 回大廳
@@ -311,7 +311,7 @@ test('房主當主持人：不佔座位、看得到全部、控制流程；5 位
   const players = ps.slice(1);
   assert.equal(gm.view.me, null);
   assert.equal(gm.view.seats.length, 5);
-  assert.equal(gm.view.gm.roles.find(r => r.faction === 'killer').roleId, 'A');
+  assert.equal(gm.view.gm.roles.find(r => r.faction === 'killer').roleId, 'B');
   late.socket.emit('sm:sync', { roomId });
   await until(() => late.view?.phase === 'reading', 'spectator view');
   for (const p of [...players, late]) assert.ok(!('gm' in p.view) && !JSON.stringify(p.view).includes('killer'));
