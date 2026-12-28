@@ -24,7 +24,7 @@
             <!-- 地圖＋編號圖釘（手機上文字標籤會互相擋住，所以圖上只放編號，名稱列在下方） -->
             <div v-if="currentMap" class="relative overflow-hidden rounded-inset">
                 <img :src="assetUrl(v.script.id, currentMap.image)" :alt="`${currentMap.name}平面圖`" class="block w-full" />
-                <button v-for="(l, i) in mapLocations" :key="l.id" type="button" :aria-label="`${l.name}${isOpen(l) ? spoken(tally[l.id]) : `，${opensAt(l)}開放`}`" :aria-pressed="l.id === locId"
+                <button v-for="(l, i) in mapLocations" :key="l.id" type="button" :aria-label="`${nameOf(l)}${isOpen(l) ? spoken(tally[l.id]) : `，${opensAt(l)}開放`}`" :aria-pressed="l.id === locId"
                     :class="['absolute grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 text-sm font-bold shadow-md transition-transform duration-150 after:absolute after:-inset-2 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                         !isOpen(l) ? 'border-transparent bg-ink/60 text-canvas/70' : l.id === locId ? 'border-raised bg-brand text-on-brand scale-110' : 'border-brand bg-raised text-ink']"
                     :style="{ left: `${l.x}%`, top: `${l.y}%` }" @click="pick(l.id)">
@@ -39,14 +39,14 @@
             </div>
             <p v-if="searching" class="m-0 mt-1.5 text-sm text-ink-faint">數字＝還沒翻的卡，＋＝你可以深入調查</p>
 
-            <!-- 地點清單：這一層的（帶編號）＋沒有地圖的。還沒開放的上鎖，寫出第幾幕開放 -->
+            <!-- 地點清單：這一層的（帶編號）＋沒有地圖的。還沒開放的上鎖，只寫第幾幕開放（名稱後端不送，主持人才有） -->
             <div class="mt-2 flex flex-wrap gap-1.5">
                 <button v-for="(l, i) in listed" :key="l.id" type="button" :aria-pressed="l.id === locId"
                     :class="[smallBtn, l.id === locId ? 'bg-brand text-on-brand' : isOpen(l) ? 'bg-fill text-ink hover:bg-hairline' : 'bg-transparent text-ink-muted ring-1 ring-hairline ring-inset hover:bg-fill']"
                     @click="pick(l.id)">
                     <RoomIcon v-if="!isOpen(l)" name="lock" class="!size-4" />
                     {{ l.map ? `${i + 1}. ` : '' }}{{ l.name }}<span v-if="badge(tally[l.id])" aria-hidden="true">・{{ badge(tally[l.id]) }}</span>
-                    <span class="sr-only">{{ spoken(tally[l.id]) }}</span>
+                    <span class="sr-only">{{ l.name ? spoken(tally[l.id]) : `${nameOf(l)}，` }}</span>
                     <span v-if="!isOpen(l)" class="text-sm font-normal">{{ opensAt(l) }}開放</span>
                 </button>
             </div>
@@ -55,7 +55,7 @@
         <!-- 電腦版：卡片直接列在地圖下方 -->
         <section v-if="!sheet && currentLoc" ref="cardsRef" :class="[tile, 'overflow-hidden']" aria-live="polite">
             <SmLocationScene compact :script-id="v.script.id" :location="currentLoc" :open="isOpen(currentLoc)" />
-            <h3 :class="[sectionTitle, 'relative']">{{ currentLoc.name }}</h3>
+            <h3 :class="[sectionTitle, 'relative']">{{ nameOf(currentLoc) }}</h3>
             <SmSearchCards :view="v" :location="currentLoc" :my-id="myId" @search="id => emit('search', id)" @deep="id => emit('deep', id)" />
         </section>
 
@@ -66,7 +66,7 @@
                 <DialogContent v-if="currentLoc" :aria-describedby="undefined"
                     class="sm-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[80dvh] max-w-3xl flex-col rounded-t-tile bg-raised font-text text-ink shadow-[0_-8px_30px_rgb(0_0_0/0.45)] outline-none">
                     <header class="flex shrink-0 items-center gap-3 border-b border-hairline py-2 pr-2 pl-4">
-                        <DialogTitle class="m-0 min-w-0 flex-1 font-text text-lg font-semibold text-ink">{{ currentLoc.name }}</DialogTitle>
+                        <DialogTitle class="m-0 min-w-0 flex-1 font-text text-lg font-semibold text-ink">{{ nameOf(currentLoc) }}</DialogTitle>
                         <SmPoints v-if="v.me && searching" :points="v.me.points" :max="v.me.pointsMax" />
                         <SmTimer :ends-at="view.endsAt" />
                         <DialogClose aria-label="關閉"
@@ -111,6 +111,7 @@ const searching = computed(() => isSearching(v.value))
 const exhausted = computed(() => searching.value && !!v.value.me && !hasSearchLeft(v.value, props.myId))
 const isOpen = l => (l.fromAct ?? 0) <= v.value.actIndex
 const opensAt = l => actShortTitle(v.value, l.fromAct)
+const nameOf = l => l.name ?? '還沒開放的地點'
 
 // ── 每個地點、每層樓還有多少事可以做 ──
 const tally = computed(() => Object.fromEntries(locations.value.map(l => [l.id, tallyOf(v.value, props.myId, c => c.location === l.id)])))

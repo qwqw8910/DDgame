@@ -5,7 +5,7 @@
 //
 //  lobby ─start─▶ reading（序章、序幕旁白、手冊）─▶ act[0..N]（brief → search → discuss → poll）─▶ vote ─▶ reveal
 //
-//  brief（劇情與必說）是一串依序進行的項目：本幕劇情 → 逐一公布本幕道具 → 依角色順序輪流發言。
+//  brief（劇情與必說）是一串依序進行的項目：本幕劇情 → 逐一公布本幕道具 → 輪流發言（偵探先開場）。
 //  不倒數：由房主按「下一個」往下（nextBriefItem），輪到的真人也可以自己按「我說完了」。
 //  advance() 跳過整個步驟；tick() 是計時到點時呼叫的那個（brief 沒有計時）。
 //

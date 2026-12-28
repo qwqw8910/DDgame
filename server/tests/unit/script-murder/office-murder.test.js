@@ -75,7 +75,7 @@ test('照片鑑定 F6：林雅雯先拿走合照，第四幕仍會公開，而�
   for (const pid of PIDS) {
     const card = cluesOf(g, pid).find(c => c.id === 'F6');
     assert.ok(card.public && card.text);
-    assert.ok(!/林雅雯|張浩然|包包/.test(card.text));
+    assert.ok(!/林雅雯|張浩然|包包|嫌疑人|身上|茶水間/.test(card.text));
   }
 });
 
@@ -141,7 +141,24 @@ test('張浩然的不在場證明：第三幕只知道會議暫停過，第四�
 test('第四幕：證明「先側躺嘔吐、合照被拿走、最後才被翻面」的 L19 直接公開，不會被兇手拿走藏起來', () => {
   const g = goto(4, 'search');
   assert.throws(() => E.searchClue(g, g.playerOf.A, 'L19'));
-  for (const pid of PIDS) assert.match(cluesOf(g, pid).find(c => c.id === 'L19').text, /側躺.*長方形的空白.*劃過了這塊空白/);
+  for (const pid of PIDS) assert.match(cluesOf(g, pid).find(c => c.id === 'L19').text, /側躺.*長方形的空白.*劃過了這塊空白.*邊緣已經乾了一圈/);
+});
+
+test('證據不直接指名林雅雯：合照和保溫杯丟在公用的茶水間，不寫是誰的；她身上只搜得到藥袋', () => {
+  const s = S.getScript('office-murder');
+  const at = loc => s.clues.filter(c => c.location === loc).map(c => [c.id, c.act]);
+  assert.deepEqual(at('bag'), [['L24', 3]]);
+  assert.deepEqual(at('pantry'), [['L15', 2], ['L10', 3], ['L16', 4]]);
+  for (const c of s.clues.filter(x => ['bag', 'pantry'].includes(x.location))) assert.doesNotMatch(c.title, /照片|合照|杯|藥/, c.id);
+  for (const id of ['L15', 'L16', 'L18', 'L19', 'F3', 'F4', 'F5', 'F6']) {
+    assert.doesNotMatch(JSON.stringify(s.clues.find(c => c.id === id)), /林雅雯|妻子|隨身包/, id);
+  }
+  // 合照背面的字讓林雅雯和張浩然都有理由拿走
+  assert.match(s.clues.find(c => c.id === 'L10').hand, /林雅雯.*張浩然/);
+  assert.throws(() => E.searchClue(goto(3, 'search'), 'p1', 'L16'), { code: 'NO_CLUE' });
+  const g = goto(4, 'search');
+  E.searchClue(g, 'p1', 'L16');
+  assert.match(cluesOf(g, 'p1').find(c => c.id === 'L16').text, /保溫杯/);
 });
 
 test('開場不爆雷：大廳、規則、序幕、幕名、偵探手冊與第三幕前的線索都不說「不致命」「都動過手」', () => {

@@ -236,12 +236,14 @@ test('回大廳會清掉這局的狀態但保留劇本選擇', () => {
   assert.throws(() => E.selectScript(g, 'nope'), { code: 'NO_SCRIPT' });
 });
 
-test('劇情與必說：旁白 → 逐一公布道具 → 依角色順序輪流發言', () => {
+test('劇情與必說：旁白 → 逐一公布道具 → 輪流發言，偵探先開場、其他人依角色順序', () => {
   const g = goto(started(), 1, 'brief');
   const kinds = g.brief.map(it => (it.kind === 'speak' ? it.roleId : it.kind === 'clue' ? it.clueId : it.kind));
-  assert.deepEqual(kinds, ['narration', 'P1', 'P2', 'P3', 'A', 'B', 'C', 'D', 'DET']);
+  assert.deepEqual(kinds, ['narration', 'P1', 'P2', 'P3', 'DET', 'A', 'B', 'C', 'D']);
   assert.equal(g.endsAt, null, '劇情與必說不倒數');
   for (let i = 0; i < 4; i++) E.nextBriefItem(g, 0); // 劇情、三個道具都由房主往下
+  assert.equal(E.briefItem(g).roleId, 'DET', '偵探的必說是「請大家依序說出…」，要排在大家前面');
+  E.setReady(g, pidOf(g, 'DET'), true, 0);
   assert.equal(E.briefItem(g).roleId, 'A');
   assert.equal(g.endsAt, null);
 
@@ -255,7 +257,6 @@ test('劇情與必說：旁白 → 逐一公布道具 → 依角色順序輪流�
   assert.equal(E.briefItem(g).roleId, 'C');
 
   E.nextBriefItem(g, 0);
-  E.nextBriefItem(g, 0);
   E.nextBriefItem(g, 0); // 最後一位說完 → 搜證
   assert.equal(g.step, 'search');
   assert.equal(E.briefItem(g), null);
@@ -268,6 +269,7 @@ test('劇情與必說：電腦發言也不倒數，由房主換下一位；序�
   assert.deepEqual([g.actIndex, g.step], [0, 'brief']);
   assert.equal(g.brief.filter(it => it.kind === 'speak').length, 5);
   assert.equal(g.brief.length, 5, '序幕旁白在讀手冊前就看過，這裡直接輪流發言');
+  assert.deepEqual(g.brief.map(it => it.roleId), ['A', 'B', 'C', 'D', 'DET'], '序幕自我介紹照角色順序');
   for (let i = 0; i < 5; i++) {
     assert.equal(E.briefItem(g).kind, 'speak');
     assert.equal(g.endsAt, null);

@@ -4,7 +4,7 @@
 //  劇本殺 — 每人視圖（隱藏資訊的唯一出口）
 //
 //  原則：劇本全文只在後端。這裡依「看的人是誰、現在第幾幕」裁切：
-//    - 角色陣營、別人的手冊、還沒解鎖的必說、別人持有的線索內容、真相 → 不送
+//    - 角色陣營、別人的手冊、還沒解鎖的必說、別人持有的線索內容、還沒開放的地點名稱、真相 → 不送
 //    - 誰扮演哪個角色是公開的（劇本殺本來就知道誰演誰），只有陣營是秘密
 //    - 例外：主持人（game.gmId，沒有角色的房主）另外拿到 gm，內容是全部（見 gmPanel.js）
 // ================================================================
@@ -42,6 +42,17 @@ function buildClues(game, script, viewerId, reveal) {
   return out;
 }
 
+// 公開劇本資料。還沒開放的地點只給位置和第幾幕開放，不給名稱和圖：
+// 「某人的隨身包」這種名稱，會讓大家提早知道之後要查誰。主持人和揭曉後看得到全部
+function buildScript(game, script, viewerId) {
+  const pub = S.publicScript(script);
+  if (game.phase === 'reveal' || (viewerId && viewerId === game.gmId)) return pub;
+  const locations = pub.locations.map(l => (
+    (l.fromAct ?? 0) <= game.actIndex ? l : { ...l, name: null, image: null }
+  ));
+  return { ...pub, locations };
+}
+
 function countBallots(ballots = {}) {
   const counts = {};
   for (const roleId of Object.values(ballots)) counts[roleId] = (counts[roleId] ?? 0) + 1;
@@ -73,7 +84,7 @@ function buildView(game, { viewerId = null, names = {}, onlineIds = [], hostId =
     gmId: game.gmId, // 主持人是誰是公開的
     names,
     catalog: S.catalog(),
-    script: S.publicScript(script),
+    script: buildScript(game, script, viewerId),
     me: null,
     devBots,
     lobbyBots: (game.lobbyBots ?? []).map(id => ({ id, name: names[id] ?? id })),
