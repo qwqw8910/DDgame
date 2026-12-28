@@ -139,6 +139,26 @@ test('還沒翻的卡只在搜證步驟列出', () => {
   assert.ok(view(g, 'p1').clues.filter(c => c.available).length > 0);
 });
 
+test('還沒開放的地點：玩家與觀戰者拿不到名稱和圖，開放後才有；主持人與揭曉後看得到全部', () => {
+  const locs = (g, id) => Object.fromEntries(view(g, id).script.locations.map(l => [l.id, l]));
+  const g = E.createGame();
+  E.setGm(g, 'gm');
+  for (const id of ['p1', null]) assert.ok(!JSON.stringify(view(g, id).script.locations).includes('隨身包'), '大廳');
+  E.startGame(g, PIDS, 0, () => 0.999);
+  goto(g, 1, 'search');
+  for (const id of [...PIDS, null]) {
+    assert.deepEqual([locs(g, id).bag.name, locs(g, id).bag.image, locs(g, id).bag.fromAct], [null, null, 3]);
+    assert.equal(locs(g, id).car.name, null);
+    assert.equal(locs(g, id).desk.name, '死者的辦公桌');
+  }
+  assert.equal(locs(g, 'gm').bag.name, '林雅雯的隨身包');
+  goto(g, 3, 'search');
+  assert.equal(locs(g, 'p1').bag.name, '林雅雯的隨身包');
+  assert.equal(locs(g, 'p1').car.name, null, '第四幕才開放');
+  while (g.phase !== 'reveal') E.advance(g, 0);
+  assert.ok(view(g, 'p1').script.locations.every(l => l.name));
+});
+
 test('搜證點上限：每幕依角色給自己的上限，用掉點數不影響上限', () => {
   const g = goto(started(), 1, 'search');
   assert.equal(view(g, 'p1').me.pointsMax, 2);

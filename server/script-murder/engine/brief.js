@@ -1,6 +1,6 @@
 'use strict';
 
-// 劇本殺引擎 — 劇情與必說（brief）的項目：旁白 → 逐一公布道具 → 依角色順序輪流發言
+// 劇本殺引擎 — 劇情與必說（brief）的項目：旁白 → 逐一公布道具 → 輪流發言（偵探先開場，其他人依角色順序）
 // 這裡只管「有哪些項目、進到第幾項」；項目走完要換步驟由 flow.js 處理。
 
 const { scriptOf } = require('./state');
@@ -13,7 +13,12 @@ function buildBrief(game, act, index) {
   for (const c of script.clues) {
     if (c.act === index && c.public && !game.clues[c.id]) items.push({ kind: 'clue', clueId: c.id });
   }
-  for (const r of script.roles) {
+  // 偵探的必說是開場提問，所以第一幕起由偵探先說；序幕的自我介紹照角色順序
+  const isDetective = r => r.faction === 'detective';
+  const speakers = index > 0
+    ? [...script.roles.filter(isDetective), ...script.roles.filter(r => !isDetective(r))]
+    : script.roles;
+  for (const r of speakers) {
     const pid = game.playerOf[r.id];
     if (pid) items.push({ kind: 'speak', playerId: pid, roleId: r.id });
   }

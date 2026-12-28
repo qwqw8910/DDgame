@@ -45,10 +45,12 @@
 | 劇本 v3.3：新增 8 張秘密線索 L21～L28（四位嫌疑人各 2 張），多開放 1F 大廳、1F 員工餐廳、王建德的車；手冊補上對應的內容（見 [office-murder.md](office-murder.md) 第 5.1 節） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
 | 劇本 v3.4：會議中間暫停 15 分鐘，張浩然到第四幕仍有嫌疑，搜到 L29 報價核對表才能排除他（見 [office-murder.md](office-murder.md) 第 0 節） | `clues.json`、`roles/C.json`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
 | 劇本 v4：真兇從陳志遠改成林雅雯，反轉放在「19:10 他已經死了」只有她說過；新增照片鑑定 F6，D2 換成報案筆錄，陳志遠的不在場證明只靠自己的必說、不加證人（和 v3.4 的差異、下次怎麼調見 [office-murder-v4-changes.md](office-murder-v4-changes.md)） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
+| 劇本 v4.1：L19 公開「邊緣乾了一圈」，讓陳志遠不靠 L18 也能洗白；L16 保溫杯延到第四幕；隨身包三張卡的標題不寫內容；還沒開放的地點不送名稱和圖；第一幕起偵探第一個發言（原因與還沒決定的建議見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 8 節） | `scripts/office-murder/`、`view.js`（`buildScript`）、`engine/brief.js`、`SmSearch.vue`、`office-murder.test.js`、`view.test.js`、`engine.test.js` | 分支 `feat/script-murder-deduction-clues` |
+| 劇本 v4.2：證據不直接指名林雅雯。合照改丟在茶水間的垃圾桶，保溫杯混在茶水間的吊櫃，照片鑑定不寫是從嫌疑人身上找到（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 9 節） | `clues.json`、`acts.json`、`truth.json`、`roles/B.json`、`office-murder.test.js` | 分支 `feat/script-murder-deduction-clues` |
 
 ## 必守規則
 
-1. **不能爆雷**：這本是 `hiddenKiller`，兇手到第四幕收到記憶補頁才知道自己是兇手。開場、幕名、偵探手冊不能說「不致命」「都動過手」（`office-murder.test.js` 會檢查）。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。
+1. **不能爆雷**：這本是 `hiddenKiller`，兇手到第四幕收到記憶補頁才知道自己是兇手。開場、幕名、偵探手冊不能說「不致命」「都動過手」（`office-murder.test.js` 會檢查）。四位嫌疑人在任何 UI 和圖裡都要一樣可疑。圖片和 UI 不能多出劇本文字裡沒有的線索。物證只能有一個版本（內容以 JSON 為準）。證據只是輔助，不能寫東西在兇手身上找到（2026-12-28 使用者決定）。
 2. 隱藏資訊只能經過 `server/script-murder/view.js` 裁切後送到前端。主持人的全部內容（`view.gm`）也只能從這裡給，條件是「看的人就是 `game.gmId`」。
 3. 字體分工：故事內容用襯線字（`font-display`、`.sm-story`），系統提示與按鈕用無襯線字。
 4. 圖片裡不放任何文字；中文由程式疊上去。
@@ -89,8 +91,8 @@
 
 ### C. 已知尚未驗證
 
-- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4、v4 都還沒有真人試玩。
-- 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、8、10、5 張（v3.4），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
+- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4 之後（v4、v4.1、v4.2）都還沒有真人試玩。
+- 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、8、9、6 張（v4.1），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
 
 ## 工作方式
 

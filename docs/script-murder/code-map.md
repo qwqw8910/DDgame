@@ -11,10 +11,10 @@
 | 劇本內容 | 後端 `scripts/<劇本 id>/`（新增一本見 [adding-a-script.md](adding-a-script.md)） |
 | 劇本可以有哪些欄位、格式檢查 | 後端 `scripts/validate.js`、`scripts/load.js` |
 | 哪些劇本資料所有人都看得到 | 後端 `scripts/publicScript.js` |
-| 每個人各自看得到什麼（防爆雷） | 後端 `view.js`（唯一出口） |
+| 每個人各自看得到什麼（防爆雷） | 後端 `view.js`（唯一出口）；還沒開放的地點名稱在 `buildScript` 擋掉 |
 | 主持人看得到什麼 | 後端 `gmPanel.js`（只由 `view.js` 放進主持人的視圖）；線索卡、手冊要送哪些欄位在 `viewParts.js` |
 | 主持人的畫面 | 前端 `components/gm/`；大廳開關在 `components/room/SmGmSetting.vue` |
-| 步驟順序、換幕、計時、準備 | 後端 `engine/flow.js`；劇情與必說的項目在 `engine/brief.js` |
+| 步驟順序、換幕、計時、準備 | 後端 `engine/flow.js`；劇情與必說的項目、發言順序在 `engine/brief.js` |
 | 搜證地點的場景圖 | 圖檔名在劇本 `script.json` 的 `locations[].image`；畫面在前端 `components/clues/SmLocationScene.vue` |
 | 搜證規則、點數 | 後端 `engine/search.js`；每幕點數上限在 `engine/state.js` |
 | 投票、勝負判定 | 後端 `engine/vote.js` |
