@@ -554,10 +554,20 @@
 
 /* ── 底部輸入列 ─────────────────────────────────────────────── */
 .cs-scope .cs-hint-bar { background: var(--cs-panel); border-top-color: var(--cs-panel-border); padding: 12px 16px; }
-.cs-compose { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.cs-compose { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .cs-compose__slots { display: flex; justify-content: center; align-items: flex-end; gap: 6px; flex-wrap: wrap; min-height: 42px; }
+/* 提示最多 12 字：手機放不下時字牌縮窄、不折行，輸入欄高度才不會變 */
+.cs-compose__slots--fit { flex-wrap: nowrap; }
+.cs-compose__slots--fit .cs-tile { flex-shrink: 1; min-width: 0; }
 .cs-compose__row { display: flex; align-items: center; gap: 8px; }
-.cs-compose__error { margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--color-error-fg); }
+/* 錯誤訊息浮在輸入欄上方，不佔版面：否則出現／消失時輸入欄會變高，把玩家卡片往上推 */
+.cs-compose__error {
+  position: absolute; left: 50%; bottom: calc(100% + 20px); transform: translateX(-50%); z-index: 1;
+  width: max-content; max-width: 100%; margin: 0; padding: 6px 14px; border-radius: 10px; pointer-events: none;
+  text-align: center; font-size: 13px; font-weight: 600; color: var(--color-error-fg);
+  background: var(--cs-panel); border: 1px solid color-mix(in srgb, var(--cs-hot) 55%, transparent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
 .cs-time-pill { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 800; padding: 6px 10px; border-radius: 99px; white-space: nowrap; color: var(--cs-accent); background: rgba(34, 211, 238, 0.12); }
 .cs-time-pill--danger { color: #fff; background: var(--cs-hot); animation: cs-heartbeat 1s ease-in-out infinite; }
 .cs-send-btn { white-space: nowrap; padding: 10px 18px !important; width: auto !important; }

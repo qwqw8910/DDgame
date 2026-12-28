@@ -1,7 +1,7 @@
 <template>
     <div v-if="!submitted" class="cs-hint-bar">
         <div class="cs-compose">
-            <div class="cs-compose__slots" aria-hidden="true">
+            <div class="cs-compose__slots cs-compose__slots--fit" aria-hidden="true">
                 <span v-for="(t, i) in previewTiles" :key="`${i}-${t.char}`" :class="previewTileClass(t)">{{ t.char
                     }}</span>
             </div>
