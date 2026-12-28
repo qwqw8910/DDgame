@@ -10,6 +10,8 @@ const FACTIONS = new Set(['innocent', 'killer', 'detective']);
 const CLUE_KINDS = new Set(['object', 'report', 'phone', 'log', 'note', 'photo', 'statement', 'map', 'memory']);
 // 手冊的選填段落，有寫就必須是非空字串陣列
 const BOOK_LISTS = ['secret', 'knowledge', 'ability', 'memory', 'advice', 'dig', 'smear'];
+// 手冊裡依幕解鎖的段落（{ "幕 id": ["…"] }）：說給大家聽的必說、只給本人看的提醒
+const BOOK_BY_ACT = ['mustSay', 'cues'];
 // 結局短片的鏡頭特效：重擊（震動＋閃光）、關燈、失去顏色
 const FILM_FX = new Set(['hit', 'blackout', 'drain']);
 const IMAGE_FILE = /^[\w.-]+\.(webp|png|jpg)$/;
@@ -67,7 +69,12 @@ function checkActs(s, fail) {
   s.acts.forEach((a, i) => {
     if (a.id !== i) fail(`幕 id 必須從 0 連續編號（第 ${i} 幕是 ${a.id}）`);
     if (a.image != null && !IMAGE_FILE.test(a.image)) fail(`第 ${a.id} 幕的 image 要是圖檔名`);
+    if (a.discuss != null && typeof a.discuss !== 'boolean') fail(`第 ${a.id} 幕的 discuss 必須是布林值`);
   });
+  for (const r of s.roles) for (const k of BOOK_BY_ACT) for (const [act, lines] of Object.entries(r.book[k] ?? {})) {
+    if (!s.acts[act]) fail(`角色 ${r.id} 的 ${k} 寫了不存在的第 ${act} 幕`);
+    if (!isTextList(lines)) fail(`角色 ${r.id} 第 ${act} 幕的 ${k} 必須是非空字串陣列`);
+  }
 }
 
 function checkLocations(s, fail) {

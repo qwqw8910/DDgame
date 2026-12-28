@@ -76,6 +76,19 @@ test('線索可見性：可翻的只有標題；被拿走只顯示持有者，�
   assert.equal(view(g, 'p2').clues.find(c => c.id === 'L1').text, undefined);
 });
 
+test('偵探的台詞和提醒分開；提醒只有他自己看得到，也只解鎖到目前幕', () => {
+  const g = goto(started(), 3, 'brief');
+  const { mustSay, cues } = view(g, 'p5').me.book;
+  assert.deepEqual(Object.keys(mustSay), ['0', '1', '2', '3']);
+  assert.deepEqual(Object.keys(cues), ['0', '1', '2', '3']);
+  assert.ok(cues[3].some(t => t.includes('私密資訊')));
+  assert.ok(!JSON.stringify(mustSay).includes('私密資訊'), '台詞照著唸也不會說出他另外拿到線索');
+  for (const id of ['p1', 'p2', 'p3', 'p4', null]) {
+    const seen = JSON.stringify(view(g, id));
+    for (const line of [...mustSay[3], ...cues[3]].filter(t => !t.startsWith('請大家'))) assert.ok(!seen.includes(line), `${id}：${line}`);
+  }
+});
+
 test('偵探私密線索：別人連標題都看不到', () => {
   const g = goto(started(), 3, 'brief');
   assert.ok(view(g, 'p5').clues.find(c => c.id === 'D2')?.text);

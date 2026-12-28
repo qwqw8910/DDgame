@@ -13,6 +13,7 @@ export const SAY_LEVELS = {
 // 段落 key → 標籤等級、標籤文字（可比等級名稱更具體）、註解；killer 版本只有知道自己是兇手的人看得到
 const SECTION_HINTS = {
     must: { level: 'must', note: '用自己的話講出重點，不要照著唸' },
+    cues: { level: 'secret', label: '只給你看', note: '照著做就好，不要唸出來' },
     intro: { level: 'open', label: '身分可以說', note: '名字和身分可以公開；其他內容自己判斷要說多少' },
     secret: { level: 'secret', note: '守住它。被物證逼到時，再決定怎麼解釋' },
     know: { level: 'choose', note: '可以說，什麼時候說、說多少由你決定' },

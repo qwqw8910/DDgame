@@ -35,6 +35,8 @@
 | 結局短片的畫面、節奏、聲音 | 前端 `components/reveal/SmFilm*.vue`；播放控制 `composables/useFilmPlayer.js`；字幕停留秒數 `data/film.js` |
 | 角色顏色、文字裡的人名辨識 | 前端 `data/roleColors.js` |
 | 手冊每段「能不能說」 | 前端 `data/bookHints.js` |
+| 偵探每一幕的台詞、只給他看的提醒 | 後端 `scripts/<劇本 id>/roles/` 偵探那一檔的 `mustSay`、`cues`；提醒的畫面在前端 `components/story/SmCues.vue` |
+| 討論步驟的名稱（偵探問話／最後問話／自由討論） | 前端 `data/view.js` 的 `discussLabel`；偵探、玩家、主持人各自的提示在 `composables/useStageBar.js` |
 | 配色、房間底圖 | 前端 `styles/sm-theme.css`；物證紙張與版型在 `styles/sm-evidence.css` |
 
 ## 前端元件
@@ -44,7 +46,7 @@
 | 資料夾 | 內容 |
 |---|---|
 | `room/` | 房間外框：大廳、選劇本、進度列、電腦三欄／手機分頁、規則、序章、換幕過場、聲音 |
-| `story/` | 劇情分頁（聚光燈、想起來的事 `SmMemory.vue`、旁白、風向紀錄、人物表）、手冊、投票 |
+| `story/` | 劇情分頁（聚光燈、想起來的事 `SmMemory.vue`、只給自己看的提醒 `SmCues.vue`、旁白、風向紀錄、人物表）、手冊、投票 |
 | `clues/` | 搜證地圖、線索清單、線索卡、物證版型 |
 | `board/` | 我的推理：推理板、筆記、釘選 |
 | `gm/` | 主持人畫面：電腦三欄／手機分頁、角色與手冊、全部線索、真相 |

@@ -48,7 +48,8 @@ async function connect(name) {
 async function passBrief(roomId, players, label = 'brief') {
   const me = players[0];
   const at = () => `${me.view.actIndex}|${me.view.step}|${me.view.brief?.idx ?? ''}`;
-  for (let i = 0; i < 40 && me.view.phase === 'act' && me.view.step === 'brief'; i++) {
+  const act = me.view.actIndex; // 序幕說完會直接進下一幕的劇情，不要接著過
+  for (let i = 0; i < 40 && me.view.phase === 'act' && me.view.step === 'brief' && me.view.actIndex === act; i++) {
     const it = me.view.brief.items[me.view.brief.idx];
     const before = at();
     const speaker = it.kind === 'speak' && players.find(p => p.id === it.playerId);
@@ -127,13 +128,12 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   const readyAll = () => ps.forEach(p => emit(roomId, p, 'sm:ready', { ready: true }));
   readyAll();
   await until(() => host.view.phase === 'act' && host.view.actIndex === 0, 'prologue');
-  // 序幕：先公布誠信條款（觀戰者也看得到），再依角色順序輪流自我介紹
+  // 序幕：先公布誠信條款（觀戰者也看得到），再輪流自我介紹，偵探先
   assert.deepEqual(host.view.brief.items.map(it => it.kind), ['clue', ...Array(5).fill('speak')]);
+  assert.equal(host.view.brief.items[1].roleId, 'DET');
   for (const p of [...ps, f]) assert.ok(p.view.clues.find(c => c.id === 'P0')?.public, p.name);
   await passBrief(roomId, ps, 'prologue brief');
-  assert.equal(host.view.step, 'discuss');
-  readyAll();
-  await until(() => host.view.actIndex === 1 && host.view.step === 'brief', 'act 1 brief');
+  assert.deepEqual([host.view.actIndex, host.view.step], [1, 'brief'], '序幕沒有討論，直接進第一幕');
   // 第一幕：道具在旁白之後才一張一張公布，搜證卡要到搜證才列出
   assert.equal(host.view.clues.find(c => c.id === 'P1'), undefined);
   assert.equal(host.view.clues.filter(c => c.available).length, 0);
@@ -218,7 +218,6 @@ test('有人斷線：在線的人全員準備仍會推進，斷線者的必說�
   readyAll();
   await until(() => host.view.phase === 'act', 'act 0 without offline player');
   emit(roomId, host, 'sm:next');
-  emit(roomId, host, 'sm:next');
   await until(() => host.view.actIndex === 1, 'act 1');
   // 輪到斷線者時房主可換下一位；必說不會由系統公開
   await passBrief(roomId, left, 'act 1 brief with offline speaker');
@@ -257,8 +256,7 @@ test('單人測試：大廳加電腦補滿，電腦會搜證（不公開）、�
   ready();
   await until(() => solo.view.phase === 'act', 'prologue');
   await passBrief(roomId, [solo], 'solo prologue');
-  assert.equal(solo.view.step, 'discuss');
-  ready(); await until(() => solo.view.actIndex === 1, 'act 1');
+  assert.deepEqual([solo.view.actIndex, solo.view.step], [1, 'brief']);
   // 電腦的必說不會由系統公開
   await passBrief(roomId, [solo], 'solo act 1 brief');
   assert.equal(solo.view.step, 'search');

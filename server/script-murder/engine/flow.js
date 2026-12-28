@@ -10,8 +10,10 @@ const { GameError, scriptOf, isPlayer, currentAct, pointsMax, briefItem } = requ
 const { buildBrief, enterBriefItem, flushBriefClues } = require('./brief');
 const { finish } = require('./vote');
 
+// 搜證、階段投票要寫 true 才有；討論預設都有，寫 discuss: false 才跳過（例如只有自我介紹的序幕）
 function stepsOf(act) {
-  return P.steps.filter(s => (s === 'search' ? !!act.search : s === 'poll' ? !!act.poll : true));
+  const has = { search: !!act.search, discuss: act.discuss !== false, poll: !!act.poll };
+  return P.steps.filter(s => has[s] ?? true);
 }
 
 function stepDuration(act, step) {

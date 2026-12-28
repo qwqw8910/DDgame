@@ -13,13 +13,20 @@ export const suspectsOf = view => (view?.script?.roles ?? []).filter(r => r.susp
 // 幕名：「第一幕：命案現場」→「第一幕」
 export const actShortTitle = (view, i) => view?.script?.acts?.[i]?.title.split('：')[0] ?? ''
 
-// 最後一幕的自由討論：討論完就要最終指認，畫面上叫「最後討論」
+// 最後一幕的討論：討論完就要最終指認
 export const isLastDiscuss = view => view?.phase === 'act' && view.step === 'discuss' && view.actIndex === view.script?.acts?.length - 1
+
+// 討論步驟的名稱：劇本有偵探就由偵探主持，叫「偵探問話」；最後一幕是指認前最後一次，另外取名
+export const hasDetective = view => !!view?.script?.roles?.some(r => r.detective)
+export function discussLabel(view) {
+    if (isLastDiscuss(view)) return hasDetective(view) ? '最後問話' : '最後討論'
+    return hasDetective(view) ? '偵探問話' : STEP_LABELS.discuss
+}
 
 // 目前步驟的名稱；序幕的「劇情與必說」只有輪流自我介紹
 export function stepLabel(view) {
     if (view?.actIndex === 0 && view.step === 'brief') return '自我介紹'
-    return isLastDiscuss(view) ? '最後討論' : STEP_LABELS[view?.step] ?? ''
+    return view?.step === 'discuss' ? discussLabel(view) : STEP_LABELS[view?.step] ?? ''
 }
 
 // 頂列的進度文字；大廳不顯示
@@ -49,8 +56,7 @@ export const clockText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padS
 // 發給我的記憶（想起來的事）：不是搜到的線索，劇情、線索分頁都自己獨立一塊
 export const isMyMemory = (clue, myId) => clue.kind === 'memory' && !!clue.text && !!myId && clue.owner === myId
 
-// 某位玩家這一幕要說的必說（序幕只有自我介紹，沒有必說）
-export function mustSayNow(view) {
-    if (view?.phase !== 'act' || view.actIndex < 1) return []
-    return view.me?.book?.mustSay?.[view.actIndex] ?? []
-}
+// 某位玩家這一幕要說的必說，和只給他自己看的提醒。序幕只有偵探有台詞，其他人自我介紹就好
+const linesNow = (view, key) => (view?.phase === 'act' ? view.me?.book?.[key]?.[view.actIndex] ?? [] : [])
+export const mustSayNow = view => linesNow(view, 'mustSay')
+export const cuesNow = view => linesNow(view, 'cues')

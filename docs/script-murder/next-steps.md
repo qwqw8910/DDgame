@@ -48,6 +48,7 @@
 | 劇本 v4.1：L19 公開「邊緣乾了一圈」，讓陳志遠不靠 L18 也能洗白；L16 保溫杯延到第四幕；隨身包三張卡的標題不寫內容；還沒開放的地點不送名稱和圖；第一幕起偵探第一個發言（原因與還沒決定的建議見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 8 節） | `scripts/office-murder/`、`view.js`（`buildScript`）、`engine/brief.js`、`SmSearch.vue`、`office-murder.test.js`、`view.test.js`、`engine.test.js` | 分支 `feat/script-murder-deduction-clues` |
 | 劇本 v4.2：證據不直接指名林雅雯。合照改丟在茶水間的垃圾桶，保溫杯混在茶水間的吊櫃，照片鑑定不寫是從嫌疑人身上找到（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 9 節） | `clues.json`、`acts.json`、`truth.json`、`roles/B.json`、`office-murder.test.js` | 分支 `feat/script-murder-deduction-clues` |
 | 劇本 v4.3：每個人一開始就確定知道另一個人的秘密（四人一圈），但沒有證據，說出來也有代價；「你要挖的」跟著改。藥袋 L24 和隨身包提前到第二幕、稽核室便條 L20 提前到第三幕，四個秘密分散在前三幕證明；序幕公布員工誠信條款 P0，寫明禁止婚外情和賄賂（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 10 節） | `roles/A.json`～`D.json`、`clues.json`、`acts.json`、`script.json`、`SmEvidenceBody.vue`、`office-murder.test.js`、`view.test.js` | 分支 `feat/script-murder-known-secrets` |
+| 劇本 v4.4：偵探主持問話。偵探改成警方派來的刑警，每一幕（含序幕）第一個開場並說出這一幕的題目；序幕拿掉討論；「自由討論」改叫「偵探問話」；台詞和只給他看的提醒分開（`book.cues`）；規則加上「還沒問到的可以之後再說」；主持人多一句提示（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 11 節） | `roles/DET.json`、`acts.json`、`script.json`、`engine/brief.js`、`engine/flow.js`、`viewParts.js`、`validate.js`、`SmCues.vue`、`useStageBar.js`、`data/view.js` | 分支 `feat/script-murder-detective-host` |
 
 ## 必守規則
 
@@ -83,7 +84,7 @@
 
 ### B. 不需要出圖
 
-- ~~**B3 討論引導**~~：**不做**（2026-12-24 使用者決定）。做出來看過，在討論步驟列出關鍵問題會讓推理太容易。之後也不要加類似的提示。
+- ~~**B3 討論引導**~~：**不做**（2026-12-24 使用者決定）。做出來看過，在討論步驟列出關鍵問題會讓推理太容易。之後也不要加類似的提示。v4.4 偵探每一幕的題目只有他自己（和主持人）看得到，由他口頭問，不要顯示給其他人。
 - **B4 最終指認多題作答**：除了兇手，再答兇器、動機、關鍵時間，揭曉時計分。要改 `engine/vote.js` 和 `view.js`，要補測試。
 - **B5 出示證據**：會改變玩法（目前規格刻意不讓玩家公開線索），**動工前先問使用者要不要做、規則怎麼定**。
 
@@ -92,7 +93,7 @@
 
 ### C. 已知尚未驗證
 
-- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4 之後（v4～v4.3）都還沒有真人試玩。
+- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4 之後（v4～v4.4）都還沒有真人試玩。
 - 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、9、9、5 張（v4.3），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
 
 ## 工作方式
