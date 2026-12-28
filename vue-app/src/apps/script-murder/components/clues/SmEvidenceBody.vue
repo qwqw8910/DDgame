@@ -44,7 +44,7 @@
             <table v-if="rows.length" class="sm-ev-table mt-2 w-full">
                 <tbody>
                     <tr v-for="(r, i) in rows" :key="i">
-                        <td class="sm-paper-tag w-16 tabular-nums">{{ r.t }}</td>
+                        <td class="sm-paper-tag w-16 whitespace-nowrap tabular-nums">{{ r.t }}</td>
                         <td><SmText :text="r.text" /></td>
                     </tr>
                     <tr aria-hidden="true"><td>&nbsp;</td><td></td></tr>

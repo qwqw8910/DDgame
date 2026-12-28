@@ -147,12 +147,12 @@ test('還沒開放的地點：玩家與觀戰者拿不到名稱和圖，開放�
   E.startGame(g, PIDS, 0, () => 0.999);
   goto(g, 1, 'search');
   for (const id of [...PIDS, null]) {
-    assert.deepEqual([locs(g, id).bag.name, locs(g, id).bag.image, locs(g, id).bag.fromAct], [null, null, 3]);
+    assert.deepEqual([locs(g, id).bag.name, locs(g, id).bag.image, locs(g, id).bag.fromAct], [null, null, 2]);
     assert.equal(locs(g, id).car.name, null);
     assert.equal(locs(g, id).desk.name, '死者的辦公桌');
   }
   assert.equal(locs(g, 'gm').bag.name, '林雅雯的隨身包');
-  goto(g, 3, 'search');
+  goto(g, 2, 'search');
   assert.equal(locs(g, 'p1').bag.name, '林雅雯的隨身包');
   assert.equal(locs(g, 'p1').car.name, null, '第四幕才開放');
   while (g.phase !== 'reveal') E.advance(g, 0);

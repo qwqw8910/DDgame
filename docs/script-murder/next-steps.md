@@ -47,6 +47,7 @@
 | 劇本 v4：真兇從陳志遠改成林雅雯，反轉放在「19:10 他已經死了」只有她說過；新增照片鑑定 F6，D2 換成報案筆錄，陳志遠的不在場證明只靠自己的必說、不加證人（和 v3.4 的差異、下次怎麼調見 [office-murder-v4-changes.md](office-murder-v4-changes.md)） | `scripts/office-murder/`、`office-murder.test.js` | 分支 `feat/script-murder-secret-clues` |
 | 劇本 v4.1：L19 公開「邊緣乾了一圈」，讓陳志遠不靠 L18 也能洗白；L16 保溫杯延到第四幕；隨身包三張卡的標題不寫內容；還沒開放的地點不送名稱和圖；第一幕起偵探第一個發言（原因與還沒決定的建議見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 8 節） | `scripts/office-murder/`、`view.js`（`buildScript`）、`engine/brief.js`、`SmSearch.vue`、`office-murder.test.js`、`view.test.js`、`engine.test.js` | 分支 `feat/script-murder-deduction-clues` |
 | 劇本 v4.2：證據不直接指名林雅雯。合照改丟在茶水間的垃圾桶，保溫杯混在茶水間的吊櫃，照片鑑定不寫是從嫌疑人身上找到（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 9 節） | `clues.json`、`acts.json`、`truth.json`、`roles/B.json`、`office-murder.test.js` | 分支 `feat/script-murder-deduction-clues` |
+| 劇本 v4.3：每個人一開始就確定知道另一個人的秘密（四人一圈），但沒有證據，說出來也有代價；「你要挖的」跟著改。藥袋 L24 和隨身包提前到第二幕、稽核室便條 L20 提前到第三幕，四個秘密分散在前三幕證明；序幕公布員工誠信條款 P0，寫明禁止婚外情和賄賂（見 [office-murder-v4-changes.md](office-murder-v4-changes.md) 第 10 節） | `roles/A.json`～`D.json`、`clues.json`、`acts.json`、`script.json`、`SmEvidenceBody.vue`、`office-murder.test.js`、`view.test.js` | 分支 `feat/script-murder-known-secrets` |
 
 ## 必守規則
 
@@ -91,8 +92,8 @@
 
 ### C. 已知尚未驗證
 
-- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4 之後（v4、v4.1、v4.2）都還沒有真人試玩。
-- 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、8、9、6 張（v4.1），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
+- 真人玩過一次（2026-12-27，v3.3 之前的版本）；v3.4 之後（v4～v4.3）都還沒有真人試玩。
+- 搜證點數比線索多：全桌每幕 11 點，各幕新開放的卡（含深入調查）從 6、6、7、2 張加到 7、9、9、5 張（v4.3），還是比點數少，第四幕最明顯。已提過、還沒決定要不要做：嫌疑人第一、四幕改成 1 點，加 3 張誤導線索，偵探每幕可以花 1 點「覆查」一張別人拿走的線索。
 
 ## 工作方式
 

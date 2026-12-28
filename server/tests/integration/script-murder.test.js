@@ -127,8 +127,9 @@ test('完整一局：選劇本 → 人數檢查 → 閱讀 → 四幕（搜證�
   const readyAll = () => ps.forEach(p => emit(roomId, p, 'sm:ready', { ready: true }));
   readyAll();
   await until(() => host.view.phase === 'act' && host.view.actIndex === 0, 'prologue');
-  // 序幕：直接依角色順序輪流自我介紹，不是發言者按準備會被擋
-  assert.ok(host.view.brief.items.every(it => it.kind === 'speak'));
+  // 序幕：先公布誠信條款（觀戰者也看得到），再依角色順序輪流自我介紹
+  assert.deepEqual(host.view.brief.items.map(it => it.kind), ['clue', ...Array(5).fill('speak')]);
+  for (const p of [...ps, f]) assert.ok(p.view.clues.find(c => c.id === 'P0')?.public, p.name);
   await passBrief(roomId, ps, 'prologue brief');
   assert.equal(host.view.step, 'discuss');
   readyAll();
