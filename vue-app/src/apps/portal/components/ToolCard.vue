@@ -8,9 +8,10 @@
             : 'opacity-60'"
         :aria-disabled="isClickable ? undefined : 'true'">
         <div aria-hidden="true" class="aspect-[3/2] overflow-hidden bg-fill">
-            <img v-if="cover" :src="cover" alt="" width="768" height="512" :loading="eager ? 'eager' : 'lazy'" decoding="async"
-                class="block size-full object-cover transition-[scale] duration-300 ease-soft group-hover:scale-[1.03] motion-reduce:transition-none"
-                @error="onCoverError" />
+            <img v-if="cover" ref="img" :src="cover" alt="" width="768" height="512" :loading="eager ? 'eager' : 'lazy'" decoding="async"
+                class="block size-full object-cover duration-300 ease-soft group-hover:scale-[1.03] motion-reduce:transition-none"
+                :class="[waiting && 'opacity-0', slow ? 'transition-[scale,opacity]' : 'transition-[scale]']"
+                @load="onCoverLoad" @error="onCoverError" />
         </div>
 
         <div class="flex flex-1 flex-col px-5 pt-4 pb-5">
@@ -38,7 +39,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { COVERS } from '@/shared/data/portalCovers.js'
 
@@ -59,6 +60,21 @@ const cover = computed(() => {
 })
 function onCoverError() {
     failed.value = new Set(failed.value).add(cover.value)
+}
+
+// 下載得慢的封面淡入出現；很快就好（快取）的直接顯示，免得每次進首頁都重淡一次
+const FADE_AFTER_MS = 150
+const img = ref(null)
+const waiting = ref(false)
+const slow = ref(false)
+let mountedAt = 0
+onMounted(() => {
+    mountedAt = performance.now()
+    waiting.value = !!img.value && !img.value.complete
+})
+function onCoverLoad() {
+    slow.value = performance.now() - mountedAt > FADE_AFTER_MS
+    waiting.value = false
 }
 
 const isClickable = computed(() =>

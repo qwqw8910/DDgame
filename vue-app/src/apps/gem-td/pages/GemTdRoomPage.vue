@@ -261,7 +261,7 @@
         <GemSyncSkeleton v-else @sync="requestSync" @leave="goLobby" />
 
         <!-- 斷線：地圖與右欄不可操作，重連並收到新狀態後自動移除 -->
-        <div v-if="showGame && offline" class="fixed inset-x-0 bottom-0 top-14 z-30 flex flex-col items-center justify-center gap-3 bg-(--gt-bg)/70 backdrop-blur-[2px]" role="status">
+        <div v-if="showGame && offline" class="late-in fixed inset-x-0 bottom-0 top-14 z-30 flex flex-col items-center justify-center gap-3 bg-(--gt-bg)/70 backdrop-blur-[2px]" role="status">
             <span class="spinner" aria-hidden="true" />
             <p class="m-0 font-bold text-(--gt-ink)">重新連線中…</p>
         </div>

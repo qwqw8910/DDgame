@@ -378,6 +378,10 @@
   .fullscreen-overlay { @apply fixed inset-0 flex flex-col items-center justify-center z-[100]; background: var(--color-overlay); }
   .fullscreen-overlay--blur { @apply backdrop-blur-[8px]; }
   .fullscreen-overlay--hidden { @apply hidden; }
+  /* 「連線中」這類等待畫面超過 0.6 秒才淡入：很快就好的時候不閃一下。淡入前仍擋得住點擊 */
+  .fullscreen-overlay, .late-in { animation: late-in .3s ease-out .6s backwards; }
+  /* 開機載入畫面已經出現過（main.js）：接著的等待畫面直接顯示，不要中間又空一段 */
+  .boot-seen .fullscreen-overlay { animation: none; }
   [data-theme="light"] .overlay { background: rgba(241,245,249,0.8); }
 
   /* ── Emoji reaction ── */
