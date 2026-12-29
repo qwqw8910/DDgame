@@ -6,15 +6,15 @@
 //  房間管理委託 server/room，錯誤回報與封存清理由 lib/gameNamespace 處理。
 //  本檔只負責：事件 → 檢查 → 呼叫流程。
 //    turns.js   開局、換人、抽題    rounds.js  兩輪提示與作答    hooks.js  入座、重連、離開
+//    typing.js  猜題者打字轉給提示者
 //    state.js   遊戲狀態            roster.js  在線與送事件      timer.js  倒數    store.js  資料存取
-//    filterLogic.js / roleAssign.js / spy.js  規則（純函式）
+//    filterLogic.js / roleAssign.js  規則（純函式）
 // ================================================================
 
 const { createGameNamespace } = require('../lib/gameNamespace');
 const { timing } = require('../lib/gameSnapshots');
 const { GameError } = require('../lib/gameError');
 const { validateHint } = require('./filterLogic');
-const spyLogic = require('./spy');
 const S = require('./state');
 const { clearTimer, disposeTimers } = require('./timer');
 const { createStore } = require('./store');
@@ -22,6 +22,7 @@ const { createRoster } = require('./roster');
 const { createRounds } = require('./rounds');
 const { createTurns } = require('./turns');
 const { createHooks } = require('./hooks');
+const { createTyping } = require('./typing');
 const { MIN_PLAYERS, ROUND2_QUOTA, MAX_SEEN_WORD_IDS, THEME_RANDOM, THEME_ALL } = require('./config');
 
 const REACTIONS = ['🔥', '🥚', '💯', '👏', '💀'];
@@ -38,11 +39,14 @@ function registerNamespace(io, db) {
   const rounds = createRounds(roster);
   const turns  = createTurns(roster, rounds, store);
 
+  const typing = createTyping(kit, roster);
+
   // 只有房主能做；其他人送來就忽略（畫面上本來就沒有按鈕）
   const hostOnly = run => (ctx, payload) => (kit.isHost(ctx.roomId, ctx.playerId) ? run(ctx, payload) : undefined);
 
   kit.register({
-    hooks: createHooks(kit, roster, rounds),
+    hooks: createHooks(kit, roster, rounds, typing),
+    onConnection: typing.onConnection,
 
     actions: {
       start: { host: '只有房主可以開始遊戲', run({ roomId, game }, { themePreference, seenWordIds }) {
@@ -72,18 +76,6 @@ function registerNamespace(io, db) {
         hintRecord[playerId] = stripped;
         ns.to(roomId).emit('cs:hint-progress', { submittedIds: Object.keys(hintRecord) });
         rounds.endHintsIfDone(roomId, game);
-      },
-
-      // 間諜發動技能（第一輪提示階段，每回合一次）；只回覆本人，不廣播
-      'spy-target'({ playerId, game, socket }, { targetId }) {
-        if (typeof targetId !== 'string') return;
-        const check = spyLogic.validateSpyUse(game.spy, {
-          playerId, targetId, roundPhase: game.roundPhase, providerIds: S.providersOf(game).map(p => p.id),
-        });
-        if (!check.ok) throw new GameError('SPY_INVALID', check.reason);
-        game.spy.used     = true;
-        game.spy.targetId = targetId;
-        socket.emit('cs:spy-role', { isSpy: true, used: true, targetId });
       },
 
       // ── 猜題者 ──────────────────────────────────────────────

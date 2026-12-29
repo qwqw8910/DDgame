@@ -38,21 +38,22 @@ export function createCsEvents({ store, countdown, myId, onGuessResult }) {
     Object.assign(store, {
       [`round${round}Hints`]: hints,
       [`round${round}HintsProvider`]: hintsProvider ?? [],
-      symbolMap,
+      symbolMap: symbolMap ?? {},   // 只有提示者收得到
       status: `round${round}-result`,
       submittedPlayerIds: [],
+      guessDraft: '',
       wordLength: wordLength ?? null,
     })
     countdown.reset()
   }
 
-  function applyGuessResult({ correct, answer, word, author, wasRound2, a, b, spyReveal, collisions, skipped }) {
+  function applyGuessResult({ correct, answer, word, author, wasRound2, a, b, collisions, skipped }) {
     cancelReveal()
     countdown.stop()
-    if (spyReveal) store.spyReveal = spyReveal
     store.collisions  = collisions ?? null
     store.skipped     = !!skipped
     store.guessResult = { correct, answer }
+    store.guessDraft  = answer ?? ''   // 送出的定稿（節流中的最後幾個字可能還沒到）
     store.guessAB     = (a !== undefined) ? { a, b } : null
     if (word) store.currentWord = { word, author: author ?? null }
     if (!wasRound2) store.round1GuessResult = { correct, answer: answer || '', a: a ?? 0, b: b ?? 0 }
@@ -84,10 +85,6 @@ export function createCsEvents({ store, countdown, myId, onGuessResult }) {
     // 題目（提示者才收到）
     socket.on('cs:word-revealed', ({ word, category, author }) => { store.currentWord = { word, category, author } })
     socket.on('cs:word-used', ({ id }) => rememberWordId(id))
-    // 間諜身分（只對本人 isSpy:true；其他人收到 isSpy:false）
-    socket.on('cs:spy-role', ({ isSpy, used, targetId }) => {
-      store.spy = { isSpy: !!isSpy, used: !!used, targetId: targetId ?? null }
-    })
     socket.on('cs:hint-progress', ({ submittedIds }) => { store.submittedPlayerIds = submittedIds })
 
     // 倒數（提示階段與作答階段共用）
@@ -106,10 +103,7 @@ export function createCsEvents({ store, countdown, myId, onGuessResult }) {
       Object.assign(store, freshTurn(), { status: 'round1' })
       countdown.reset()
     })
-    socket.on('cs:round1-result', (result) => {
-      store.spyMask = result.spyMask ?? null
-      applyRoundResult(1, result)
-    })
+    socket.on('cs:round1-result', result => applyRoundResult(1, result))
     socket.on('cs:round2-start', ({ players }) => {
       cancelReveal()
       applyRoles(players)
@@ -118,6 +112,7 @@ export function createCsEvents({ store, countdown, myId, onGuessResult }) {
       countdown.reset()
     })
     socket.on('cs:round2-result', result => applyRoundResult(2, result))
+    socket.on('cs:guess-typing', ({ text }) => { store.guessDraft = text })
     socket.on('cs:guess-result', applyGuessResult)
     socket.on('cs:finished', () => {
       countdown.stop()

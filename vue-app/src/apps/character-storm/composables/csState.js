@@ -3,8 +3,6 @@ import { THEME_ALL } from '../data/themes.js'
 
 export const GAME_TIMER_SECONDS = 90 // 伺服器提示與作答階段皆為 90 秒
 
-const noSpy = () => ({ isSpy: false, used: false, targetId: null })
-
 // 換一題時要清掉的欄位
 export const freshTurn = () => ({
   currentWord: null,
@@ -16,14 +14,11 @@ export const freshTurn = () => ({
   symbolMap: {},
   submittedPlayerIds: [],
   wordLength: null,
-  // 間諜：spy 只有本人會被告知 isSpy；spyMask 是被遮字的位置（公開），spyReveal 是揭曉後的原字
-  spy: noSpy(),
-  spyMask: null,        // { playerId, index }
-  spyReveal: null,      // { playerId, index, char }
   // 猜題
   guessResult: null,
   round1GuessResult: null,
   guessAB: null,
+  guessDraft: '',       // 提示者看到的猜題者打字內容
   collisions: null,     // 揭曉後公布的撞字：[{ char, symbol, playerIds }]
   skipped: false,       // 猜題者離開／斷線，本題被跳過
   poolExhausted: false, // 題庫用完，等房主決定是否重複出題

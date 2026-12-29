@@ -4,13 +4,13 @@
         'cs-players-grid--quad': count <= 4, 'cs-players-grid--compact': compact }" :style="gridStyle">
         <CsPlayerCard v-for="p in players" :key="p.id" :player="p" :players="players" :state="state"
             :my-player-id="myPlayerId" :is-guesser="isPlayerGuesser(p)" :is-hint-phase="isHintPhase"
-            :hint-rounds="visibleHintRounds" :flipped="flippedHints" :highlight="highlightSymbol"
-            @react="(id, emoji) => emit('react', id, emoji)" @flip="flipHint" @pick-symbol="pickSymbol" />
+            :hint-rounds="visibleHintRounds" :revealed="revealedSymbols" :highlight="highlightSymbol"
+            @react="(id, emoji) => emit('react', id, emoji)" @pick-symbol="pickSymbol" />
     </div>
 </template>
 
 <script setup>
-// 默契字囊團 — 玩家卡片格：依人數決定欄列數，並管理字牌的翻開與符號高亮
+// 默契字囊團 — 玩家卡片格：依人數決定欄列數，並傳遞字牌的翻開與符號高亮
 import { computed } from 'vue'
 import CsPlayerCard from './CsPlayerCard.vue'
 
@@ -25,7 +25,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['react'])
 
-const { visibleHintRounds, flippedHints, flipHint, highlightSymbol, pickSymbol } = props.hints
+const { visibleHintRounds, revealedSymbols, highlightSymbol, pickSymbol } = props.hints
 
 const count = computed(() => props.players.length)
 const gridStyle = computed(() => (props.compact

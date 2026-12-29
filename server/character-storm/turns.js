@@ -3,13 +3,12 @@
 // 默契字囊團 — 開局、換下一位猜題者、抽題、結束
 
 const { assignRoles } = require('./roleAssign');
-const spyLogic = require('./spy');
 const S = require('./state');
 const { clearTimer } = require('./timer');
 const { THEME_RANDOM } = require('./config');
 
 function createTurns(roster, rounds, store) {
-  const { room, isOnline, onlineProviders, eachSocket, playerList, emitRole, emitSpyRole } = roster;
+  const { room, isOnline, eachSocket, playerList, emitRole } = roster;
   let availableThemes = [0, 1, 2, 3]; // 啟動時由 DB 覆寫，題庫管理異動後刷新
 
   // ── 開局 / 換人 / 結束 ────────────────────────────────────────
@@ -84,15 +83,7 @@ function createTurns(roster, rounds, store) {
       players:             playerList(roomId, game),
     });
 
-    // 間諜：人數達門檻時，從在線提示者中隨機指派（每個猜題回合重抽）
-    const providerIds   = onlineProviders(roomId, game).map(p => p.id);
-    const spyCandidates = game.spyEnabled && spyLogic.canHaveSpy(providerIds.length) ? providerIds : [];
-    game.spy = spyLogic.createSpyState(spyLogic.pickSpyId(spyCandidates));
-
-    eachSocket(game.players, (sock, player) => {
-      emitRole(sock, player);
-      emitSpyRole(sock, game, player.id);
-    });
+    eachSocket(game.players, emitRole);
     await beginWordPhase(roomId, game);
   }
 

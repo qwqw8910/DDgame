@@ -6,7 +6,7 @@ const S = require('./state');
 const { remainingMs, emitTimer, clearOfflineSkip } = require('./timer');
 const { MIN_PLAYERS, THEME_ALL, config } = require('./config');
 
-function createHooks(kit, roster, rounds) {
+function createHooks(kit, roster, rounds, typing) {
   const { ns } = kit;
   const newPlayer = (id, nickname, socketId) => ({ id, nickname, socketId, role: null, quota: null });
 
@@ -16,7 +16,6 @@ function createHooks(kit, roster, rounds) {
     if (!entry) return;
     const game = kit.ensureGame(roomId);
     game.themePreference = entry.room.options?.themePreference ?? THEME_ALL;
-    game.spyEnabled      = !!entry.room.options?.spyEnabled;
     game.players = entry.players.map((p) => {
       const sock = p.id === playerId ? socket : [...ns.sockets.values()].find(s => s.data?.playerId === p.id);
       return newPlayer(p.id, p.nickname, sock?.id ?? null);
@@ -28,7 +27,6 @@ function createHooks(kit, roster, rounds) {
     const phase = game.roundPhase;
     if (phase === 'pool-exhausted') socket.emit('cs:pool-exhausted', {});
     if (player.role) roster.emitRole(socket, player);
-    roster.emitSpyRole(socket, game, player.id);
 
     if (S.HINT_PHASES.includes(phase) && player.role !== 'guesser' && game.currentWord) {
       socket.emit('cs:word-revealed', S.wordPayload(game));
@@ -39,7 +37,8 @@ function createHooks(kit, roster, rounds) {
     if (phase === 'round2-result' && game.cachedRound2Result) {
       socket.emit('cs:round2-result', S.buildResultPayload(game.cachedRound2Result, player));
     }
-    // 必須在 round*-result 之後：前端收到結果會重置倒數
+    // 以下兩項必須在 round*-result 之後：前端收到結果會重置倒數與猜題草稿
+    if (S.ANSWER_PHASES.includes(phase) && player.role !== 'guesser') typing.send(socket, game);
     if (game.timerEndsAt) emitTimer(socket, game);
     if (S.HINT_PHASES.includes(phase)) {
       socket.emit('cs:hint-progress', { submittedIds: Object.keys(S.hintRecordOf(game)) });

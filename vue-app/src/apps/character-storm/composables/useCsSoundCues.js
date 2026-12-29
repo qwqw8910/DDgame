@@ -1,7 +1,10 @@
 // 其他人的動作與倒數的音效（自己打字、送出的音效在 useCsInputs）
 import { watch } from 'vue'
 
-export function useCsSoundCues({ state, roomState, playersWithRoles }, { isHintPhase, activeTimer }, { playSfx }) {
+export function useCsSoundCues({ state, roomState, playersWithRoles }, { isHintPhase, activeTimer }, { playSfx }, { currentClash }) {
+    // 揭曉時每翻開一組撞字
+    watch(currentClash, (clash) => { if (clash) playSfx('pop') })
+
     // 其他提示者出牌
     watch(() => [...state.submittedPlayerIds], (ids, prev = []) => {
         if (!isHintPhase.value) return

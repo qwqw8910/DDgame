@@ -207,17 +207,11 @@
   40%  { opacity: 1; }
   100% { transform: perspective(500px) rotateY(0) scale(1); filter: none; opacity: 1; }
 }
-/* 猜題者揭曉：? 牌翻面 */
-.cs-flipcard { position: relative; transform-style: preserve-3d; cursor: pointer; font: inherit; transform: perspective(600px) rotateY(0); transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.64, 1); animation: cs-tile-pop 0.3s backwards; animation-delay: calc(var(--i, 0) * 60ms); }
-.cs-flipcard:not(.is-flipped):hover { transform: perspective(600px) rotateY(0) translateY(-4px) scale(1.05); }
-.cs-flipcard:not(.is-flipped) { animation: cs-tile-pop 0.3s backwards, cs-flipcard-hint 1.6s ease-in-out 0.5s infinite; }
-.cs-flipcard.is-flipped { transform: perspective(600px) rotateY(180deg); cursor: default; animation: none; }
+/* 猜題者揭曉：符號牌翻回原字 */
+.cs-flipcard { position: relative; transform-style: preserve-3d; font: inherit; transform: perspective(600px) rotateY(0); transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.64, 1); animation: cs-tile-pop 0.3s backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.cs-flipcard.is-flipped { transform: perspective(600px) rotateY(180deg); animation: none; }
 .cs-flipcard__back, .cs-flipcard__front { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .cs-flipcard__front { position: absolute; inset: 0; display: grid; place-items: center; transform: rotateY(180deg); font-size: calc(var(--size) * 0.6); }
-@keyframes cs-flipcard-hint {
-  0%, 100% { filter: none; }
-  50%      { filter: brightness(1.25); }
-}
 
 /* 7～12 人：卡片鋪滿可視高度；列高不低於內容，放不下時才捲動，避免第二輪字牌被裁掉 */
 @media (min-width: 641px) {
@@ -369,7 +363,6 @@
   background-position: right 14px center;
 }
 .cs-scope .game-input:focus { border-color: var(--cs-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-accent) 22%, transparent); }
-.cs-scope .cs-check { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; }
 .cs-scope .cs-code-input { text-align: center; font-weight: 600; }
 .cs-scope .cs-code-input--filled { letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
 .cs-lobby-rules { margin: 28px auto 0; max-width: 34em; text-align: center; font-size: 15px; line-height: 1.7; color: var(--color-body); text-wrap: balance; }
@@ -573,14 +566,8 @@
 .cs-send-btn { white-space: nowrap; padding: 10px 18px !important; width: auto !important; }
 .cs-sent-msg { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--success-text); }
 
-.cs-reveal-bar { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.cs-reveal-bar { display: flex; }
 .cs-reveal-cta { display: flex; align-items: center; gap: 12px; width: 100%; }
-
-/* 揭曉時公布的撞字清單 */
-.cs-collisions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0; padding: 0; list-style: none; }
-.cs-collisions__item { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; color: var(--heading); }
-.cs-collisions__char { font-size: 18px; font-weight: 900; }
-.cs-collisions__names { font-size: 16px; font-weight: 600; color: var(--label); }
 
 /* 推理輔助：點符號高亮同一符號，其餘字牌淡化 */
 .cs-tile--pickable { cursor: pointer; }
@@ -806,57 +793,4 @@
   .cs-scope .cs-react-btns--head { display: none; }
   .cs-scope .cs-react-btns--foot { display: flex; justify-content: flex-end; gap: 4px; margin-top: auto; padding-top: 8px; }
   .cs-scope .cs-react-btns--foot .cs-react-btn { padding: 3px 6px; font-size: 14px; line-height: 1; }
-}
-
-/* ================================================================
-   間諜機制
-   ================================================================ */
-/* 間諜遮擋字：紫色虛線牌 +「？」，揭曉後換回原字仍保留紫框，讓大家知道是間諜造成的 */
-.cs-tile--spy {
-  --tok: #8B5CF6;
-  color: #fff;
-  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--tok) 88%, #000) 0 6px, var(--tok) 6px 12px);
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--tok) 55%, #fff),
-    0 var(--edge) 0 color-mix(in srgb, var(--tok) 55%, #000),
-    0 calc(var(--edge) + 5px) 14px color-mix(in srgb, var(--tok) 45%, transparent);
-  font-family: system-ui, sans-serif;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
-}
-.cs-tile--spy::after {
-  content: '🕵';
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  font-size: 13px;
-  line-height: 1;
-}
-
-/* 間諜面板（僅間諜本人看得到） */
-.cs-scope .cs-spy-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: color-mix(in srgb, #8B5CF6 14%, var(--cs-panel));
-  border: 1px solid color-mix(in srgb, #8B5CF6 55%, transparent);
-}
-.cs-scope .cs-spy-panel__title { margin: 0; font-weight: 800; font-size: 15px; color: var(--heading); }
-.cs-scope .cs-spy-panel__text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--label); }
-.cs-scope .cs-spy-panel__targets { display: flex; flex-wrap: wrap; gap: 6px; }
-.cs-scope .cs-spy-target {
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--heading);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, #8B5CF6 45%, transparent);
-  cursor: pointer;
-}
-.cs-scope .cs-spy-target.is-picked {
-  color: #fff;
-  background: #8B5CF6;
-  border-color: #8B5CF6;
 }

@@ -13,7 +13,7 @@ const { config } = require('../../character-storm/config');
 
 const APP = 'character-storm';
 const word = (id, text, bank) => ({ id, word: text, category: '測試', author: '小明', aliases: null, is_active: true, weekday_bank: bank });
-let server, games;
+let server;
 
 before(async () => {
   const db = makeTableDb({
@@ -22,7 +22,7 @@ before(async () => {
       word(50, '獨角獸', 5), // 只有一題的主題
     ],
   });
-  server = await startServer({ path: '/character-storm', appId: APP, register: io => { ({ games } = registerNamespace(io, db)); } });
+  server = await startServer({ path: '/character-storm', appId: APP, register: io => { registerNamespace(io, db); } });
 });
 after(() => server.close());
 
@@ -76,9 +76,12 @@ test('完整一局：開局 → 提示 → 猜錯進第二輪 → 猜對 → 換
 
   const seen = await guesser.wait('cs:round1-result');
   assert.equal('hintsProvider' in seen, false, '猜題者拿不到原文');
+  assert.equal('symbolMap' in seen, false, '猜題者拿不到符號對照表');
   assert.equal(seen.wordLength, [...answer].length);
   assert.equal(JSON.stringify(seen.hints).includes('甲'), false, '撞字換成符號');
-  assert.equal((await providers[0].wait('cs:round1-result')).hintsProvider.length, 2);
+  const provided = await providers[0].wait('cs:round1-result');
+  assert.equal(provided.hintsProvider.length, 2);
+  assert.ok(provided.symbolMap['甲']);
 
   emit(providers[0], 'submit-guess', { answer }); // 不是猜題者：忽略
   emit(guesser, 'submit-guess', { answer: '錯了' });
@@ -150,6 +153,7 @@ test('斷線重連：提示者拿回題目與進度，猜題者拿回結果但�
   const guesserBack = await server.join('CS0002', guesser.name);
   const result = await guesserBack.wait('cs:round1-result');
   assert.equal('hintsProvider' in result, false);
+  assert.equal('symbolMap' in result, false, '重連補發也不能帶對照表');
   await guesserBack.wait('cs:timer');
   const events = guesserBack.log.map(x => x.ev);
   assert.ok(events.indexOf('cs:timer') > events.indexOf('cs:round1-result'), '倒數要在結果之後送，前端才不會被重置');
@@ -241,23 +245,24 @@ test('題庫用完：房主可以重複出題，也可以結束', async () => {
   await b.wait('cs:finished');
 });
 
-test('間諜：只有本人知道身分，發動後不廣播', async () => {
-  const names = ['a6', 'b6', 'c6', 'd6', 'e6', 'f6', 'g6'];
-  const { ps, emit, start } = await makeRoom('CS0006', names);
-  games.CS0006.spyEnabled = true;
+test('猜題者打字：即時轉給提示者，重連補發；其他人的和提示階段的忽略', async () => {
+  const { ps, emit, start, hintAll } = await makeRoom('CS0009', ['a9', 'b9', 'c9']);
   const { guesser, providers } = await start();
-  await Promise.all(ps.map(p => p.wait('cs:spy-role')));
-  const spies = ps.filter(p => p.last('cs:spy-role').isSpy);
-  assert.equal(spies.length, 1);
-  assert.notEqual(spies[0], guesser);
-  const target = providers.find(p => p !== spies[0]);
+  emit(guesser, 'guess-typing', { text: '太早' });
+  await hintAll(providers);
+  emit(providers[0], 'guess-typing', { text: '假的' });
+  emit(guesser, 'guess-typing', { text: '月' });
+  emit(guesser, 'guess-typing', { text: '字'.repeat(50) });
+  await providers[1].wait('cs:guess-typing', d => d.text.length === 20);
+  assert.deepEqual(providers[1].of('cs:guess-typing').map(d => d.text), ['月', '字'.repeat(20)]);
+  assert.equal(guesser.of('cs:guess-typing').length, 0, '不回送給猜題者');
 
-  ps.forEach(p => p.clear());
-  emit(target, 'spy-target', { targetId: spies[0].id });
-  assert.equal((await target.wait('cs:error')).code, 'SPY_INVALID');
-  emit(spies[0], 'spy-target', { targetId: target.id });
-  assert.deepEqual(await spies[0].wait('cs:spy-role'), { isSpy: true, used: true, targetId: target.id });
-  assert.equal(ps.filter(p => p !== spies[0]).some(p => p.of('cs:spy-role').length), false);
+  providers[0].socket.close();
+  const back = await server.join('CS0009', providers[0].name);
+  assert.equal((await back.wait('cs:guess-typing')).text.length, 20);
+  const events = back.log.map(x => x.ev);
+  assert.ok(events.indexOf('cs:guess-typing') > events.indexOf('cs:round1-result'));
+  assert.equal(ps.length, 3);
 });
 
 // 縮短時間跑一段，結束後還原

@@ -4,7 +4,6 @@
 // 房間／玩家清單與在線狀態由 RoomModule 管理，這裡的 players 只記 id/nickname/socketId/role/quota
 
 const { normalizeAnswer, isAnswerCorrect, buildCollisions } = require('./filterLogic');
-const spyLogic = require('./spy');
 const { THEME_ALL } = require('./config');
 
 // 還在猜這一題的階段
@@ -28,8 +27,7 @@ const createGame = () => ({
   round1Hints:         {},
   round2Hints:         {},
   symbolMap:           {},
-  spyEnabled:          false,       // 開房選項，整個房間固定
-  spy:                 spyLogic.createSpyState(),
+  guessDraft:          '',          // 猜題者打到一半的內容（只給提示者看）
   cachedRound1Result:  null,
   cachedRound2Result:  null,
   round2Pending:       false,       // 第一輪猜錯，正要進第二輪（重啟後才知道要接著進）
@@ -51,7 +49,7 @@ function resetToLobby(game) {
   resetProgress(game);
   Object.assign(game, {
     status: 'waiting', currentWord: null, currentGuesserIndex: 0, roundNumber: 0,
-    guesserLeft: false, spy: spyLogic.createSpyState(),
+    guesserLeft: false,
   });
   for (const p of game.players) { p.role = null; p.quota = null; }
 }
@@ -100,14 +98,12 @@ function judge(game, answer) {
   };
 }
 
-// 組出某位玩家看到的輪結果（猜題者無原文；提示者的原文會依間諜遮擋客製）
+// 組出某位玩家看到的輪結果。猜題者只拿代換後的提示：
+// 原字與符號對照表（symbolMap）要等揭曉時隨 cs:guess-result.collisions 送出
 function buildResultPayload(cache, player) {
-  const base = {
-    hints: cache.hints, symbolMap: cache.symbolMap, isRound2: cache.isRound2,
-    wordLength: cache.wordLength, spyMask: cache.spyMask,
-  };
+  const base = { hints: cache.hints, isRound2: cache.isRound2, wordLength: cache.wordLength };
   if (player.role === 'guesser') return base;
-  return { ...base, hintsProvider: spyLogic.maskProviderHints(cache.hintsProvider, cache._rawMask, player.id) };
+  return { ...base, symbolMap: cache.symbolMap, hintsProvider: cache.hintsProvider };
 }
 
 function collectCollisions(game) {

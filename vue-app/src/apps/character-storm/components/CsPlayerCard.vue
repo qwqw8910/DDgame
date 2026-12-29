@@ -77,10 +77,9 @@
                 <TransitionGroup v-if="r.get(player.id).length" appear name="hint-char" tag="div"
                     class="hint-chars-wrap">
                     <span v-for="(c, i) in r.get(player.id)" :key="i"
-                        :class="[hintTileClass(c), { 'cs-flipcard': canFlip(c), 'is-flipped': isFlipped(r.round, i) }]"
+                        :class="[hintTileClass(c), { 'cs-flipcard': canFlip(c), 'is-flipped': isFlipped(c) }]"
                         :style="{ '--i': i, '--tok': c.tok }" :data-symbol="c.symbol"
-                        :title="c.isSpyMask ? '🕵 間諜干擾：這個字被遮住了' : canFlip(c) && !isFlipped(r.round, i) ? '點擊翻開被擋住的字' : symKey(c) ? '點擊高亮所有相同符號' : undefined"
-                        @click="onTileClick(c, r.round, i)">
+                        :title="symKey(c) ? '點擊高亮所有相同符號' : undefined" @click="onTileClick(c)">
                         <template v-if="canFlip(c)">
                             <span class="cs-flipcard__back">{{ c.char }}</span>
                             <span class="cs-flipcard__front">{{ c.real }}</span>
@@ -122,10 +121,10 @@ const props = defineProps({
     isGuesser: { type: Boolean, default: false },
     isHintPhase: { type: Boolean, default: false },
     hintRounds: { type: Array, default: () => [] },
-    flipped: { type: Array, default: () => [] },
+    revealed: { type: Set, default: () => new Set() },   // 揭曉演出已翻開的符號
     highlight: { type: String, default: '' },   // 目前高亮的符號
 })
-const emit = defineEmits(['react', 'flip', 'pick-symbol'])
+const emit = defineEmits(['react', 'pick-symbol'])
 
 const REACTIONS = [
     { emoji: '🔥', title: '這很屬火' },
@@ -141,15 +140,14 @@ const roleBadge = computed(() => {
     return props.player.quota ? `${props.player.quota} 字` : '提示者'
 })
 
-// 猜題者揭曉時：點擊被符號擋住的提示字牌，翻開原字
+// 猜題者揭曉時：被符號擋住的字牌由撞字演出依序翻開原字
 const canFlip = c => props.state.isGuesser && props.state.status === 'revealing' && !!c.isSymbol && !!c.real
-const isFlipped = (round, i) => props.flipped.includes(`${props.player.id}:${round}:${i}`)
+const isFlipped = c => canFlip(c) && props.revealed.has(c.char)
 
 // 這張字牌代表哪個符號（猜題者看到符號牌；提示者看到撞字牌的角標）
 const symKey = c => (c.isSymbol ? c.char : c.symbol) || ''
 
-function onTileClick(c, round, i) {
-    if (canFlip(c)) return emit('flip', props.player.id, round, i)
+function onTileClick(c) {
     const key = symKey(c)
     if (key) emit('pick-symbol', key)
 }
@@ -157,7 +155,7 @@ function onTileClick(c, round, i) {
 function hintTileClass(c) {
     const key = symKey(c)
     return ['cs-tile', 'cs-tile--md', {
-        'cs-tile--symbol': c.isSymbol, 'cs-tile--conflict': c.isConflict, 'cs-tile--spy': c.isSpyMask,
+        'cs-tile--symbol': c.isSymbol, 'cs-tile--conflict': c.isConflict,
         'cs-tile--pickable': !!key,
         'cs-tile--hl': !!props.highlight && key === props.highlight,
         'cs-tile--dim': !!props.highlight && key !== props.highlight,
