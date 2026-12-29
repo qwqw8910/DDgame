@@ -4,13 +4,14 @@ import router from './router/index.js'
 import { partyGames } from './apps/registry.js'
 import { PARTY_GAMES } from './shared/composables/useSwitchGame.js'
 import { registerFileHandler } from './apps/webp-compress/composables/useIncomingImages.js'
+import { mountThenReveal } from './bootCover.js'
 import './assets/main.css'
 
 const app = createApp(App).use(router).provide(PARTY_GAMES, partyGames)
 
 // 第一個頁面的程式下載好才掛載；在那之前留著 index.html 的「載入中」，不會先出現一片空白
 router.isReady().then(
-  () => app.mount('#app'),
+  () => mountThenReveal(app, router),
   () => document.getElementById('boot')?.classList.add('is-stuck'),
 )
 

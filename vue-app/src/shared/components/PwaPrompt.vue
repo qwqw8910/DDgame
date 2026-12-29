@@ -6,9 +6,10 @@ import { usePwaInstall } from '@/shared/composables/usePwaInstall.js'
 
 const DISMISS_KEY = 'pwa-install-dismissed'
 
-// A new version is applied silently right after load, or as soon as the player is on a route marked
-// meta.autoUpdate (home / lobbies). Anywhere else it waits behind a banner, so a running game is
-// only reloaded when the player taps update.
+// A new version is applied silently while the player has not touched the page yet (however long the
+// download takes), right after load, or as soon as they are on a route marked meta.autoUpdate (home /
+// lobbies). Anywhere else it waits behind a banner, so a game being played is only reloaded when the
+// player taps update.
 const LOAD_WINDOW_MS = 5000
 const CHECK_INTERVAL_MS = 30 * 60 * 1000
 // The browser delays activation (up to minutes) while the old worker still has work in flight, e.g.
@@ -24,6 +25,15 @@ const route = useRoute()
 let requested = false // the player tapped update
 let autoApply = null // { route, until }: an automatic update is only good for this page, for a moment
 let activated = false
+// Reloading an untouched page loses nothing: e.g. someone opening a room link after weeks away,
+// whose download outlasts LOAD_WINDOW_MS. 'drop' and 'paste' cover files given without a tap.
+const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'drop', 'paste']
+let touched = false
+const markTouched = () => {
+  touched = true
+  for (const type of INPUT_EVENTS) window.removeEventListener(type, markTouched, true)
+}
+for (const type of INPUT_EVENTS) window.addEventListener(type, markTouched, { capture: true, passive: true })
 
 const { needRefresh, updateServiceWorker } = useRegisterSW({
   onRegisteredSW(_url, registration) {
@@ -36,7 +46,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
     })
   },
   onNeedRefresh() {
-    if (Date.now() - loadedAt < LOAD_WINDOW_MS) applyUpdate()
+    if (!touched || Date.now() - loadedAt < LOAD_WINDOW_MS) applyUpdate()
   },
   // The new worker took control. Another tab may have triggered it, so don't reload a running game.
   onNeedReload: onActivated,
@@ -44,7 +54,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
 
 // Activation can come late; never reload a game the player has entered in the meantime.
 function mayReload() {
-  return requested || route.meta.autoUpdate || (autoApply?.route === route.name && Date.now() < autoApply.until)
+  return requested || !touched || route.meta.autoUpdate || (autoApply?.route === route.name && Date.now() < autoApply.until)
 }
 
 function onActivated() {

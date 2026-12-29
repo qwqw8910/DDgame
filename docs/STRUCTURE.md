@@ -118,6 +118,7 @@ vue-app/src/
 │   ├── main.css                   ← Tailwind 4 入口：只依序 @import styles/ 底下的分檔（見下一節）
 │   └── styles/                    ← 全站共用：tokens、base、keyframes、components-*、gravity-run、pwa
 ├── App.vue                        ← 根元件（只放 <RouterView />）
+├── bootCover.js                   ← 第一個畫面：掛上後等字型（最多 0.6 秒）才露出，並拿掉載入畫面
 └── main.js                        ← app 初始化；第一個頁面下載好才掛載，在那之前顯示 vue-app/index.html 的「載入中」
 ```
 
