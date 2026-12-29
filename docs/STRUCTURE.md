@@ -364,7 +364,7 @@ server/character-storm/
 ├── store.js          ← 題庫與玩家的資料存取
 ├── config.js         ← 可調的秒數（測試會改短）
 ├── filterLogic.js    ← 提示字元過濾與符號代換（validateHint / processHints）
-├── roleAssign.js、spy.js ← 提示字數分配、間諜
+├── roleAssign.js          ← 提示字數分配
 └── admin.js、seed.js、sql/ ← 題庫管理 API、題庫種子與遷移
 ```
 

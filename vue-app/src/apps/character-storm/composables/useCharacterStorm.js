@@ -43,8 +43,8 @@ export function useCharacterStorm() {
   const { api, emit, room, store } = client.use()
   myPlayerId = () => room.roomState.myPlayerId
 
-  function connect(roomId, nickname, isCreating = false, maxPlayers = 6, themePreference = THEME_ALL, spyEnabled = false) {
-    api.connect(roomId, nickname, isCreating, maxPlayers, { themePreference, spyEnabled })
+  function connect(roomId, nickname, isCreating = false, maxPlayers = 6, themePreference = THEME_ALL) {
+    api.connect(roomId, nickname, isCreating, maxPlayers, { themePreference })
     store.themePreference = themePreference
   }
 
@@ -61,7 +61,7 @@ export function useCharacterStorm() {
     playersWithRoles,
     startGame:    () => emit('start', { seenWordIds: loadSeenWordIds() }),
     submitHint:   (text) => emit('submit-hint', { text }),
-    activateSpy:  (targetId) => emit('spy-target', { targetId }),
+    typeGuess:    (text) => emit('guess-typing', { text }),
     submitGuess:  (answer) => emit('submit-guess', { answer }),
     nextTurn:     () => emit('next-round'),
     decidePool:   (repeat) => emit('pool-decision', { repeat }),

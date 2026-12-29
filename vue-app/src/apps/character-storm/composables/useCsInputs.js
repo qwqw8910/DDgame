@@ -1,6 +1,7 @@
 // 底部輸入欄：提示（出牌）與猜題的輸入、檢查、送出
 import { ref, computed, watch, nextTick } from 'vue'
 import { checkHint, countHan, stripSpaces } from '../data/hintRules.js'
+import { useCsDraftShare } from './useCsDraftShare.js'
 
 export function useCsInputs({ game, phase, sfx }) {
     const { state, roomState } = game
@@ -42,6 +43,12 @@ export function useCsInputs({ game, phase, sfx }) {
         playSfx('submit')
         haptic(20)
     }
+
+    useCsDraftShare({
+        guessInput,
+        canShare: () => state.isGuesser && isAnswerPhase.value && !guessSubmitted.value,
+        send: game.typeGuess,
+    })
 
     // ── 換階段 ────────────────────────────────────────────────────
     function resetInputs() {

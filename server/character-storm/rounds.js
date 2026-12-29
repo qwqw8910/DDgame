@@ -3,7 +3,6 @@
 // 默契字囊團 — 一題之內的兩輪：提示 → 作答 →（猜錯）第二輪 → 揭曉
 
 const { processHints } = require('./filterLogic');
-const spyLogic = require('./spy');
 const S = require('./state');
 const { remainingMs, clearTimer, startTimer } = require('./timer');
 const { ROUND2_QUOTA, config } = require('./config');
@@ -42,19 +41,14 @@ function createRounds(roster) {
       .map(p => ({ id: p.id, text: hintRecord[p.id] }));
     const { forProvider, forGuesser, symbolMap } = processHints(hints, isRound2 ? game.symbolMap : {});
 
-    // 間諜遮擋只作用在第一輪；被指定者沒出牌則技能作廢
-    if (!isRound2 && game.spy.used) game.spy.mask = spyLogic.rollSpyMask(hints, game.spy.targetId);
-    const spyMask = isRound2 ? null : game.spy.mask;
-
     game.symbolMap  = symbolMap;
+    game.guessDraft = '';
     game.roundPhase = isRound2 ? 'round2-result' : 'round1-result';
 
     // 快取原始資料；提示者視角依觀看者客製，所以發送／重連時才組 payload
     const cache = {
-      hints: spyLogic.maskGuesserHints(forGuesser, spyMask), hintsProvider: forProvider, symbolMap, isRound2,
+      hints: forGuesser, hintsProvider: forProvider, symbolMap, isRound2,
       wordLength: [...(game.currentWord?.word ?? '')].length,
-      spyMask: spyLogic.publicMask(spyMask),
-      _rawMask: spyMask,
     };
     game[isRound2 ? 'cachedRound2Result' : 'cachedRound1Result'] = cache;
     eachSocket(game.players, (sock, player) => sock.emit(`cs:${game.roundPhase}`, S.buildResultPayload(cache, player)));
@@ -96,8 +90,6 @@ function createRounds(roster) {
       word:      showWord ? game.currentWord?.word  : null,
       author:    showWord ? game.currentWord?.author : null,
       wasRound2: isRound2, a, b,
-      // 題目揭曉時一併揭曉被間諜遮住的字（不含間諜身分）
-      spyReveal: showWord ? (game.spy.mask ?? null) : null,
       // 揭曉時公布撞字：哪些字被代換成符號、誰用過
       collisions: showWord ? S.collectCollisions(game) : null,
     });

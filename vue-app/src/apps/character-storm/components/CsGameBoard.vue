@@ -13,22 +13,21 @@
                 :is-player-guesser="isPlayerGuesser" :is-hint-phase="isHintPhase" :compact="isCompact"
                 :hints="hints" @react="game.sendReaction" />
 
-            <!-- ── 間諜面板（僅間諜本人看得到）── -->
-            <CsSpyPanel v-if="state.spy.isSpy && (isHintPhase || isAnswerPhase)" :spy="state.spy"
-                :can-use="state.status === 'round1'" :players="players" :my-player-id="roomState.myPlayerId"
-                @use="game.activateSpy" />
+            <CsClashCallout :clash="hints.currentClash.value" />
 
             <!-- ── 底部輸入欄 ── -->
             <CsGuessBar v-if="state.isGuesser && isAnswerPhase" ref="guessBarRef" v-model="guessInput"
                 :word-length="state.wordLength || 0" :is-first-round="state.status === 'round1-result'"
                 :timer="guessTimer" :submitted="guessSubmitted" @submit="sendGuess" />
+            <CsGuessWatch v-if="!state.isGuesser && isAnswerPhase" :draft="state.guessDraft"
+                :guesser-name="currentGuesserName" :word-length="state.wordLength || 0" :timer="guessTimer" />
             <CsHintBar v-if="!state.isGuesser && isHintPhase" ref="hintBarRef" v-model="hintInput"
                 :max-chars="maxHintChars" :word="state.currentWord?.word ?? ''" :timer="state.timerRemaining"
                 :error="hintError" :submitted="hintSubmitted" :can-submit="canSubmitHint"
                 @input="validateHint" @submit="sendHint" />
             <CsRevealBar v-if="state.status === 'revealing'" :correct="!!state.guessResult?.correct"
                 :guesser-name="currentGuesserName" :is-host="roomState.isHost" :skipped="state.skipped"
-                :collisions="hints.collisionList.value" @next="emit('next')" />
+                @next="emit('next')" />
         </div>
     </div>
 </template>
@@ -40,9 +39,10 @@ import CsPhaseCard from './CsPhaseCard.vue'
 import CsQuestionCard from './CsQuestionCard.vue'
 import CsTimerRing from './CsTimerRing.vue'
 import CsPlayersGrid from './CsPlayersGrid.vue'
-import CsSpyPanel from './CsSpyPanel.vue'
+import CsClashCallout from './CsClashCallout.vue'
 import CsGuessBar from './CsGuessBar.vue'
 import CsHintBar from './CsHintBar.vue'
+import CsGuessWatch from './CsGuessWatch.vue'
 import CsRevealBar from './CsRevealBar.vue'
 
 const props = defineProps({

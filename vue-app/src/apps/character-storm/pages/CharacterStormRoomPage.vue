@@ -116,7 +116,7 @@ const inputs = useCsInputs({ game, phase, sfx })
 const hints = useCsHints(game)
 const { resultCard, confettiKey, vignetteKey, phaseFlash } = useCsEffects({ game, sfx, describePhase })
 const { turnHistory, correctTurnCount } = useCsTurnHistory(game, phase)
-useCsSoundCues(game, phase, sfx)
+useCsSoundCues(game, phase, sfx, hints)
 const entry = useCsEntry(game)
 const { needNickname } = entry
 

@@ -16,11 +16,11 @@ export function useCsEntry(game) {
     const roomId = (route.query.id || '').toUpperCase()
 
     function enter(nickname) {
-        const { create, max, theme, spy } = route.query
+        const { create, max, theme } = route.query
         const isCreating = create === '1'
         // 建立房間後立即把 create=1 從 URL 移除，避免 F5 重整時觸發重建
         if (isCreating) router.replace({ name: 'character-storm-room', query: { id: roomId, nickname } })
-        game.connect(roomId, nickname, isCreating, parseInt(max) || 12, parseInt(theme ?? String(THEME_ALL)), spy === '1')
+        game.connect(roomId, nickname, isCreating, parseInt(max) || 12, parseInt(theme ?? String(THEME_ALL)))
     }
 
     function joinWithNickname(nickname) {

@@ -65,16 +65,9 @@
                             <option :value="THEME_RANDOM">題庫：每局隨機一個主題</option>
                             <option v-for="t in themeList" :key="t.id" :value="t.id">題庫：{{ t.name }}</option>
                         </select>
-                        <div class="grid grid-cols-2 gap-3">
-                            <select v-model="maxPlayers" aria-label="人數上限" class="game-input cursor-pointer">
-                                <option v-for="n in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]" :key="n" :value="n">最多 {{ n }} 人</option>
-                            </select>
-                            <label class="game-input cs-check cursor-pointer select-none"
-                                title="每個猜題回合隨機一位提示者當間諜，可遮住一位玩家提示中的一個字">
-                                加入間諜
-                                <input v-model="spyEnabled" type="checkbox" class="w-5 h-5" />
-                            </label>
-                        </div>
+                        <select v-model="maxPlayers" aria-label="人數上限" class="game-input cursor-pointer">
+                            <option v-for="n in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]" :key="n" :value="n">最多 {{ n }} 人</option>
+                        </select>
                         <button class="btn-primary cs-cta" :disabled="createLoading" @click="handleCreateRoom">
                             <span v-if="createLoading" class="spinner spinner-sm"></span>
                             {{ createLoading ? '建立中…' : '建立房間' }}
@@ -174,7 +167,6 @@ const { isDark, toggleTheme } = useTheme()
 const createNickname = ref('')
 const maxPlayers = ref(12)
 const selectedTheme = ref(THEME_ALL)
-const spyEnabled = ref(false)
 
 const themeList = ref([])
 const bankManagerOpen = ref(false)
@@ -319,7 +311,7 @@ async function handleCreateRoom() {
         saveNickname(nickname)
         router.push({
             name: 'character-storm-room',
-            query: { id: roomId, nickname, create: '1', max: maxPlayers.value, theme: selectedTheme.value, spy: spyEnabled.value ? '1' : '0' }
+            query: { id: roomId, nickname, create: '1', max: maxPlayers.value, theme: selectedTheme.value }
         })
     } catch (err) {
         showToast('建立失敗：' + err.message, 'error')

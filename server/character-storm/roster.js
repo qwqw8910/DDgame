@@ -23,19 +23,9 @@ function createRoster(kit) {
     id: p.id, nickname: p.nickname, role: p.role, quota: p.quota, connected: isOnline(roomId, p.id),
   }));
 
-  // 間諜身分只告知本人；非間諜也會收到事件（isSpy:false），避免從事件有無推測身分
-  function emitSpyRole(sock, game, playerId) {
-    if (!game.spy.spyId) return;
-    const isSpy = game.spy.spyId === playerId;
-    sock.emit('cs:spy-role', {
-      isSpy,
-      used:     isSpy ? game.spy.used : false,
-      targetId: isSpy ? game.spy.targetId : null,
-    });
-  }
   const emitRole = (sock, player) => sock.emit('cs:role-assigned', { role: player.role, quota: player.quota });
 
-  return { touch: kit.touch, room, isOnline, onlineProviders, eachSocket, playerList, emitSpyRole, emitRole };
+  return { touch: kit.touch, room, isOnline, onlineProviders, eachSocket, playerList, emitRole };
 }
 
 module.exports = { createRoster };
