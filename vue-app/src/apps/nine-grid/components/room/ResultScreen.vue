@@ -12,7 +12,7 @@
             </PieceLabels>
         </RevealBoard>
         <div class="ng-review-side">
-            <BenchPlate :name="any ? '這張圖的得獎人' : '這張圖沒有人得獎'" :note="last ? '接著是總頒獎' : '準備修下一張'"><slot /></BenchPlate>
+            <BenchPlate :name="any ? '這張圖的得獎人' : '這張圖沒有人得獎'" :note="last ? '接著是總頒獎' : '接著看下一張'"><slot /></BenchPlate>
         </div>
     </div>
 </template>
@@ -40,5 +40,5 @@ const badges = computed(() => {
     return out
 })
 const any = computed(() => Object.keys(badges.value).length > 0)
-const last = computed(() => props.view.imageIndex + 1 >= props.view.imageCount)
+const last = computed(() => props.view.imageNo >= props.view.imageCount)
 </script>

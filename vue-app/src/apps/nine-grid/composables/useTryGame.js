@@ -1,50 +1,47 @@
-import { ref, reactive, shallowReactive, computed, watch } from 'vue'
+import { ref, reactive, shallowRef, shallowReactive, computed, watch } from 'vue'
 import { useNow } from '@/shared/composables/useNow.js'
-import { layoutOf, previewKey } from '../data/layouts.js'
-import { TRY_PROMPTS } from '../data/tryPrompts.js'
+import { DRAW_SECONDS, SLICE_PERCENT, STRIP_BASE } from '../data/constants.js'
+import { layoutOf, layoutKey as keyOf } from '../data/layouts.js'
 import { createSheet, renderOps, maskOf } from '../engine/render.js'
-import { edgeDistances } from '../engine/bleed.js'
-import { visibleStrips } from '../engine/strips.js'
+import { stripsAround } from '../engine/strips.js'
+import { photoSheet } from '../engine/photo.js'
 import { createDraft } from '../engine/draft.js'
 
 const LOOK_MS = 3000
-const SETTINGS_KEY = 'nine-grid-try-settings-2'
-const DEFAULTS = { layout: 'grid', slices: 4, timed: true, center: 60, cross: 35, corner: 30, slice: 40, strip: 15 }
-const STAGE_SECONDS = ['center', 'cross', 'corner', 'slice'] // 對應 piece.stage
-const draft = createDraft('nine-grid-try')
+const SETTINGS_KEY = 'nine-grid-try-settings-4'
+const DEFAULTS = { mode: 'grid', players: 4, percent: SLICE_PERCENT, timed: true, ...DRAW_SECONDS, strip: STRIP_BASE * 100 }
+const draft = createDraft('nine-grid-try-2')
 
 function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) } } catch { return { ...DEFAULTS } }
 }
 
-const randomPrompt = (except) => {
-  const pool = TRY_PROMPTS.filter(p => p !== except)
-  return pool[Math.floor(Math.random() * pool.length)]
-}
-
-// 單機試畫的流程：設定 → 每一塊（換手 → 看殘邊 3 秒 → 畫）→ 揭曉
+// 單機試畫：丟圖片 → 外圍每一塊只看原圖正中央的一小塊往外畫 → 最後只看四周補中間 → 揭曉
 export function useTryGame(drawing) {
   const settings = reactive(loadSettings())
   watch(settings, (s) => {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)) } catch { /* 存不了就用預設值 */ }
   })
 
+  const keyFor = angle => keyOf(settings.mode, settings.players, settings.percent, angle)
   const phase = ref('setup') // setup | handoff | look | draw | reveal
   const turn = ref(0)
   const layoutKey = ref('') // 正在玩的切法；還沒開始就看設定
-  const layout = computed(() => layoutOf(layoutKey.value || previewKey(settings.layout, settings.slices)))
-  const topic = ref({ type: 'word', word: randomPrompt() }) // 或 { type: 'photo', src }
-  const cells = shallowReactive({}) // 畫完的：id → { ops, sheet, distances }
+  const layout = computed(() => layoutOf(layoutKey.value || keyFor(0)))
+  const photos = ref([])    // 丟進來的圖片（data URL），開始時隨機抽一張
+  const topic = shallowRef(null) // { src }
+  const clue = shallowRef(null)  // 原圖正中央那一小塊
+  const cells = shallowReactive({}) // 畫完的：id → { ops, sheet }
   const saved = ref(draft.load())
   const deadline = ref(0)
   const now = useNow(100)
 
   const cellId = computed(() => layout.value.order[turn.value])
   const cell = computed(() => layout.value.byId[cellId.value])
-  const totalMs = computed(() => (phase.value === 'look' ? LOOK_MS : settings[STAGE_SECONDS[cell.value?.stage ?? 0]] * 1000))
-  const leftMs = computed(() => (deadline.value ? Math.max(0, deadline.value - now.value) : totalMs.value))
+  const totalMs = computed(() => (phase.value === 'look' ? LOOK_MS : settings[cellId.value === 'C' ? 'center' : layout.value.grid ? 'cell' : 'slice'] * 1000))
+  const leftMs = computed(() => (deadline.value ? Math.min(totalMs.value, Math.max(0, deadline.value - now.value)) : totalMs.value))
   const secondsLeft = computed(() => Math.ceil(leftMs.value / 1000))
-  const strips = computed(() => (cellId.value ? visibleStrips(layout.value, cellId.value, cells, settings.strip / 100) : []))
+  const strips = computed(() => (cellId.value === 'C' ? stripsAround(layout.value, cells, settings.strip / 100) : []))
 
   const store = () => draft.save({
     layout: layout.value.key, topic: topic.value, turn: turn.value, steps: drawing.steps,
@@ -52,27 +49,33 @@ export function useTryGame(drawing) {
   })
 
   function finishCell(id, ops) {
-    const sheet = renderOps(ops, createSheet(), maskOf(layout.value.byId[id]))
-    cells[id] = { ops, sheet, distances: edgeDistances(sheet) }
+    cells[id] = { ops, sheet: renderOps(ops, createSheet(), maskOf(layout.value.byId[id])) }
   }
 
-  function begin() {
+  async function open(key, src) {
+    const sheet = await photoSheet(src, layoutOf(key).byId.C.frame)
     Object.keys(cells).forEach(id => delete cells[id])
-    layoutKey.value = previewKey(settings.layout, settings.slices)
+    layoutKey.value = key
+    topic.value = { src }
+    clue.value = { sheet }
+  }
+
+  async function begin() {
+    const src = photos.value[Math.floor(Math.random() * photos.value.length)]
+    await open(keyFor(Math.floor(Math.random() * 100)), src)
     turn.value = 0
     drawing.reset(cell.value)
     phase.value = 'handoff'
     store()
   }
 
-  function resume() {
+  async function resume() {
     const last = saved.value
-    topic.value = last.topic
-    layoutKey.value = last.layout ?? 'grid'
+    await open(last.layout, last.topic.src)
     for (const [id, ops] of Object.entries(last.cells)) finishCell(id, ops)
     turn.value = last.turn
     drawing.reset(cell.value, last.steps)
-    phase.value = turn.value < layout.value.order.length ? 'handoff' : 'reveal'
+    phase.value = cell.value ? 'handoff' : 'reveal'
   }
 
   function look() {
@@ -92,7 +95,7 @@ export function useTryGame(drawing) {
     finishCell(cellId.value, drawing.finish())
     turn.value++
     drawing.reset(cell.value)
-    phase.value = turn.value < layout.value.order.length ? 'handoff' : 'reveal'
+    phase.value = cell.value ? 'handoff' : 'reveal'
     store()
   }
 
@@ -101,10 +104,7 @@ export function useTryGame(drawing) {
     saved.value = null
     layoutKey.value = ''
     phase.value = 'setup'
-    if (topic.value.type === 'word') reroll()
   }
-
-  function reroll() { topic.value = { type: 'word', word: randomPrompt(topic.value.word) } }
 
   watch(now, (t) => {
     if (!deadline.value || t < deadline.value) return
@@ -113,8 +113,7 @@ export function useTryGame(drawing) {
   })
 
   return {
-    settings, phase, turn, layout, topic, cells, saved, cellId, cell, totalMs, leftMs, secondsLeft, strips,
-    begin, resume, look, submit, restart, reroll, store,
-    setTopic(value) { topic.value = value },
+    settings, phase, layout, photos, topic, clue, cells, saved, cellId, totalMs, leftMs, secondsLeft, strips,
+    begin, resume, look, submit, restart, store,
   }
 }

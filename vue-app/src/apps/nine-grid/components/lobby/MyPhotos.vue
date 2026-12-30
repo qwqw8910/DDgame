@@ -4,7 +4,7 @@
         <h3 id="ng-my-photos" class="m-0 flex items-baseline justify-between gap-2 font-display text-xl font-normal text-ink">
             上傳繪畫圖片<span v-if="status === 'ready'" class="text-base text-ink-muted tabular-nums">{{ items.length }} / {{ PHOTO_LIMITS.perOwner }}</span>
         </h3>
-        <p class="mt-1 mb-0 text-base leading-relaxed text-ink-muted">選想讓大家畫的圖片，會變成這間房的題目，房裡的人都看得到。沒有圖片也能玩。</p>
+        <p class="mt-1 mb-0 text-base leading-relaxed text-ink-muted">選想讓大家畫的圖片，會變成這間房的題目，房裡的人都看得到。主角的臉或特徵放在正中央最好畫。沒有圖片也能玩。</p>
 
         <ul v-if="status !== 'error'" class="m-0 mt-4 grid list-none grid-cols-4 gap-2 p-0 sm:grid-cols-6">
             <li>

@@ -3,8 +3,8 @@
         <ConnectionBanner :connected="roomState.connected" :active="roomState.inRoom" />
 
         <!-- 輪到自己畫：整頁都給畫布，頂列換成畫圖用的 -->
-        <DrawScreen v-if="drawingNow" class="pt-[env(safe-area-inset-top)]" :drawing="mine.drawing" :layout="layout" :hint="hint" :clue="mine.clue.value" :cell-id="mine.task.value.cell"
-            :strips="mine.strips.value" :strip-base="STRIP_BASE" :done="Object.keys(view.authors)" :topic="mine.topic.value" :looking="mine.looking.value"
+        <DrawScreen v-if="drawingNow" class="pt-[env(safe-area-inset-top)]" :drawing="mine.drawing" :layout="layout" :clue="mine.clue.value" :progress="progress" :cell-id="mine.task.value.cell"
+            :strips="mine.strips.value" :done="Object.keys(view.authors)" :looking="mine.looking.value"
             :seconds-left="mine.secondsLeft.value" :left="mine.left.value" leave-label="離開房間" @submit="mine.submit" @leave="leave" />
 
         <template v-else>
@@ -27,7 +27,7 @@
                 <div v-if="phase === 'waiting'" class="min-h-0 flex-1 scroll-pb-32 overflow-y-auto">
                     <RoomLobby class="mx-auto min-h-full w-full max-w-3xl p-3 pb-0" :room-id="roomState.roomId" :players="roomState.players"
                         :my-id="myId" :host-id="view.hostId" :is-host="roomState.isHost" :min-players="MIN_PLAYERS" :max-players="roomState.room.max_players"
-                        :can-join="canJoin" settings-title="玩法與題目" settings-note="由房主選" @invite="invite" @start="game.start" @join="game.upgradeFromSpectator">
+                        :can-join="canJoin" settings-title="玩法與圖片" settings-note="由房主選" @invite="invite" @start="game.start" @join="game.upgradeFromSpectator">
                         <template #after-players><MyPhotos v-if="!roomState.isSpectator" /></template>
                         <template #settings>
                             <TopicPicker :options="view.options" :photos="state.photos" :is-host="roomState.isHost" :player-count="roomState.players.length"
@@ -36,9 +36,7 @@
                     </RoomLobby>
                 </div>
                 <FinishedScreen v-else-if="phase === 'finished'" :view="view" :pictures="pictures" :is-host="roomState.isHost" @restart="game.restart" @card="playSfx('award')" />
-                <NoteScreen v-else-if="view.writing" :key="view.writing.round" :writing="view.writing" :topic="pictures.topics.value[view.writing.image]"
-                    :note="stillDrawing" :seconds-left="clock.secondsLeft.value" @send="game.note" />
-                <WaitScreen v-else-if="phase === 'center' || phase === 'outer'" :view="view" :layout="layout" :my-id="myId" :note="stillDrawing" :seconds-left="clock.secondsLeft.value" />
+                <WaitScreen v-else-if="phase === 'center' || phase === 'outer'" :view="view" :my-id="myId" :note="stillDrawing" :seconds-left="clock.secondsLeft.value" />
                 <component :is="STEPS[phase]" v-else-if="topic" :key="`${phase}-${view.imageIndex}`" :view="view" :layout="layout" :cells="pictures.cells" :topic="topic"
                     :my-id="myId" :ms-left="clock.msUntil(view.endsAt)" @lock="step => playSfx('lock', { step })" @vote="castVote">
                     <button v-if="roomState.isHost" type="button" class="ng-btn-bench" @click="game.skip">下一步<span class="tabular-nums" :aria-label="`剩 ${clock.secondsLeft.value} 秒`">{{ clock.secondsLeft.value }}</span></button>
@@ -71,7 +69,6 @@ import DrawScreen from '../components/draw/DrawScreen.vue'
 import MyPhotos from '../components/lobby/MyPhotos.vue'
 import TopicPicker from '../components/lobby/TopicPicker.vue'
 import FinishedScreen from '../components/room/FinishedScreen.vue'
-import NoteScreen from '../components/room/NoteScreen.vue'
 import ResultScreen from '../components/room/ResultScreen.vue'
 import RevealScreen from '../components/room/RevealScreen.vue'
 import VoteScreen from '../components/room/VoteScreen.vue'
@@ -82,7 +79,7 @@ import { useNineGridSfx } from '../composables/useNineGridSfx.js'
 import { useNineGridTheme } from '../composables/useNineGridTheme.js'
 import { useRoomClock } from '../composables/useRoomClock.js'
 import { useRoomDrawing } from '../composables/useRoomDrawing.js'
-import { TITLE, MIN_PLAYERS, STRIP_BASE } from '../data/constants.js'
+import { TITLE, MIN_PLAYERS } from '../data/constants.js'
 import { layoutOf } from '../data/layouts.js'
 import '../styles/nine-grid.css'
 
@@ -96,10 +93,6 @@ const phase = computed(() => view.value?.phase ?? 'waiting')
 const myId = computed(() => roomState.myPlayerId)
 const topic = computed(() => pictures.topics.value[view.value?.imageIndex])
 const layout = computed(() => layoutOf(view.value?.layout)) // 目前這張圖怎麼切
-const hint = computed(() => {
-    const h = mine.hint.value
-    return h && { name: view.value.names[h.by] ?? '玩家', text: h.text }
-})
 const stillDrawing = computed(() => {
     const n = Object.keys(view.value.tasks).filter(id => !view.value.submitted.includes(id)).length
     return n ? `還有 ${n} 人在畫` : '準備下一輪'
@@ -112,7 +105,8 @@ useMissingPieces(game)
 const drawingNow = computed(() => mine.active.value && !state.loading && !!roomState.room)
 const progress = computed(() => {
     if (['waiting', 'finished'].includes(phase.value)) return ''
-    return phase.value === 'center' ? '每人先畫一張的正中央' : `第 ${view.value.imageIndex + 1} / ${view.value.imageCount} 張`
+    const { round, roundTotal, imageNo, imageCount } = view.value
+    return ['outer', 'center'].includes(phase.value) ? `第 ${round} / ${roundTotal} 輪` : `第 ${imageNo} / ${imageCount} 張`
 })
 
 // ── 進房與離開 ──
@@ -121,7 +115,7 @@ const { roomCode, toast, needNickname, nicknameError, blocked, joinWithNickname,
     lobbyRoute: 'nine-grid', roomRoute: 'nine-grid-room',
     confirmLeave() {
         if (['waiting', 'finished'].includes(phase.value) || !view.value?.playerIds.includes(myId.value)) return true
-        return confirm({ title: '確定要離開嗎？', message: '遊戲會繼續，你還沒畫的部分會分給其他人，或是留白。', confirmText: '離開', danger: true })
+        return confirm({ title: '確定要離開嗎？', message: '遊戲會繼續，你還沒畫的部分會分給其他人，要你補中間的那張圖就不玩了。', confirmText: '離開', danger: true })
     },
 })
 watch(() => state.kicked, () => settleConfirm(false))

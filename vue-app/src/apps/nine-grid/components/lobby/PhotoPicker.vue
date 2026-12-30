@@ -7,7 +7,7 @@
 
         <AdminPhotos v-if="admin" />
         <template v-else>
-            <p v-if="photos.status === 'error'" role="alert" class="m-0 py-10 text-center text-base font-bold">圖片功能暫時不能用，先用文字題目玩吧。</p>
+            <p v-if="photos.status === 'error'" role="alert" class="m-0 py-10 text-center text-base font-bold">圖片功能暫時不能用，先用內建名畫玩吧。</p>
             <p v-else-if="photos.status === 'ready' && !photos.items.length" class="m-0 py-10 text-center text-base">房裡還沒有人上傳圖片。<br>在大廳的「上傳繪畫圖片」就能上傳。</p>
             <ul v-else class="m-0 grid list-none grid-cols-3 gap-2.5 p-0 sm:grid-cols-4">
                 <li v-for="p in photos.items" :key="p.id"><PhotoTile :photo="p" :selected="chosen.includes(p.id)" :disabled="!chosen.includes(p.id) && chosen.length >= MAX_PLAYERS" @click="toggle(p.id)" /></li>

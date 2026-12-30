@@ -9,7 +9,6 @@ const { awards } = require('../config');
 function castVote(image, voterId, awardId, cell) {
   const award = awards.find(a => a.id === awardId);
   if (!award || !Object.hasOwn(image.cells, cell)) throw new GameError('BAD_VOTE', '沒有這個選項');
-  if (award.outerOnly && cell === 'C') throw new GameError('BAD_VOTE', `「${award.title}」只能投外圍的格子`);
   if (image.cells[cell].by === voterId) throw new GameError('BAD_VOTE', '不能投自己畫的');
   (image.votes[awardId] ??= {})[voterId] = cell;
 }

@@ -1,8 +1,8 @@
 <template>
     <div class="ng-yellow [--color-brand-ink:var(--color-ink)]">
         <RoomEntry :title="TITLE" :eyebrow="`${MIN_PLAYERS} ～ ${MAX_PLAYERS} 人`"
-            tagline="一人畫中間，其他人只看得到一小塊，一起把整張圖接完。"
-            create-note="圖片和題目進房間後再選。"
+            tagline="只看得到原圖的一小塊，照著往外畫，最後把中間補起來。"
+            create-note="圖片和玩法進房間後再選。"
             :rules="RULES" :create="createRoom" :join="joinRoom" :show-theme="false" />
     </div>
 </template>

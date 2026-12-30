@@ -1,11 +1,11 @@
-<!-- 切片：蓋在畫布上，遮住不是自己的部分，並貼上中心那張分給這一片的 1/4（不能改） -->
+<!-- 畫外圍時蓋在畫布上：遮住不是自己的部分，並貼上分給這一塊的原圖（不能改） -->
 <template>
     <div class="pointer-events-none absolute inset-0">
         <svg aria-hidden="true" :viewBox="viewBox" class="absolute inset-0 size-full">
             <path :d="`M${x} ${y}h${size}v${size}h${-size}z${path(piece.outline)}${path(piece.clue)}`" fill-rule="evenodd" class="fill-(--ng-bench)" />
             <path :d="path(piece.clue)" fill="#fff" />
         </svg>
-        <canvas ref="canvas" :width="CELL_PX" :height="CELL_PX" role="img" aria-label="中心那張分給你的部分" class="absolute inset-0 size-full opacity-70"></canvas>
+        <canvas ref="canvas" :width="CELL_PX" :height="CELL_PX" role="img" aria-label="分給你的原圖" class="absolute inset-0 size-full"></canvas>
         <svg aria-hidden="true" :viewBox="viewBox" class="absolute inset-0 size-full">
             <polyline :points="piece.seam.join(' ')" fill="none" stroke="var(--color-brand)" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke" />
         </svg>
@@ -19,7 +19,7 @@ import { CELL_PX, drawPiece } from '../../engine/render.js'
 const props = defineProps({
     piece: { type: Object, required: true },
     center: { type: Object, required: true },  // 中心那一塊的版面資料
-    clue: { type: Object, default: null },     // 中心畫好的內容 { sheet }；還沒收到就是 null
+    clue: { type: Object, default: null },     // 原圖正中央 { sheet }；還沒載好就是 null
 })
 
 const x = computed(() => props.piece.frame.x)

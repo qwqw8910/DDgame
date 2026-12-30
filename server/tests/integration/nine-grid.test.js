@@ -44,7 +44,7 @@ async function makeRoom(roomId, names) {
 
 async function start(ps) {
   ps[0].act('start');
-  await phase(ps, 'center');
+  await phase(ps, 'outer');
 }
 
 // 每個人都送出自己這一輪的格子
@@ -66,7 +66,12 @@ async function upload(name, { full = webp(), thumb = webp() } = {}) {
   return { status: res.status, ...await res.json() };
 }
 
-test('完整一場：開局 → 中心 → 外圍 → 揭曉 → 投票 → 公布 → 最後一張 → 頒獎 → 回大廳', async () => {
+const setOptions = async (ps, options) => {
+  ps[0].act('set-options', options);
+  await until(() => ps.every(p => Object.entries(options).every(([k, v]) => view(p).options?.[k] === v)), 'options');
+};
+
+test('完整一場：開局 → 外圍 → 中間 → 一張張揭曉、投票、公布 → 頒獎 → 回大廳', async () => {
   const ps = await makeRoom('NG0001', ['a1', 'b1', 'c1']);
   const [a, b] = ps;
 
@@ -75,32 +80,36 @@ test('完整一場：開局 → 中心 → 外圍 → 揭曉 → 投票 → 公�
   await start(ps);
   const board = b.last('ng:board');
   assert.equal(board.topics.length, 3);
-  assert.ok(board.topics.every(t => t.type === 'word' && t.word));
-  assert.equal(new Set(Object.values(view(b).tasks).map(t => t.image)).size, 3, '每人一張不同的圖');
+  assert.ok(board.topics.every(t => t.type === 'sample' && t.id), '沒有人上傳就用內建圖片');
+  assert.equal(new Set(board.topics.map(t => t.id)).size, 3);
 
   a.act('skip');
   await until(() => a.last('ng:error')?.code === 'BAD_PHASE', 'cannot skip drawing');
 
-  for (let image = 0; image < 3; image++) {
-    if (image === 0) {
-      await drawRound(ps);
-      // 筆跡比新一輪的狀態先到，開始畫時殘邊已經在手上
-      const cells = b.log.findIndex(x => x.ev === 'ng:cells');
-      const outer = b.log.findIndex(x => x.ev === 'ng:state' && x.data.phase === 'outer');
-      assert.ok(cells >= 0 && cells < outer);
-      assert.deepEqual(b.log[cells].data.cells.C, LINE);
-    }
-    while (view(a).phase === 'outer') await drawRound(ps);
-    await phase(ps, 'reveal');
-    const got = b.of('ng:cells').filter(d => d.image === image).flatMap(d => Object.keys(d.cells));
-    assert.deepEqual([...new Set(got)].sort(), ['B', 'BL', 'BR', 'C', 'L', 'R', 'T', 'TL', 'TR']);
+  for (let round = 1; round <= 8; round++) {
+    assert.deepEqual([view(a).phase, view(a).round, view(a).roundTotal], ['outer', round, 9]);
+    assert.equal(new Set(Object.values(view(a).tasks).map(t => t.image)).size, 3, '每人畫不同的圖');
+    await drawRound(ps);
+  }
+  await phase(ps, 'center');
+  // 補中間之前，自己那張的 8 塊外圍都已經送到，而且沒有一塊是自己畫的
+  for (const p of ps) {
+    const { image } = view(p).tasks[p.id];
+    const outer = p.log.findIndex(x => x.ev === 'ng:state' && x.data.phase === 'center');
+    const got = p.log.slice(0, outer).filter(x => x.ev === 'ng:cells' && x.data.image === image).flatMap(x => Object.keys(x.data.cells));
+    assert.equal(new Set(got).size, 8);
+    assert.ok(!Object.values(view(p).authors).includes(p.id));
+  }
+  await drawRound(ps);
 
+  for (let image = 0; image < 3; image++) {
+    await until(() => ps.every(p => view(p).phase === 'reveal' && view(p).imageIndex === image), 'reveal');
+    assert.equal(Object.keys(view(b).authors).length, 9);
     a.act('skip');
     await phase(ps, 'vote');
     if (image === 0) {
-      // 每人對每個獎投一格不是自己畫的
       for (const p of ps) {
-        const cell = Object.entries(view(p).authors).find(([id, by]) => id !== 'C' && by !== p.id)[0];
+        const [cell] = Object.entries(view(p).authors).find(([, by]) => by !== p.id);
         for (const award of ['evil', 'saver', 'ai']) p.act('vote', { award, cell });
       }
       await phase(ps, 'result');
@@ -110,11 +119,10 @@ test('完整一場：開局 → 中心 → 外圍 → 揭曉 → 投票 → 公�
       await phase(ps, 'result');
     }
     a.act('skip');
-    if (image < 2) await until(() => ps.every(p => view(p).phase === 'outer' && view(p).imageIndex === image + 1), 'next image');
   }
   await phase(ps, 'finished');
   assert.ok(view(b).awards.length > 0);
-  assert.equal(view(b).allAuthors.length, 3);
+  assert.equal(Object.keys(view(b).allAuthors).length, 3);
 
   a.act('restart');
   await phase(ps, 'waiting');
@@ -122,38 +130,23 @@ test('完整一場：開局 → 中心 → 外圍 → 揭曉 → 投票 → 公�
   assert.ok(b.last('ng:board').gameId > board.gameId);
 });
 
-test('休息的人寫說明，下一張圖發給畫的人；切片模式全員同時畫、一輪就揭曉', async () => {
+test('切片與速度：5 人切 4 片、5 輪；亂給的設定不收', async () => {
   const ps = await makeRoom('NG0006', ['a6', 'b6', 'c6', 'd6', 'e6']);
   const [host] = ps;
+  await setOptions(ps, { layout: 'slices', speed: 'fast' });
+  host.act('set-options', { layout: 'x', speed: 'x' });
+  await sleep(50);
+  assert.deepEqual([view(host).options.layout, view(host).options.speed], ['slices', 'fast']);
   await start(ps);
-  await drawRound(ps); // 中心
-  const writer = ps.find(p => view(p).writing);
-  const { round, image, kind } = view(writer).writing;
-  assert.deepEqual([image, kind, view(writer).tasks[writer.id]], [1, 'hint', undefined]);
-  const { word } = writer.last('ng:board').topics[1];
-  writer.act('note', { round, text: `是${word}喔` });
-  await until(() => writer.last('ng:error')?.code === 'BAD_NOTE', 'answer rejected');
-  writer.act('note', { round, text: '牠看起來很累' });
-  await until(() => view(writer).writing?.text === '牠看起來很累', 'note saved');
-  while (view(host).phase === 'outer') await drawRound(ps);
-  for (const next of ['vote', 'result', 'outer']) { host.act('skip'); await phase(ps, next); }
-  assert.deepEqual(Object.values(view(host).hints).map(h => h.text), Array(4).fill('牠看起來很累'));
-
-  host.act('restart');
-  await phase(ps, 'waiting');
-  host.act('set-options', { layout: 'slices' });
-  await until(() => view(ps[4]).options?.layout === 'slices', 'layout option');
-  await start(ps);
-  await drawRound(ps);
-  assert.equal(host.last('ng:cells').layout, 's5');
-  assert.equal(new Set(Object.values(view(host).tasks).map(t => t.cell)).size, 5, '每人一片');
-  assert.ok(ps.every(p => !view(p).writing));
-  await drawRound(ps);
+  assert.match(view(host).layout, /^m4-15-\d+$/);
+  assert.equal(view(host).roundTotal, 5);
+  assert.equal(view(host).endsAt - view(host).lookEndsAt, 60_000);
+  for (let i = 0; i < 5; i++) await drawRound(ps);
   await phase(ps, 'reveal');
   host.clear();
-  host.act('load', { image: 0, cells: ['C', 'S0', 'S4', 'S7'] });
+  host.act('load', { image: 0, cells: ['C', 'S0', 'S3', 'S6', 'S9'] });
   await host.wait('ng:cells');
-  assert.deepEqual(Object.keys(host.last('ng:cells').cells), ['C', 'S0', 'S4']);
+  assert.deepEqual(Object.keys(host.last('ng:cells').cells), ['C', 'S0', 'S3']);
 });
 
 test('中途加入是觀戰，可以補拿題目與筆跡；非法筆跡被拒絕', async () => {
@@ -168,9 +161,11 @@ test('中途加入是觀戰，可以補拿題目與筆跡；非法筆跡被拒�
   s.act('sync');
   await until(() => view(s)?.phase === 'outer', 'spectator view');
   assert.equal(view(s).tasks[s.id], undefined);
-  s.act('load', { board: true, image: 0, cells: ['C', '__proto__', 'T'] });
+  const { image, cells } = ps[0].last('ng:cells');
+  const [done] = Object.keys(cells);
+  s.act('load', { board: true, image, cells: ['C', '__proto__', done] });
   await s.wait('ng:cells');
-  assert.deepEqual(Object.keys(s.last('ng:cells').cells), ['C']);
+  assert.deepEqual(Object.keys(s.last('ng:cells').cells), [done], '還沒畫的不會送');
   assert.equal(s.last('ng:board').topics.length, 3);
 });
 
@@ -181,8 +176,8 @@ test('斷線不卡住：其他人都送出後最多再等 5 秒；剩不到 3 �
   d.socket.close();
   await sleep(100);
   for (const p of [a, b, c]) p.act('submit', { ...view(p).tasks[p.id], ops: LINE });
-  await until(() => view(a).phase === 'center' && view(a).endsAt - Date.now() < 5200, 'shortened');
-  await until(() => view(a).phase === 'outer', 'moved on', 9000);
+  await until(() => view(a).round === 1 && view(a).endsAt - Date.now() < 5200, 'shortened');
+  await until(() => view(a).round === 2, 'moved on', 9000);
   assert.equal(view(a).tasks[d.id], undefined, '斷線的人這一輪休息');
   assert.equal(view(a).imageCount, 4);
 
@@ -221,8 +216,7 @@ test('照片：上傳、房主只看得到房內玩家的、開局用照片當�
   assert.ok(topics.every(t => t.type === 'photo' && t.url && !t.photoId), '挑一張，其餘用房內照片補滿');
   assert.ok(topics.some(t => t.owner === 'a4'));
 
-  await drawRound(ps);
-  while (view(host).phase === 'outer') await drawRound(ps);
+  while (view(host).phase !== 'reveal') await drawRound(ps);
   await until(() => db._rows('nine_grid_photos').filter(r => r.played_at).length === 1, 'marked played');
 
   const del = key => fetch(`${api}/photos/${a.item.id}`, { method: 'DELETE', headers: { 'x-gallery-key': key } });
@@ -244,7 +238,7 @@ test('照片管理：要密碼；可以列出全部並刪除', async () => {
   assert.equal(db.files.size, 0, '檔案一起刪');
 });
 
-test('資料庫壞掉或沒反應時照樣開局，改用文字題目', async () => {
+test('資料庫壞掉或沒反應時照樣開局，改用內建圖片', async () => {
   const ps = await makeRoom('NG0005', ['a5', 'b5', 'c5']);
   ps.forEach(p => p.act('gallery', { galleryKey: KEY(p.name) }));
   const { from } = db;
@@ -256,7 +250,7 @@ test('資料庫壞掉或沒反應時照樣開局，改用文字題目', async ()
   for (const select of Object.values(broken)) {
     db.from = name => (name === 'nine_grid_photos' ? { select } : from(name));
     try { await start(ps); } finally { db.from = from; }
-    assert.ok(ps[0].last('ng:board').topics.every(t => t.type === 'word'));
+    assert.ok(ps[0].last('ng:board').topics.every(t => t.type === 'sample'));
     ps[0].act('restart');
     await phase(ps, 'waiting');
   }

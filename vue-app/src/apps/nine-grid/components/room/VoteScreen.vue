@@ -59,9 +59,8 @@ const allDone = computed(() => AWARDS.every(a => votes.value[a.id]))
 
 // 不能投的原因；可以投就是空字串
 function blocked(id) {
-    if (!props.view.authors[id]) return '沒有人畫' // 切片畫到一半離開的人
-    if (props.view.authors[id] === props.myId) return '你畫的'
-    return award.value.outerOnly && id === 'C' ? '只選外圍' : ''
+    if (!props.view.authors[id]) return '沒有人畫' // 補中間時離開的人
+    return props.view.authors[id] === props.myId ? '你畫的' : ''
 }
 
 function cast(id) {

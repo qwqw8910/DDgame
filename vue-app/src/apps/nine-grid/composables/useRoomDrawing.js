@@ -1,7 +1,8 @@
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, shallowRef, computed, watch } from 'vue'
 import { useDrawing } from './useDrawing.js'
 import { createDraft } from '../engine/draft.js'
-import { visibleStrips } from '../engine/strips.js'
+import { photoSheet } from '../engine/photo.js'
+import { stripsAround } from '../engine/strips.js'
 import { STRIP_BASE } from '../data/constants.js'
 import { layoutOf } from '../data/layouts.js'
 
@@ -9,7 +10,7 @@ const RESEND_MS = 3000
 const MAX_SENDS = 4
 const draft = createDraft('nine-grid-room')
 
-// 多人房裡輪到自己畫的那一格：看殘邊 3 秒 → 畫 → 按「畫好了」或時間到就送出
+// 多人房裡輪到自己畫的那一格：看線索 3 秒 → 畫 → 按「畫好了」或時間到就送出
 export function useRoomDrawing({ game, myId, clock }) {
   const { state, roomState, pictures } = game
   const drawing = reactive(useDrawing({ onChange: () => { if (key.value) draft.save({ key: key.value, steps: drawing.steps }) } }))
@@ -48,6 +49,15 @@ export function useRoomDrawing({ game, myId, clock }) {
   watch([key, active, looking], () => {
     if (active.value && !looking.value && !drawing.enabled) drawing.start()
   }, { immediate: true })
+  // 外圍的線索：原圖正中央；照片可能還在下載，好了再補上
+  const clue = shallowRef(null)
+  const source = computed(() => (task.value && task.value.cell !== 'C' ? pictures.topics.value[task.value.image]?.src ?? '' : ''))
+  watch([source, () => layout.value.key], async ([src]) => {
+    clue.value = null
+    if (!src) return
+    const sheet = await photoSheet(src, layout.value.byId.C.frame).catch(() => null)
+    if (sheet && source.value === src) clue.value = { sheet }
+  }, { immediate: true })
   watch(received, (yes) => { if (yes) draft.clear() })
 
   watch(clock.serverNow, () => {
@@ -62,9 +72,7 @@ export function useRoomDrawing({ game, myId, clock }) {
     drawing, task, layout, active, looking, submit,
     secondsLeft: computed(() => Math.ceil(leftMs.value / 1000)),
     left: computed(() => leftMs.value / Math.max(1, (view.value?.endsAt ?? 0) - (view.value?.lookEndsAt ?? 0))),
-    topic: computed(() => (task.value?.cell === 'C' ? pictures.topics.value[task.value.image] ?? null : null)),
-    strips: computed(() => (task.value ? visibleStrips(layout.value, task.value.cell, pictures.cells, STRIP_BASE) : [])),
-    clue: computed(() => (task.value?.cell === 'C' ? null : pictures.cells.C ?? null)), // 切片看得到的中心
-    hint: computed(() => (task.value ? view.value.hints[task.value.cell] ?? null : null)), // 別人寫的說明
+    clue,
+    strips: computed(() => (task.value?.cell === 'C' ? stripsAround(layout.value, pictures.cells, STRIP_BASE) : [])),
   }
 }

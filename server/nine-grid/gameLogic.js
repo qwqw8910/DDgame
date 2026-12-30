@@ -4,7 +4,6 @@
 module.exports = {
   ...require('../lib/gameError'),
   ...require('./logic/phases'),
-  ...require('./logic/notes'),
   ...require('./logic/view'),
   ...require('./logic/votes'),
 };
