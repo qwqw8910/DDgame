@@ -63,6 +63,8 @@ function getOrCreate(key) {
   return value
 }
 
+// 給其他需要「這台裝置一把固定隨機鑰匙」的功能用（例：九宮格的照片圖庫）
+export const getOrCreateKey = getOrCreate
 export const getOrCreatePlayerId = () => getOrCreate(PLAYER_ID_KEY)
 export const getOrCreatePlayerSecret = () => getOrCreate(PLAYER_SECRET_KEY)
 

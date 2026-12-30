@@ -61,6 +61,7 @@ npm run dev:web                   # 只啟動前端  http://localhost:5173
 | 月夜村莊 | `/werewolf` | `server/werewolf/`（純邏輯在 `gameLogic.js`） | [規格](docs/werewolf-spec.md) |
 | 甜點守衛戰 | `/gem-td` | `server/gem-td/`（數值在 `config.js`，含平衡模擬） | [規格](docs/gem-td-spec.md)、[擺盤模式規格](docs/gem-td-plates-spec.md)、[美術計畫](docs/gem-td-art-plan.md) |
 | 同詞相遇 | `/same-word` | `server/same-word/` | [規格](docs/same-word-spec.md)、[UI／素材／動畫](docs/same-word-ui-assets-animation.md)、[生圖提示詞](docs/same-word-image-prompts.md) |
+| 九宮格失控修復（暫名） | `/nine-grid` | `server/nine-grid/`（照片存 Supabase Storage） | [規格](docs/nine-grid-spec.md) |
 | 點格棋 | `/dots-boxes` | `server/dots-boxes/` | [規格](docs/dots-boxes-spec.md) |
 | 步步為營 | `/quoridor` | `server/quoridor/`（純邏輯在 `gameLogic.js`） | [規格](docs/quoridor-spec.md) |
 | 分帳 | `/split-bill` | `server/split-bill/`（Supabase 持久化） | [規格](docs/ideas/split-bill-spec.md) |

@@ -1,0 +1,16 @@
+{
+  "minPlayers": 3,
+  "maxPlayers": 8,
+  "unit": 1024,
+  "overflow": 102,
+  "stripBase": 0.15,
+  "noteChars": 15,
+  "limits": { "ops": 500, "fills": 100, "bytes": 30720, "pathChars": 2000 },
+  "revealMs": { "full": 10000, "replay": 20000, "compare": 15000 },
+  "photo": { "perOwner": 30, "pageSize": 30, "maxBytes": 153600 },
+  "awards": [
+    { "id": "evil", "title": "萬惡之源", "desc": "帶歪全場的人", "outerOnly": true },
+    { "id": "saver", "title": "強行圓場王", "desc": "接得離譜又合理的人" },
+    { "id": "ai", "title": "AI 幻覺獎", "desc": "看不懂在畫什麼的人" }
+  ]
+}

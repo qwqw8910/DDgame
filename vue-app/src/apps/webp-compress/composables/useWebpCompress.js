@@ -1,6 +1,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { FORMATS, PRESETS, DEFAULT_PRESET, JPEG_BACKGROUNDS } from '../data/presets.js'
 import { buildZip } from '../utils/zip.js'
+import { createCompressWorker } from '@/shared/workers/createCompressWorker.js'
 
 const SETTINGS_KEY = 'webp-compress-settings'
 const POOL_SIZE = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
@@ -42,7 +43,7 @@ export function useWebpCompress() {
   const pool = []
   function ensurePool() {
     while (pool.length < POOL_SIZE) {
-      pool.push({ worker: new Worker(new URL('../workers/compress.worker.js', import.meta.url), { type: 'module' }), busy: false })
+      pool.push({ worker: createCompressWorker(), busy: false })
     }
   }
 

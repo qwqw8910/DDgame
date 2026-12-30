@@ -1,0 +1,118 @@
+/* 九宮格失控修復 — 修圖工作室主題：黃色洞洞板、深色工作台、藍色操作。
+   由 useNineGridTheme 在 <html> 設 data-app="nine-grid"，離開頁面即還原。 */
+@reference "../../../assets/main.css";
+
+html[data-app="nine-grid"] {
+  --color-canvas: #ffffff;
+  --color-raised: #ffffff;
+  --color-fill: #f1f2f6;
+  --color-hairline: #d9dce4;
+  --color-ink: #17181c;
+  --color-ink-muted: #555a68;      /* 6.9:1 on white */
+  --color-brand: #2354f0;          /* 白字 5.9:1 */
+  --color-brand-ink: #2354f0;
+  --color-on-brand: #ffffff;
+  --color-brand-soft: #e6ecff;
+  --color-danger-ink: #b3261e;
+  --ng-peg: #ffcb30;
+  --ng-hole: #d9a51c;
+  --ng-bench: #24272f;
+  --ng-steel: #dfe2e8;
+  --ng-alarm: #d92d20;
+  overscroll-behavior: none;
+}
+
+/* 直接放在黃底上的共用元件（房間入口、大廳）：底色換成黃色，次要文字加深 */
+html[data-app="nine-grid"] .ng-yellow {
+  --color-canvas: var(--ng-peg);
+  --color-ink-muted: #45474f;
+  --color-ink-faint: #55575f;
+}
+
+@layer components {
+  .ng-btn, .ng-btn-icon, .ng-btn-primary, .ng-btn-bench {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-hairline bg-raised px-4 text-base font-bold text-ink no-underline transition-[background-color,scale,opacity] duration-150 ease-soft hover:bg-fill active:scale-95 disabled:cursor-default disabled:opacity-40 disabled:active:scale-100 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none;
+  }
+  .ng-btn-icon { @apply size-11 flex-none px-0; }
+  .ng-btn-primary {
+    @apply min-h-13 rounded-2xl border-0 bg-brand px-6 text-lg text-on-brand hover:bg-brand hover:opacity-90;
+  }
+  /* 工作台上的黃色大按鈕 */
+  .ng-btn-bench {
+    @apply min-h-12 flex-none border-0 px-5 text-lg focus-visible:outline-white;
+    background: var(--ng-peg);
+  }
+  .ng-btn-bench:hover { background: #ffd85c; }
+
+  /* 分段切換；選中用 aria-pressed */
+  .ng-seg { @apply flex gap-1 rounded-2xl bg-fill p-1; }
+  .ng-seg > button {
+    @apply flex min-h-11 min-w-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-transparent px-3 text-base font-bold text-ink transition-colors duration-150 hover:bg-hairline aria-pressed:bg-brand aria-pressed:text-on-brand focus-visible:outline-3 focus-visible:outline-brand motion-reduce:transition-none;
+  }
+
+  .ng-pegboard {
+    background: radial-gradient(circle, var(--ng-hole) 2.5px, transparent 3px) center / 28px 28px var(--ng-peg);
+  }
+}
+
+/* 工作台名牌：兩側各鎖一顆螺絲 */
+.ng-plate {
+  position: relative;
+  min-width: 0;
+  padding: 6px 26px;
+  border-radius: 10px;
+  background: var(--ng-steel);
+  color: #17181c;
+}
+.ng-plate::before,
+.ng-plate::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b919e;
+}
+.ng-plate::before { left: 9px; }
+.ng-plate::after { right: 9px; }
+
+/* 共用頒獎視窗的按鈕換成這款的顏色 */
+html[data-app="nine-grid"] :is(.btn-primary, .btn-secondary) {
+  min-height: 52px;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  box-shadow: none;
+}
+html[data-app="nine-grid"] .btn-primary::before { content: none; }
+html[data-app="nine-grid"] .btn-secondary { background: var(--color-raised); color: var(--color-ink); }
+
+/* 看圖的畫面（等待、揭曉、投票、得獎）：由上往下；手機橫放時高度不夠，操作移到右側 */
+.ng-review { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.ng-review-side { display: flex; flex-direction: column; flex: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .ng-review { flex-direction: row; }
+  .ng-review-side { width: 20rem; justify-content: flex-end; background: var(--ng-bench); }
+}
+
+/* 作畫畫面：直立由上往下，橫放與電腦把工具移到右側；整頁不捲動 */
+.ng-draw {
+  display: grid;
+  touch-action: manipulation; /* 連按復原不會變成放大畫面 */
+  user-select: none;
+  -webkit-user-select: none;
+  grid-template: 'header' auto 'stage' minmax(0, 1fr) 'bench' auto 'tools' auto / minmax(0, 1fr);
+}
+/* 比 side 多收高度很矮的小手機（568×320）：工具留在下面的話，畫布會被擠到不見 */
+@media (orientation: landscape) and (min-width: 640px), (orientation: landscape) and (max-height: 480px) {
+  .ng-draw {
+    grid-template: 'stage header' auto 'stage tools' minmax(0, 1fr) 'bench tools' auto / minmax(0, 1fr) 20rem;
+  }
+}
+@media (orientation: landscape) and (max-width: 639px) {
+  .ng-draw { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .ng-draw .ng-plate { padding-inline: 8px; }
+  .ng-draw .ng-plate::before, .ng-draw .ng-plate::after { content: none; }
+}
