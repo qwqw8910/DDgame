@@ -2,7 +2,7 @@
 
 // ================================================================
 //  房間裡的照片：誰帶了哪些照片進來、房主挑照片、開局時決定題目
-//  只用「目前在房裡的玩家」上傳的照片，陌生人看不到彼此的照片。
+//  隨機抽只用「目前在房裡的玩家」上傳的；房主自己挑時，可以挑伺服器上所有人上傳的。
 // ================================================================
 
 const { shuffle } = require('../lib/shuffle');
@@ -29,7 +29,10 @@ function drawRandom(photos, n, rng = Math.random) {
 }
 
 // 內建的公有領域名畫；圖檔在 vue-app/public/nine-grid/
-const drawSamples = (n, rng) => shuffle(samples, rng).slice(0, n).map(({ id }) => ({ type: 'sample', id }));
+const isSample = id => samples.some(s => s.id === id);
+const samplesIn = ids => ids.filter(isSample).map(id => ({ type: 'sample', id }));
+// 隨機抽 n 張內建圖片，跳過 used 裡已經有的
+const drawSamples = (n, used = []) => samplesIn(shuffle(samples.map(s => s.id))).filter(s => !used.some(t => t.id === s.id)).slice(0, n);
 
 function createGallery(kit, store) {
   // 圖庫 → 暱稱；同一個人開兩個分頁只算一次
@@ -41,31 +44,37 @@ function createGallery(kit, store) {
     return owners;
   }
 
-  // 房主的照片清單，新的在前；before = 接著載入更舊的
-  async function page(roomId, { before }) {
+  // 房主的照片清單，新的在前；scope = 'server' 是所有人上傳的，其他是房內玩家的；before = 接著載入更舊的
+  async function page(roomId, { scope, before }) {
     const owners = ownersIn(roomId);
     const older = timeOf(before);
-    const rows = owners.size ? await store.list({ owners: [...owners.keys()], before: older }) : [];
+    const everyone = scope === 'server';
+    const rows = everyone || owners.size ? await store.list({ owners: everyone ? undefined : [...owners.keys()], before: older }) : [];
     const urls = await store.signed(rows, 'thumb_path');
     return {
+      scope: everyone ? 'server' : 'room',
       mode: older ? 'older' : 'first',
       more: rows.length === LIMITS.pageSize,
       items: rows.map((r, i) => ({ id: r.id, thumb: urls[i], owner: owners.get(r.owner_id), at: r.created_at, played: !!r.played_at })),
     };
   }
 
-  // 開局的題目：房主挑的 → 隨機補（自己挑的模式也補）→ 不夠的由呼叫端補內建圖片
-  async function pickPhotos(roomId, { mode, photoIds }, n) {
+  // 開局的題目：房主挑的 → 從房內玩家的照片隨機補（自己挑的模式也補）→ 不夠的由呼叫端補內建圖片
+  async function pickTopics(roomId, { mode, photoIds }, n) {
     const owners = ownersIn(roomId);
-    if (!owners.size) return [];
-    const chosen = mode === 'pick' ? (await store.byIds(photoIds)).filter(p => owners.has(p.owner_id)) : [];
-    const picked = shuffle(chosen).slice(0, n);
-    if (picked.length < n) {
+    const wanted = mode === 'pick' ? photoIds : [];
+    const found = await store.byIds(wanted.filter(id => !isSample(id)));
+    const chosen = shuffle([...samplesIn(wanted), ...found]).slice(0, n);
+    const photos = chosen.filter(t => t.type !== 'sample');
+    if (chosen.length < n && owners.size) {
       const all = await store.list({ owners: [...owners.keys()], limit: maxPlayers * LIMITS.perOwner });
-      picked.push(...drawRandom(all.filter(p => !picked.some(q => q.id === p.id)), n - picked.length));
+      photos.push(...drawRandom(all.filter(p => !photos.some(q => q.id === p.id)), n - chosen.length));
     }
-    const urls = await store.signed(picked, 'path');
-    return picked.map((p, i) => ({ type: 'photo', photoId: p.id, url: urls[i], owner: owners.get(p.owner_id) }));
+    const urls = await store.signed(photos, 'path');
+    return [
+      ...photos.map((p, i) => ({ type: 'photo', photoId: p.id, url: urls[i], owner: owners.get(p.owner_id) })),
+      ...chosen.filter(t => t.type === 'sample'),
+    ];
   }
 
   // 有人剛上傳：告訴他所在房間的房主
@@ -78,9 +87,9 @@ function createGallery(kit, store) {
   }
 
   return {
-    page, pickPhotos, announce,
+    page, pickTopics, announce,
     remember(socket, key) { socket.data.ngOwner = ownerIdOf(key); },
   };
 }
 
-module.exports = { createGallery, drawRandom, drawSamples };
+module.exports = { createGallery, drawRandom, drawSamples, isSample, samplesIn };

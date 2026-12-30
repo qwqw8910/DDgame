@@ -1,9 +1,9 @@
 import { ref, shallowRef, shallowReactive } from 'vue'
-import { SAMPLES } from '../data/constants.js'
+import { SAMPLES, sampleSrc } from '../data/constants.js'
 import { layoutOf } from '../data/layouts.js'
 import { createSheet, renderOps, maskOf } from './render.js'
 
-const sampleTopic = ({ id, title }) => ({ src: `${import.meta.env.BASE_URL}nine-grid/${id}.webp`, credit: title })
+const sampleTopic = ({ id, title }) => ({ src: sampleSrc(id), credit: title })
 
 // 這一場的題目與每一塊的筆跡。伺服器每一塊只送一次，所以要全部留著；
 // 重畫好的大圖一塊約 1.5 MB，只留目前這一張圖的。

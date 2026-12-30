@@ -17,7 +17,7 @@ const client = createGameClient({
   syncOnResume: true,
   extraState: {
     clock: 0, // 伺服器時間 − 本機時間
-    photos: { status: 'idle', items: [], more: false, stale: false }, // 房主挑照片；stale = 有人又上傳了
+    photos: { scope: 'room', status: 'idle', items: [], more: false, stale: false }, // 房主挑照片；scope = room 房內／server 全部；stale = 房裡有人又上傳了
   },
   applyView(view, store) {
     if (view.now) store.clock = view.now - Date.now()
@@ -28,7 +28,8 @@ const client = createGameClient({
     socket.on('ng:board', pictures.setBoard)
     socket.on('ng:cells', pictures.addCells)
     socket.on('ng:photo-added', () => { store.photos.stale = true })
-    socket.on('ng:photos', ({ mode, items, more }) => {
+    socket.on('ng:photos', ({ scope = 'room', mode, items, more }) => {
+      if (scope !== store.photos.scope) return // 已經切到另一頁了
       if (mode === 'error') { store.photos.status = 'error'; return }
       const list = mode === 'older' ? [...store.photos.items, ...items] : items
       Object.assign(store.photos, { status: 'ready', items: list, more })
@@ -40,7 +41,7 @@ const client = createGameClient({
   }),
   onReset(store) {
     pictures.reset()
-    Object.assign(store.photos, { status: 'idle', items: [], more: false, stale: false })
+    Object.assign(store.photos, { scope: 'room', status: 'idle', items: [], more: false, stale: false })
   },
 })
 
@@ -51,10 +52,11 @@ export function useNineGrid() {
     pictures,
     // 補拿缺的題目與筆跡
     load:       (what) => emit('load', what),
-    loadPhotos: (before) => {
+    loadPhotos: (scope, before) => {
+      if (scope !== store.photos.scope) Object.assign(store.photos, { scope, items: [], more: false })
       store.photos.status = 'loading'
-      if (!before) store.photos.stale = false
-      emit('photos', before ? { before } : {})
+      if (!before && scope === 'room') store.photos.stale = false
+      emit('photos', before ? { scope, before } : { scope })
     },
     setOptions: (options) => emit('set-options', options),
     start:      () => emit('start'),
