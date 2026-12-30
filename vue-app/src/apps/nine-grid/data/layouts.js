@@ -1,9 +1,9 @@
 // 一張圖怎麼切，代號由伺服器給：'g' = 九宮格，'m片數-線索%-角度' = 切片。
-// 兩種都是外圍照著原圖正中央的一部分往外畫，正中央（C）最後才補。
+// 兩種都是外圍照著旁邊露出來的原圖接著畫，正中央（C）最後才補。
 // 每一塊 piece：
 //   frame    在整張圖上的正方形範圍（整張圖邊長 = 1），也是作畫時那張紙的範圍
 //   outline  要畫的形狀；label 放名字的位置；pen 畫筆粗細的倍率（紙越大要越細，拼起來才一樣粗）
-//   clip、clue、seam、contains  外圍才有：拼圖時的裁切、看得到的原圖、線索的框、點在不在範圍裡
+//   clip、clue、seam、contains  外圍才有：拼圖時的裁切、看得到的原圖、和原圖的交界、點在不在範圍裡
 
 import { sliceShape } from './slices.js'
 import { SLICE_PERCENT } from './constants.js'
@@ -16,35 +16,35 @@ const centerPiece = size => {
 }
 
 // ── 九宮格 ──
-// 正中央那格再切 3×3（1～8 繞著中心），外圍 8 格各看靠自己那側的 3 小塊。
-//   1 2 3    上 = 1 2 3 一整排；左上 = 1 2 4 的 L 形；其他方向照轉
-//   4   5
-//   6 7 8    紙的範圍 = 自己那格＋線索：上下左右是整張圖的 4/9，角落是 5/9
+// 外圍 8 格的紙都是整張圖的 2/3 寬：自己那格占 1/4，其餘 3/4 都看得到原圖，正中央整格都在裡面。
+//   左上 = 左上 2×2 格；上 = 靠上置中，左右鄰居各露一半；其他方向照轉
 const CELL = 1 / 3
-const TILE = 1 / 9
+const PAPER = 2 / 3
 const GROW = 0.002 // 拼起來時每格多露一點點，接縫才不會透出白線
 
-// 角落從碰到自己那格的點往兩邊各走 2 小塊；上下左右是整排
-function clueOf(row, col) {
-  const [ox, oy] = [col, row].map(i => (i === 2 ? 2 / 3 : 1 / 3))
-  const [sx, sy] = [col, row].map(i => (i === 2 ? -TILE : TILE))
-  const w = col === 1 ? 3 : 1, h = row === 1 ? 3 : 1
-  const shape = row !== 1 && col !== 1
-    ? [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]]
-    : [[0, 0], [w, 0], [w, h], [0, h]]
-  return shape.map(([x, y]) => [ox + x * sx, oy + y * sy])
+// 紙的範圍扣掉自己那格：沿著紙邊走一圈，碰到自己那格就繞進去（角落是 L 形，上下左右是 ㄇ 形）
+function clueOf(frame, cell) {
+  const inside = ([x, y]) => x > cell.x - 1e-9 && x < cell.x + cell.size + 1e-9 && y > cell.y - 1e-9 && y < cell.y + cell.size + 1e-9
+  const paper = square(frame), own = square(cell)
+  const corner = paper.findIndex(inside)
+  if (corner >= 0) { // 自己那格在紙的角落：用它對面的角代替紙的那個角
+    const [prev, next, across] = [3, 1, 2].map(i => own[(corner + i) % 4])
+    return [...paper.slice(0, corner), prev, across, next, ...paper.slice(corner + 1)]
+  }
+  // 自己那格貼著紙的某一邊：在那一邊的中間挖進去
+  const edge = [0, 1, 2, 3].find(i => [own[i], own[(i + 1) % 4]].every(([x, y]) => (i % 2 ? Math.abs(x - paper[i][0]) : Math.abs(y - paper[i][1])) < 1e-9))
+  return [...paper.slice(0, edge + 1), own[edge], own[(edge + 3) % 4], own[(edge + 2) % 4], own[(edge + 1) % 4], ...paper.slice(edge + 1)]
 }
 function gridCell(id, row, col, name) {
   const x0 = col * CELL, y0 = row * CELL
-  const paper = CELL + TILE * (row !== 1 && col !== 1 ? 2 : 1)
-  const start = i => [0, (1 - paper) / 2, 1 - paper][i]
-  const clue = clueOf(row, col)
+  const start = i => [0, (1 - PAPER) / 2, 1 - PAPER][i]
+  const frame = { x: start(col), y: start(row), size: PAPER }
+  const outline = square({ x: x0, y: y0, size: CELL })
   return {
-    id, name, clue, pen: PEN_FRAME / paper,
-    frame: { x: start(col), y: start(row), size: paper },
-    outline: square({ x: x0, y: y0, size: CELL }),
+    id, name, frame, outline, pen: PEN_FRAME / PAPER,
+    clue: clueOf(frame, { x: x0, y: y0, size: CELL }),
     clip: square({ x: x0 - GROW, y: y0 - GROW, size: CELL + GROW * 2 }),
-    seam: [...clue, clue[0]],
+    seam: [...outline, outline[0]],
     label: [x0 + CELL / 2, y0 + CELL / 2],
     contains: (x, y, slack = 0) => x >= x0 - slack && x <= x0 + CELL + slack && y >= y0 - slack && y <= y0 + CELL + slack,
   }

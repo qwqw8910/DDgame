@@ -5,7 +5,7 @@
             <MiniBoard :layout="layout" :done="done" :current="current" class="w-28" />
             <div>
                 <h1 class="m-0 font-display text-[32px] leading-tight font-normal">{{ resumed ? '接著畫' : '下一塊' }}：{{ layout.byId[current].name }}</h1>
-                <p class="mt-2 mb-0 text-base leading-relaxed text-balance">{{ current === 'C' ? '原圖拿掉了。只看四周的邊，把中間補起來。' : '只看得到原圖正中央的一小塊，接著往外畫完這一塊。' }}</p>
+                <p class="mt-2 mb-0 text-base leading-relaxed text-balance">{{ current === 'C' ? '原圖拿掉了。只看四周的邊，把中間補起來。' : layout.grid ? '這一格是空白的，照著旁邊的原圖把它畫完。' : '只看得到原圖正中央的一小塊，接著往外畫完這一塊。' }}</p>
             </div>
             <button type="button" class="ng-btn-primary w-full" @click="$emit('ready')">換我了</button>
         </section>

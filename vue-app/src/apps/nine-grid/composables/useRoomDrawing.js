@@ -1,7 +1,7 @@
-import { ref, reactive, shallowRef, computed, watch } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import { useClue } from './useClue.js'
 import { useDrawing } from './useDrawing.js'
 import { createDraft } from '../engine/draft.js'
-import { photoSheet } from '../engine/photo.js'
 import { stripsAround } from '../engine/strips.js'
 import { STRIP_BASE } from '../data/constants.js'
 import { layoutOf } from '../data/layouts.js'
@@ -49,15 +49,7 @@ export function useRoomDrawing({ game, myId, clock }) {
   watch([key, active, looking], () => {
     if (active.value && !looking.value && !drawing.enabled) drawing.start()
   }, { immediate: true })
-  // 外圍的線索：原圖正中央；照片可能還在下載，好了再補上
-  const clue = shallowRef(null)
-  const source = computed(() => (task.value && task.value.cell !== 'C' ? pictures.topics.value[task.value.image]?.src ?? '' : ''))
-  watch([source, () => layout.value.key], async ([src]) => {
-    clue.value = null
-    if (!src) return
-    const sheet = await photoSheet(src, layout.value.byId.C.frame).catch(() => null)
-    if (sheet && source.value === src) clue.value = { sheet }
-  }, { immediate: true })
+  const clue = useClue(() => (task.value ? { src: pictures.topics.value[task.value.image]?.src, piece: layout.value.byId[task.value.cell] } : {}))
   watch(received, (yes) => { if (yes) draft.clear() })
 
   watch(clock.serverNow, () => {
