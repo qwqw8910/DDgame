@@ -48,7 +48,7 @@ jobs:
           - group: gem-td
             files: gem-td
           - group: party
-            files: same-word werewolf mountain-lodge
+            files: same-word werewolf mountain-lodge nine-grid
           - group: room
             files: room room-join switch-game rename restart-games restart-events restart-room socket-guard game-namespace
           - group: others

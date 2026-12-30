@@ -71,10 +71,11 @@ vue-app/src/
 │   ├── dots-boxes/                ← App: 點格棋（後端：server/dots-boxes/；規格 docs/dots-boxes-spec.md）
 │   ├── quoridor/                  ← App: 步步為營（後端：server/quoridor/；規格 docs/quoridor-spec.md）
 │   ├── same-word/                 ← App: 同詞相遇（後端：server/same-word/；規格 docs/same-word-spec.md）
+│   ├── nine-grid/                 ← App: 九宮格失控修復（後端：server/nine-grid/，照片存 Supabase Storage；規格 docs/nine-grid-spec.md）
 │   ├── split-bill/                ← App: 分帳（後端：server/split-bill/，資料存 Supabase；規格 docs/ideas/split-bill-spec.md）
 │   ├── script-murder/             ← App: 劇本殺（檔案地圖 docs/script-murder/code-map.md；後端：server/script-murder/，劇本只在後端；素材 public/script-murder/<劇本>/；規格 docs/script-murder-spec.md）
 │   ├── gravity-run/               ← App: 重力跑者（單人無盡＋同機 2～4 人，全離線；模擬核心 server/gravity-run/sim 以 @gr-sim 讀取；規格 docs/gravity-run-spec.md）
-│   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
+│   ├── webp-compress/             ← App: 圖片壓縮（WebP/JPEG/PNG；純前端；@jsquash 編碼器跑在 shared/workers/ 的 Worker；manifest file_handlers 讓 PWA 可「開啟檔案」，由 main.js 的 registerFileHandler 接手）
 │   │
 │   └── [未來新 App slug]/          ← 遵循相同結構
 │       ├── manifest.js
@@ -85,7 +86,8 @@ vue-app/src/
 │
 ├── shared/                        ← 跨 App 共用邏輯（被 2 個以上 App 使用才放這裡）
 │   ├── api/config.js              ← 後端 URL 等共用設定（讀 VITE_* 環境變數）
-│   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫管理共用
+│   ├── api/adminClient.js         ← 管理 API 請求（x-admin-password），題庫與照片管理共用
+│   ├── workers/                   ← 圖片壓縮 Worker（裁切、縮圖、WebP/JPEG/PNG），圖片壓縮與九宮格共用
 │   ├── data/shareLink.js          ← 要貼給別人的連結一律用這個產生（貼到 LINE、Discord 才有遊戲名稱與封面）
 │   ├── data/identity.js           ← localStorage 的玩家 id、secret（證明身分用，不能顯示或放進網址）、暱稱；瀏覽器禁止儲存時改記在記憶體
 │   ├── data/portalCovers.js       ← 各 App 的封面圖（首頁卡片、換遊戲選單共用）
@@ -280,13 +282,14 @@ server/
 ├── dots-boxes/            ← 點格棋（index.js、gameLogic.js；接共用框架的最小範例）
 ├── quoridor/              ← 步步為營（index.js、gameLogic.js）
 ├── same-word/             ← 同詞相遇（index.js；gameLogic.js 彙整 logic/ 的規則；prompts.js、relayThemes.js = 題庫）
+├── nine-grid/             ← 九宮格失控修復（index.js；gameLogic.js 彙整 logic/ 的規則；gallery.js、photos.js、routes.js、admin.js = 玩家上傳的照片）
 ├── script-murder/         ← 劇本殺（index.js、view.js = 每人視圖、bots.js = 電腦玩家、engine/ = 流程引擎、scripts/<劇本>/ = 劇本內容）
 ├── split-bill/            ← 分帳（index.js、logic.js = 金額運算、store.js = 資料存取；資料以 DB 為準，不用 gameNamespace）
 ├── gravity-run/sim/       ← 重力跑者確定性模擬核心（純 ESM .mjs、零依賴，前端以 Vite alias @gr-sim 共用；目前只有前端使用，M2 起後端驗證）
 ├── tests/                 ← 所有後端測試（不放在模組資料夾內）；規則見 tests/README.md
 │   ├── unit/<模組>/        ← 純函式單元測試，例如 unit/gem-td/gameLogic.test.js
 │   ├── integration/       ← socket 整合測試，一個模組一個檔，例如 integration/gem-td.test.js
-│   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；socketRoom.js = 開 server 與記錄事件的 client；restart.js = 重啟伺服器）
+│   ├── helpers/           ← 測試共用工具（mockDb.js、tableDb.js = 記憶體假 DB；photoDb.js = 再加假 Storage；socketRoom.js = 開 server 與記錄事件的 client；restart.js = 重啟伺服器）
 │   └── manual/            ← 需要真 server／Supabase 的手動腳本，npm test 不會跑
 ├── sql/                   ← 需要手動在 Supabase 執行的 SQL
 ├── package.json
@@ -312,6 +315,7 @@ VITE_SOCKET_URL=http://localhost:3000
 ```
 
 - 前端**不直接連 Supabase**：所有讀寫都經過後端（service_role key 只存在 server 的環境變數）
+  - 例外：圖片可以用後端簽的短效網址直接下載（例：九宮格的照片），不占 Render 的流量；前端仍然不能有任何金鑰
 
 - `.env` 已在 `.gitignore` 中，commit 時只帶 `.env.example`
 - 新增環境變數時，同步更新 `.env.example`
@@ -336,6 +340,7 @@ VITE_SOCKET_URL=http://localhost:3000
 | `werewolf` | 月夜村莊（狼人殺） | 🟡 beta | `/werewolf`, `/werewolf/room` |
 | `gem-td` | 甜點守衛戰 | 🟢 live | `/gem-td`, `/gem-td/room`, `/gem-td/plates` |
 | `same-word` | 同詞相遇 | 🟢 live | `/same-word`, `/same-word/room` |
+| `nine-grid` | 九宮格失控修復（暫名） | 🟡 beta | `/nine-grid`, `/nine-grid/room`, `/nine-grid/try`（單機試畫） |
 | `dots-boxes` | 點格棋 | 🟢 live | `/dots-boxes`, `/dots-boxes/room` |
 | `quoridor` | 步步為營 | 🟡 beta | `/quoridor`, `/quoridor/room` |
 | `script-murder` | 劇本殺 | 🟡 beta | `/script-murder`, `/script-murder/room` |

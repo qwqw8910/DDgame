@@ -96,6 +96,9 @@ const GAMES = [
     } },
   { name: '分帳',           dir: './split-bill' },
   { name: '劇本殺',         dir: './script-murder' },
+  { name: '九宮格失控修復', dir: './nine-grid', routes(app, ns) {
+      app.use('/api/nine-grid', require('./nine-grid/routes').createRouter(ns.store, { onAdded: ns.onPhotoAdded }));
+    } },
 ];
 
 for (const game of GAMES) {
