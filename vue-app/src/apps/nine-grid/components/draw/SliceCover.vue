@@ -18,8 +18,7 @@ import { CELL_PX, drawPiece } from '../../engine/render.js'
 
 const props = defineProps({
     piece: { type: Object, required: true },
-    center: { type: Object, required: true },  // 中心那一塊的版面資料
-    clue: { type: Object, default: null },     // 原圖正中央 { sheet }；還沒載好就是 null
+    clue: { type: Object, default: null },     // 和這張紙同範圍的原圖 { sheet }；還沒載好就是 null
 })
 
 const x = computed(() => props.piece.frame.x)
@@ -37,6 +36,6 @@ watchEffect(() => {
     ctx.clearRect(0, 0, CELL_PX, CELL_PX)
     if (!props.clue) return
     ctx.translate(-x.value * whole, -y.value * whole)
-    drawPiece(ctx, props.clue.sheet, props.center, whole, props.piece.clue)
+    drawPiece(ctx, props.clue.sheet, props.piece, whole, props.piece.clue)
 })
 </script>

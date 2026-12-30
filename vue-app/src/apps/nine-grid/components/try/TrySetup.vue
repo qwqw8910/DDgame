@@ -6,7 +6,7 @@
                 <MiniBoard :layout="layout" current="C" class="w-28 flex-none side:w-[min(100%,36dvh)]" />
                 <div>
                     <h1 class="m-0 font-display text-[28px] leading-tight font-normal">九宮格<br>失控修復</h1>
-                    <p class="mt-2 mb-0 text-base leading-relaxed">{{ settings.mode === 'grid' ? '外圍 8 格各照著原圖中間靠自己那側往外畫' : `外圈照著原圖正中央的 ${settings.percent}% 往外畫` }}，最後把中間拿掉，只看四周補回來。</p>
+                    <p class="mt-2 mb-0 text-base leading-relaxed">{{ settings.mode === 'grid' ? '外圍 8 格各自空著，照著旁邊的原圖接著畫' : `外圈照著原圖正中央的 ${settings.percent}% 往外畫` }}，最後把中間拿掉，只看四周補回來。</p>
                 </div>
             </div>
 

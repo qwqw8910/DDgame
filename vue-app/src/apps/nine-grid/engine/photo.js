@@ -16,7 +16,7 @@ export async function loadSquarePhoto(file) {
   return canvas.toDataURL('image/jpeg', 0.8)
 }
 
-// 原圖在 frame 範圍裡的那一塊，畫成和筆跡一樣大的紙，切片的人拿它當線索
+// 原圖在 frame 範圍裡的那一塊，畫成和筆跡一樣大的紙，畫外圍的人拿它當線索
 export async function photoSheet(src, frame) {
   const img = new Image()
   img.src = src

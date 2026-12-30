@@ -5,7 +5,7 @@
             :seconds-left="secondsLeft" :left="left" :leave-label="leaveLabel" @leave="$emit('leave')" />
         <DrawStage class="min-w-0 [grid-area:stage]" :drawing="drawing" :strips="strips">
             <template #over>
-                <SliceCover v-if="cell.clue" :piece="cell" :center="layout.byId.C" :clue="clue" />
+                <SliceCover v-if="cell.clue" :piece="cell" :clue="clue" />
                 <LookOverlay v-if="looking" :piece="cell" :seconds="secondsLeft" />
             </template>
         </DrawStage>
