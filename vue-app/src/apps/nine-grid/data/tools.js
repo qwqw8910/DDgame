@@ -1,3 +1,8 @@
+// 工具的順序就是快捷鍵：數字鍵 1、2、3、4
+export const TOOLS = [
+  { id: 'pen', name: '畫筆' }, { id: 'fill', name: '填色' }, { id: 'eraser', name: '橡皮擦' }, { id: 'pick', name: '吸色' },
+]
+
 // 顏色與粗細。存進步驟的是色碼與數字，之後增減都不影響舊資料
 export const PALETTE = [
   { hex: '#17181c', name: '黑' }, { hex: '#7a8190', name: '灰' },

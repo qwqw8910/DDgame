@@ -4,12 +4,30 @@
   "unit": 1024,
   "overflow": 102,
   "stripBase": 0.15,
-  "noteChars": 15,
+  "slicePercent": 15,
+  "drawSeconds": { "cell": 90, "slice": 120, "center": 120 },
+  "speeds": [
+    { "id": "fast", "name": "快", "scale": 0.5 },
+    { "id": "normal", "name": "普通", "scale": 1 },
+    { "id": "slow", "name": "慢", "scale": 1.5 }
+  ],
   "limits": { "ops": 500, "fills": 100, "bytes": 30720, "pathChars": 2000 },
   "revealMs": { "full": 10000, "replay": 20000, "compare": 15000 },
   "photo": { "perOwner": 30, "pageSize": 30, "maxBytes": 153600 },
+  "samples": [
+    { "id": "mona-lisa", "title": "蒙娜麗莎，達文西" },
+    { "id": "scream", "title": "吶喊，孟克" },
+    { "id": "pearl", "title": "戴珍珠耳環的少女，維梅爾" },
+    { "id": "wave", "title": "神奈川沖浪裏，葛飾北齋" },
+    { "id": "gothic", "title": "美國哥德式，格蘭特．伍德" },
+    { "id": "vangogh", "title": "自畫像，梵谷" },
+    { "id": "starry", "title": "星夜，梵谷" },
+    { "id": "ermine", "title": "抱銀貂的女子，達文西" },
+    { "id": "hands", "title": "創造亞當，米開朗基羅" },
+    { "id": "hare", "title": "野兔，杜勒" }
+  ],
   "awards": [
-    { "id": "evil", "title": "萬惡之源", "desc": "帶歪全場的人", "outerOnly": true },
+    { "id": "evil", "title": "萬惡之源", "desc": "帶歪全場的人" },
     { "id": "saver", "title": "強行圓場王", "desc": "接得離譜又合理的人" },
     { "id": "ai", "title": "AI 幻覺獎", "desc": "看不懂在畫什麼的人" }
   ]

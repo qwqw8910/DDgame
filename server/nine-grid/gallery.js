@@ -6,9 +6,8 @@
 // ================================================================
 
 const { shuffle } = require('../lib/shuffle');
-const { photo: LIMITS, maxPlayers } = require('./config');
+const { photo: LIMITS, maxPlayers, samples } = require('./config');
 const { ownerIdOf } = require('./photos');
-const PROMPTS = require('./prompts');
 
 const ISO_TIME = /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/;
 const timeOf = v => (typeof v === 'string' && v.length < 40 && ISO_TIME.test(v) ? v : undefined);
@@ -29,7 +28,8 @@ function drawRandom(photos, n, rng = Math.random) {
   return out;
 }
 
-const drawWords = (n, rng) => shuffle(PROMPTS, rng).slice(0, n).map(word => ({ type: 'word', word }));
+// 內建的公有領域名畫；圖檔在 vue-app/public/nine-grid/
+const drawSamples = (n, rng) => shuffle(samples, rng).slice(0, n).map(({ id }) => ({ type: 'sample', id }));
 
 function createGallery(kit, store) {
   // 圖庫 → 暱稱；同一個人開兩個分頁只算一次
@@ -54,7 +54,7 @@ function createGallery(kit, store) {
     };
   }
 
-  // 開局的題目：房主挑的 → 隨機補（自己挑的模式也補）→ 不夠的由呼叫端補文字題目
+  // 開局的題目：房主挑的 → 隨機補（自己挑的模式也補）→ 不夠的由呼叫端補內建圖片
   async function pickPhotos(roomId, { mode, photoIds }, n) {
     const owners = ownersIn(roomId);
     if (!owners.size) return [];
@@ -83,4 +83,4 @@ function createGallery(kit, store) {
   };
 }
 
-module.exports = { createGallery, drawRandom, drawWords };
+module.exports = { createGallery, drawRandom, drawSamples };

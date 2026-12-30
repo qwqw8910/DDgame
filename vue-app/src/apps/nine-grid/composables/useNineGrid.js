@@ -59,7 +59,6 @@ export function useNineGrid() {
     setOptions: (options) => emit('set-options', options),
     start:      () => emit('start'),
     submit:     (task, ops) => emit('submit', { ...task, ops }),
-    note:       (round, text) => emit('note', { round, text }), // 休息的人寫的說明或名字
     vote:       (award, cell) => emit('vote', { award, cell }),
     skip:       () => emit('skip'),
     restart:    () => emit('restart'),

@@ -3,10 +3,7 @@
     <div class="ng-reveal min-h-0 flex-1 p-4">
         <div class="ng-reveal-board relative bg-white outline-3 outline-(--ng-bench)">
             <canvas ref="canvas" :width="SIZE" :height="SIZE" class="block size-full" role="img" aria-label="拼好的圖"></canvas>
-            <template v-if="mode === 'compare'">
-                <img v-if="topic.type === 'photo'" :src="topic.src" alt="原圖" class="absolute inset-0 size-full object-cover" :style="{ opacity: blend / 100 }" />
-                <p v-else class="absolute inset-x-0 bottom-0 m-0 bg-(--ng-bench) px-4 py-3 text-center font-display text-[28px] leading-tight text-white">{{ topic.word }}</p>
-            </template>
+            <img v-if="mode === 'compare' && topic.src" :src="topic.src" alt="原圖" class="absolute inset-0 size-full object-cover" :style="{ opacity: blend / 100 }" />
             <slot />
         </div>
     </div>

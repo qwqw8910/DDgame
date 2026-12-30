@@ -1,10 +1,10 @@
-<!-- 單機試畫：一支手機輪流畫完整張。用來測畫布手感、時間長短、接起來好不好笑 -->
+<!-- 單機試畫：丟圖片，一個人輪流畫完整張。玩法和多人房一樣，不連線、不上傳 -->
 <template>
     <main class="ng-pegboard fixed inset-0 flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink">
-        <TrySetup v-if="phase === 'setup'" :layout="layout" :topic="topic" :settings="settings" :saved="saved"
-            @photo="src => setTopic({ type: 'photo', src })" @reroll="reroll" @begin="begin" @resume="resume" />
+        <TrySetup v-if="phase === 'setup'" :layout="layout" :photos="photos" :settings="settings" :saved="saved"
+            @photos="list => photos = list" @begin="begin" @resume="resume" />
 
-        <TryHandoff v-else-if="phase === 'handoff'" :layout="layout" :done="done" :current="cellId" :first="cell.stage === 0" :resumed="drawing.steps.length > 0" @ready="look" />
+        <TryHandoff v-else-if="phase === 'handoff'" :layout="layout" :done="done" :current="cellId" :resumed="drawing.steps.length > 0" @ready="look" />
 
         <div v-else-if="phase === 'reveal'" class="flex min-h-0 flex-1 flex-col side:flex-row">
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -13,10 +13,10 @@
                     <button type="button" class="ng-btn-bench" @click="again">再修一張</button>
                 </BenchPlate>
             </div>
-            <RevealControls v-model:mode="mode" v-model:blend="blend" class="flex-none side:w-80 side:justify-center" :cells="cells" :photo="topic.type === 'photo'" />
+            <RevealControls v-model:mode="mode" v-model:blend="blend" class="flex-none side:w-80 side:justify-center" :cells="cells" />
         </div>
 
-        <DrawScreen v-else :drawing="drawing" :layout="layout" :clue="cells.C" :cell-id="cellId" :strips="strips" :strip-base="settings.strip / 100" :done="done" :topic="cell.stage === 0 ? topic : null"
+        <DrawScreen v-else :drawing="drawing" :layout="layout" :clue="clue" :cell-id="cellId" :strips="strips" :done="done"
             :looking="phase === 'look'" :timed="settings.timed" :seconds-left="secondsLeft" :left="leftMs / totalMs"
             leave-label="離開（進度會留著）" @submit="submit" @leave="router.push({ name: 'portal' })" />
     </main>
@@ -41,8 +41,8 @@ const router = useRouter()
 
 const drawing = reactive(useDrawing({ onChange: () => store() }))
 const {
-    settings, phase, layout, topic, cells, saved, cellId, cell, totalMs, leftMs, secondsLeft, strips,
-    begin, resume, look, submit, restart, reroll, store, setTopic,
+    settings, phase, layout, photos, topic, clue, cells, saved, cellId, totalMs, leftMs, secondsLeft, strips,
+    begin, resume, look, submit, restart, store,
 } = useTryGame(drawing)
 
 const done = computed(() => Object.keys(cells))

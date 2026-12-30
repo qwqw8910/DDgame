@@ -1,48 +1,55 @@
 'use strict';
 
 // ================================================================
-//  格子分配（純函式）
+//  外圍怎麼切、誰來畫（純函式）
 //
-//  九宮格（grid）：每一輪只問兩件事：現在哪些格子可以畫、誰來畫。
-//  角落要等相鄰的兩個十字格畫完；人選優先給目前畫最少的人。
-//  有人離開時，沒畫的格子留在「還沒畫」裡，下一輪自然會分給別人。
+//  每個人有一張「自己的圖」（image.owner），只在最後畫它的正中央；外圍都由別人畫，
+//  所以畫中間的人沒碰過那張圖。每一輪全員各畫一塊，N 個人、N 張圖剛好輪完。
 // ================================================================
 
 const { shuffle } = require('../../lib/shuffle');
+const { slicePercent } = require('../config');
 
-const CROSS = ['T', 'R', 'B', 'L'];
-const CORNER_SIDES = { TL: ['T', 'L'], TR: ['T', 'R'], BR: ['B', 'R'], BL: ['B', 'L'] };
-const CORNERS = Object.keys(CORNER_SIDES);
-const OUTER = [...CROSS, ...CORNERS];
+const GRID_CELLS = ['T', 'R', 'B', 'L', 'TL', 'TR', 'BR', 'BL'];
+const TRIES = 30;
 
-// done：已經畫好的格子
-function openCells(done) {
-  const cross = CROSS.filter(c => !done.includes(c));
-  const corners = CORNERS.filter(c => !done.includes(c) && CORNER_SIDES[c].every(s => done.includes(s)));
-  return [...cross, ...corners];
+// 一張圖怎麼切：layout 是給前端的代號（vue-app 的 data/layouts.js），todo 是還沒畫的外圍
+function cutImage(kind, players, rng = Math.random) {
+  if (kind !== 'slices') return { layout: 'g', todo: shuffle(GRID_CELLS, rng) };
+  const n = players - 1;
+  return { layout: `m${n}-${slicePercent}-${Math.floor(rng() * 100)}`, todo: shuffle(Array.from({ length: n }, (_, i) => `S${i}`), rng) };
 }
 
-// 這一輪誰畫哪格，回傳 { playerId: cell }
-//   authors 這張圖已經畫好的格子是誰畫的（cell → playerId）
-//   counts  每個人到目前為止畫了幾格外圍
-function assignRound({ authors, players, counts, rng = Math.random }) {
-  const cells = openCells(Object.keys(authors)).slice(0, players.length);
-  // 一樣少的時候，畫中心的人先休息
-  const rank = id => counts[id] * 2 + (authors.C === id ? 1 : 0);
-  const drawers = shuffle(players, rng).sort((a, b) => rank(a) - rank(b)).slice(0, cells.length);
+// 沒有人缺席時：每一輪整圈往後移一張，每人剛好把別人的圖都輪過
+function rotate(images, players, round) {
+  const n = images.length;
+  if (n < 2 || players.length !== n || images.some(img => !img.todo.length || !players.includes(img.owner))) return null;
+  const shift = 1 + round % (n - 1);
+  return images.map((img, i) => [img.owner, images[(i + shift) % n]]);
+}
 
-  // 盡量不要接到自己畫的邊：試幾種排法，挑衝突最少的
-  const clash = order => order.filter((id, i) => (CORNER_SIDES[cells[i]] ?? ['C']).some(s => authors[s] === id)).length;
-  let best = drawers;
-  for (let i = 0; i < 12 && clash(best) > 0; i++) {
-    const next = shuffle(drawers, rng);
-    if (clash(next) < clash(best)) best = next;
+// 有人斷線或離開：先補剩最多的圖，同一個人盡量不重複畫同一張。試幾種順序，挑最多人有得畫的
+function greedy(images, players, rng) {
+  let best = [];
+  for (let t = 0; t < TRIES && best.length < players.length; t++) {
+    const left = new Map(images.map(img => [img, img.todo.length]));
+    const drew = (img, id) => Object.values(img.cells).filter(c => c.by === id).length;
+    const pairs = [];
+    for (const id of shuffle(players, rng)) {
+      const [img] = shuffle(images.filter(i => i.owner !== id && left.get(i) > 0), rng)
+        .sort((a, b) => left.get(b) - left.get(a) || drew(a, id) - drew(b, id));
+      if (!img) continue;
+      left.set(img, left.get(img) - 1);
+      pairs.push([id, img]);
+    }
+    if (pairs.length > best.length) best = pairs;
   }
-  return Object.fromEntries(best.map((id, i) => [id, cells[i]]));
+  return best;
 }
 
-// 切片（s3～s8）：幾個人就切幾片，全員同時畫，一輪就補完。位置每張圖重抽
-const assignSlices = (players, rng = Math.random) =>
-  Object.fromEntries(shuffle(players, rng).map((id, i) => [id, `S${i}`]));
+// 這一輪誰畫哪張圖的哪一塊，並從 todo 拿掉。回傳 [[playerId, image, cell]]
+function assignRound(images, players, round, rng = Math.random) {
+  return (rotate(images, players, round) ?? greedy(images, players, rng)).map(([id, img]) => [id, img, img.todo.shift()]);
+}
 
-module.exports = { CROSS, CORNERS, OUTER, openCells, assignRound, assignSlices };
+module.exports = { GRID_CELLS, cutImage, assignRound };

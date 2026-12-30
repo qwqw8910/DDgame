@@ -13,9 +13,9 @@ const { createGameNamespace } = require('../lib/gameNamespace');
 const L = require('./gameLogic');
 const C = require('./config');
 const { createPhotoStore } = require('./photos');
-const { createGallery, drawWords } = require('./gallery');
+const { createGallery, drawSamples } = require('./gallery');
 
-const CELL_ID = /^(C|T|R|B|L|TL|TR|BR|BL|S[0-7])$/;
+const CELL_ID = /^(C|T|R|B|L|TL|TR|BR|BL|S[0-6])$/;
 
 function clearTimers(game) {
   clearTimeout(game._timer);
@@ -65,13 +65,13 @@ function registerNamespace(io, db) {
     game._timer.unref?.();
   }
 
-  // 進到下一步：先送新筆跡，再送狀態，前端開始下一輪時殘邊已經在手上
+  // 進到下一步：先送新筆跡，再送狀態，前端開始畫中間時四周已經在手上
   function step(roomId, game) {
     try {
-      const images = game.images.length;
       const drawn = L.advance(game, { now: Date.now(), online: kit.onlinePlayerIds(roomId) });
-      if (game.images.length !== images) kit.ns.to(roomId).emit('ng:board', boardOf(game));
-      if (drawn.length) kit.ns.to(roomId).emit('ng:cells', cellsOf(game, game.imageIndex, drawn));
+      for (const image of new Set(drawn.map(d => d.image))) {
+        kit.ns.to(roomId).emit('ng:cells', cellsOf(game, image, drawn.filter(d => d.image === image).map(d => d.cell)));
+      }
       if (game.phase === 'reveal') markPlayed(game);
       if (game.phase === 'finished') finish(roomId);
     } catch (err) {
@@ -118,13 +118,13 @@ function registerNamespace(io, db) {
     try {
       const photos = await withTimeout(gallery.pickPhotos(roomId, game.options, kit.roomPlayers(roomId).length)).catch((err) => {
         console.error('[NineGrid start]', err.message);
-        if (game.options.mode === 'pick' && game.options.photoIds.length) notice(roomId, '圖片讀不到，這場改用文字題目。');
+        if (game.options.mode === 'pick' && game.options.photoIds.length) notice(roomId, '圖片讀不到，這場改用內建圖片。');
         return [];
       });
       if (getGame(roomId) !== game) return;
       // 讀照片的時候可能有人進出，人數以現在為準
       const ids = kit.roomPlayers(roomId).map(p => p.id);
-      const topics = [...photos.slice(0, ids.length), ...drawWords(Math.max(0, ids.length - photos.length))];
+      const topics = [...photos.slice(0, ids.length), ...drawSamples(Math.max(0, ids.length - photos.length))];
       L.startGame(game, ids, topics, { now: Date.now() });
       kit.setRoomStatus(roomId, 'playing');
       kit.ns.to(roomId).emit('ng:board', boardOf(game));
@@ -147,7 +147,8 @@ function registerNamespace(io, db) {
         const game = getGame(roomId);
         if (!game) return;
         if (L.isIdle(game)) return pushState(roomId);
-        if (reason !== 'disconnect' && L.leavePlayer(game, playerId) < C.minPlayers) {
+        // 都畫完了就讓剩下的人看完揭曉
+        if (reason !== 'disconnect' && L.leavePlayer(game, playerId) < C.minPlayers && L.isDrawing(game)) {
           return backToLobby(roomId, game, `剩不到 ${C.minPlayers} 人，回到大廳。`);
         }
         settle(roomId, game); // 斷線的人保留位子
@@ -176,9 +177,10 @@ function registerNamespace(io, db) {
         }
       } },
 
-      'set-options': { host: true, run({ roomId, game }, { layout, mode, photoIds }) {
+      'set-options': { host: true, run({ roomId, game }, { layout, speed, mode, photoIds }) {
         if (!idle(roomId)) throw new L.GameError('BAD_PHASE', '遊戲開始後不能改題目');
         if (layout === 'grid' || layout === 'slices') game.options.layout = layout;
+        if (C.speeds.some(s => s.id === speed)) game.options.speed = speed;
         if (mode === 'random' || mode === 'pick') game.options.mode = mode;
         if (Array.isArray(photoIds)) {
           game.options.photoIds = [...new Set(photoIds)].filter(id => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)).slice(0, C.maxPlayers);
@@ -190,13 +192,6 @@ function registerNamespace(io, db) {
 
       submit({ roomId, game, playerId }, { image, cell, ops }) {
         if (L.submit(game, playerId, { image, cell, ops })) settle(roomId, game);
-      },
-
-      // 休息的人寫的說明或名字；揭曉後才送到的名字大家都要看得到
-      note({ socket, roomId, game, playerId }, { round, text }) {
-        if (!L.writeNote(game, playerId, { round, text })) return;
-        if (L.isDrawing(game)) kit.emitState(socket, roomId);
-        else pushState(roomId);
       },
 
       vote: { allowSpectator: true, run({ roomId, game, playerId }, { award, cell }) {
