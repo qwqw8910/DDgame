@@ -1,6 +1,6 @@
 // ================================================================
 //  九宮格失控修復 — 音效（偏好、解鎖在共用引擎，本檔只定義音色）
-//  playSfx('turn' | 'submit' | 'tick' | 'lock' | 'vote' | 'award' | 'click')
+//  playSfx('turn' | 'submit' | 'tick' | 'lock' | 'flip' | 'vote' | 'award' | 'click')
 // ================================================================
 import { createSfxEngine } from '@/shared/composables/createSfxEngine.js'
 
@@ -21,6 +21,11 @@ const SOUNDS = {
   lock(t, { step = 0 } = {}) {
     noise(t, { dur: 0.05, gain: 0.12, freq: 2200, to: 1200, q: 1.2 })
     tone(t, { freq: 300 * 2 ** (step / 12), dur: 0.12, gain: 0.12, type: 'triangle' })
+  },
+  // 揭曉：中間從原圖翻成補畫的
+  flip(t) {
+    noise(t, { dur: 0.35, gain: 0.14, freq: 500, to: 2600, q: 0.9 })
+    tone(t + 0.35, { freq: 520, to: 180, dur: 0.32, gain: 0.16, type: 'triangle' })
   },
   vote(t) { tone(t, { freq: 660, to: 880, dur: 0.09, gain: 0.12, type: 'triangle' }) },
   award(t) { arpeggio(t, [523, 659, 784, 1047], 0.08, { dur: 0.3, gain: 0.12, type: 'triangle' }) },

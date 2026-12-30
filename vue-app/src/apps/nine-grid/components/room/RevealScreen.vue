@@ -1,7 +1,8 @@
-<!-- 揭曉：成品 → 回放並公布作者 → 對比原圖。照伺服器時間走，大家看到的一樣 -->
+<!-- 揭曉：成品（中間先放原圖，再翻成補畫的）→ 回放並公布作者 → 對比原圖。照伺服器時間走，大家看到的一樣 -->
 <template>
     <div class="ng-review">
-        <RevealBoard :layout="layout" :cells="cells" :topic="topic" :mode="mode" :blend="blend" :replay-ms="REPLAY_MS" @lock="i => $emit('lock', i)" @replaying="id => replaying = id" />
+        <RevealBoard :layout="layout" :cells="cells" :topic="topic" :mode="mode" :blend="blend" :replay-ms="REPLAY_MS" :elapsed="elapsed"
+            @lock="i => $emit('lock', i)" @flip="flip" @replaying="id => replaying = id" />
         <div class="ng-review-side">
             <!-- 還沒輪到對比時也留著位子，圖才不會忽大忽小 -->
             <label class="mx-auto mb-3 flex w-[min(100%-2rem,28rem)] flex-none items-center gap-3 rounded-2xl bg-raised px-4 text-base font-bold" :class="mode !== 'compare' && 'invisible'">
@@ -27,18 +28,24 @@ const props = defineProps({
     topic: { type: Object, required: true },
     msLeft: { type: Number, required: true },
 })
-defineEmits(['lock'])
+const emit = defineEmits(['lock', 'flip'])
 
 const REPLAY_MS = REVEAL_MS.replay - 1500 // 播完停一下再換對比
 const mode = computed(() => {
     if (props.msLeft <= REVEAL_MS.compare) return 'compare'
     return props.msLeft <= REVEAL_MS.compare + REVEAL_MS.replay ? 'replay' : 'done'
 })
+const elapsed = REVEAL_MS.full + REVEAL_MS.replay + REVEAL_MS.compare - props.msLeft // 進來時已經播了多久
+const flipped = ref(elapsed >= REVEAL_MS.full / 2)
+function flip() {
+    flipped.value = true
+    emit('flip')
+}
 const blend = ref(50)
 const replaying = ref('')
 
 const title = computed(() => {
-    if (mode.value === 'done') return '修好了'
+    if (mode.value === 'done') return flipped.value ? '修好了' : '中間先放原圖'
     if (mode.value === 'compare') return '原圖長這樣'
     return replaying.value ? props.view.names[props.view.authors[replaying.value]] ?? '' : '回放'
 })

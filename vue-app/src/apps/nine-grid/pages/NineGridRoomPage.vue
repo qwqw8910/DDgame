@@ -38,7 +38,7 @@
                 <FinishedScreen v-else-if="phase === 'finished'" :view="view" :pictures="pictures" :is-host="roomState.isHost" @restart="game.restart" @card="playSfx('award')" />
                 <WaitScreen v-else-if="phase === 'center' || phase === 'outer'" :view="view" :my-id="myId" :note="stillDrawing" :seconds-left="clock.secondsLeft.value" />
                 <component :is="STEPS[phase]" v-else-if="topic" :key="`${phase}-${view.imageIndex}`" :view="view" :layout="layout" :cells="pictures.cells" :topic="topic"
-                    :my-id="myId" :ms-left="clock.msUntil(view.endsAt)" @lock="step => playSfx('lock', { step })" @vote="castVote">
+                    :my-id="myId" :ms-left="clock.msUntil(view.endsAt)" @lock="step => playSfx('lock', { step })" @flip="playSfx('flip')" @vote="castVote">
                     <button v-if="roomState.isHost" type="button" class="ng-btn-bench" @click="game.skip">下一步<span class="tabular-nums" :aria-label="`剩 ${clock.secondsLeft.value} 秒`">{{ clock.secondsLeft.value }}</span></button>
                     <p v-else class="m-0 flex-none pr-1 font-display text-[28px] leading-none text-white tabular-nums">{{ clock.secondsLeft.value }}<span class="ml-1 text-base">秒</span></p>
                 </component>

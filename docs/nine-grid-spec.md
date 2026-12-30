@@ -27,7 +27,7 @@
 | 外圍（九宮格） | 90 秒 × 8 輪 | 每輪全員各畫一格，每人畫不同的圖 |
 | 外圍（切片） | 120 秒 ×（人數 − 1）輪 | 每輪全員各畫一片，每人把別人的圖各畫一片 |
 | 中間 | 120 秒 | 全員同時畫：每人補一張自己沒碰過的圖 |
-| 揭曉 | 45 秒 | 以下每張圖輪一次。完整成品 10 秒 → 公布作者並回放筆跡 20 秒 → 原圖拉桿對比 15 秒 |
+| 揭曉 | 45 秒 | 以下每張圖輪一次。成品 10 秒（中間先放原圖，外圍一塊塊鎖上去，第 5 秒把中間翻成補畫的）→ 公布作者並回放筆跡 20 秒 → 原圖拉桿對比 15 秒 |
 | 投票 | 15 秒 | 三個獎項（第 5 節）；大家都投完就提早結束 |
 | 公布 | 6 秒 | 標出這張圖得獎的格子，接著看下一張 |
 | 總頒獎 | — | 全部的圖揭曉完後，用 `PartyAwards.vue` |
@@ -271,7 +271,7 @@ server/nine-grid/
 vue-app/src/apps/nine-grid/
 ├── manifest.js   ← party: { room: 'nine-grid-room', min: 3, max: 8 }
 ├── pages/        ← 入口（Lobby）、房間（Room）、單機試畫（Try）
-├── components/   ← draw/（DrawScreen 整個作畫畫面，多人與試畫共用）、reveal/（成品、回放、對比）、room/（等待、揭曉、投票、公布、總頒獎）、lobby/（上傳、裁切、挑照片、管理模式）、try/（試畫的設定與換手）
+├── components/   ← draw/（DrawScreen 整個作畫畫面，多人與試畫共用）、reveal/（成品、翻中間、回放、對比）、room/（等待、揭曉、投票、公布、總頒獎）、lobby/（上傳、裁切、挑照片、管理模式）、try/（試畫的設定與換手）
 ├── composables/  ← useNineGrid（連線）、useRoomDrawing（自己要畫的那一塊）、useMissingPieces（補拿缺的筆跡）、useRoomClock（伺服器時間倒數）、useMyPhotos（上傳）、useDrawing（工具與筆跡）、useReplay（回放）、useTryGame（試畫流程）、useNineGridSfx、useNineGridTheme
 ├── data/         ← constants.js（人數、獎項，讀 server/protocol/nine-grid.json）、layouts.js（兩種切法的每一塊：位置、形狀、看得到的原圖）、slices.js（切片的幾何）、tools.js（顏色、粗細）、photoApi.js（照片 API）、galleryKey.js
 ├── styles/       ← nine-grid.css（主題色、按鈕、洞洞板）
