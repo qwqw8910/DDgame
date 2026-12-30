@@ -226,6 +226,35 @@ test('照片：上傳、房主只看得到房內玩家的、開局用照片當�
   assert.equal(mine.items.length, 0);
 });
 
+test('自己挑：伺服器圖庫看得到所有人的，可以和內建名畫混著挑', async () => {
+  const far = await upload('far-away');
+  const ps = await makeRoom('NG0007', ['a7', 'b7', 'c7']);
+  ps.forEach(p => p.act('gallery', { galleryKey: KEY(p.name) }));
+  const [host, guest] = ps;
+  await sleep(50);
+  host.act('photos', {});
+  assert.deepEqual((await host.wait('ng:photos')).items, [], '房間內上傳：沒有陌生人的');
+
+  host.clear();
+  host.act('photos', { scope: 'server' });
+  const list = await host.wait('ng:photos');
+  assert.equal(list.scope, 'server');
+  const item = list.items.find(i => i.id === far.item.id);
+  assert.ok(item?.thumb);
+  assert.equal(item.owner, undefined, '不在房裡的人不顯示名字');
+  assert.ok(!JSON.stringify(list).includes('owner_id'));
+
+  const photoIds = [far.item.id, 'mona-lisa'];
+  host.act('set-options', { mode: 'pick', photoIds: [...photoIds, 'not-a-painting', 7] });
+  await until(() => view(guest).options?.photoIds.length, 'options');
+  assert.deepEqual(view(guest).options.photoIds, photoIds);
+  await start(ps);
+  const { topics } = guest.last('ng:board');
+  assert.equal(topics.filter(t => t.type === 'photo').length, 1);
+  assert.equal(topics.filter(t => t.id === 'mona-lisa').length, 1, '挑過的名畫不會再抽到');
+  assert.equal(new Set(topics.map(t => t.id ?? t.url)).size, 3);
+});
+
 test('照片管理：要密碼；可以列出全部並刪除', async () => {
   const call = (path, opts = {}, password = 'secret') => fetch(`${api}/admin${path}`, { ...opts, headers: { 'content-type': 'application/json', 'x-admin-password': password } });
   assert.equal((await call('/photos', {}, 'wrong')).status, 401);
@@ -254,4 +283,13 @@ test('資料庫壞掉或沒反應時照樣開局，改用內建圖片', async ()
     ps[0].act('restart');
     await phase(ps, 'waiting');
   }
+  // 挑的是名畫：讀不到照片也照樣用
+  await setOptions(ps, { mode: 'pick' });
+  ps[0].act('set-options', { photoIds: ['wave', 'hare'] });
+  await until(() => view(ps[0]).options.photoIds.length === 2, 'picked');
+  db.from = name => (name === 'nine_grid_photos' ? { select: broken.壞掉 } : from(name));
+  try { await start(ps); } finally { db.from = from; }
+  const ids = ps[0].last('ng:board').topics.map(t => t.id);
+  assert.ok(ids.includes('wave') && ids.includes('hare'));
+  assert.equal(new Set(ids).size, 3);
 });

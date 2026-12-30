@@ -7,6 +7,9 @@ export const {
   photo: PHOTO_LIMITS, revealMs: REVEAL_MS, drawSeconds: DRAW_SECONDS, speeds: SPEEDS, samples: SAMPLES,
 } = protocol
 
+// 內建圖片的網址；檔案在 public/nine-grid/
+export const sampleSrc = id => `${import.meta.env.BASE_URL}nine-grid/${id}.webp`
+
 // icon：總頒獎視窗（shared/PartyAwards）用；畫面上的獎項用 NgIcon，名稱同 id
 const AWARD_ICONS = { evil: '😈', saver: '🔧', ai: '🤖' }
 export const AWARDS = protocol.awards.map(a => ({ ...a, icon: AWARD_ICONS[a.id] }))

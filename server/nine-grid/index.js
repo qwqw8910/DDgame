@@ -13,7 +13,7 @@ const { createGameNamespace } = require('../lib/gameNamespace');
 const L = require('./gameLogic');
 const C = require('./config');
 const { createPhotoStore } = require('./photos');
-const { createGallery, drawSamples } = require('./gallery');
+const { createGallery, drawSamples, isSample, samplesIn } = require('./gallery');
 
 const CELL_ID = /^(C|T|R|B|L|TL|TR|BR|BL|S[0-6])$/;
 
@@ -116,15 +116,16 @@ function registerNamespace(io, db) {
     if (starting.has(roomId)) return;
     starting.add(roomId);
     try {
-      const photos = await withTimeout(gallery.pickPhotos(roomId, game.options, kit.roomPlayers(roomId).length)).catch((err) => {
+      const picked = await withTimeout(gallery.pickTopics(roomId, game.options, kit.roomPlayers(roomId).length)).catch((err) => {
         console.error('[NineGrid start]', err.message);
-        if (game.options.mode === 'pick' && game.options.photoIds.length) notice(roomId, '圖片讀不到，這場改用內建圖片。');
-        return [];
+        if (game.options.mode !== 'pick') return [];
+        if (!game.options.photoIds.every(isSample)) notice(roomId, '圖片讀不到，這場改用內建圖片。');
+        return samplesIn(game.options.photoIds);
       });
       if (getGame(roomId) !== game) return;
       // 讀照片的時候可能有人進出，人數以現在為準
       const ids = kit.roomPlayers(roomId).map(p => p.id);
-      const topics = [...photos.slice(0, ids.length), ...drawSamples(Math.max(0, ids.length - photos.length))];
+      const topics = [...picked.slice(0, ids.length), ...drawSamples(Math.max(0, ids.length - picked.length), picked)];
       L.startGame(game, ids, topics, { now: Date.now() });
       kit.setRoomStatus(roomId, 'playing');
       kit.ns.to(roomId).emit('ng:board', boardOf(game));
@@ -173,7 +174,7 @@ function registerNamespace(io, db) {
           socket.emit('ng:photos', await gallery.page(roomId, query));
         } catch (err) {
           console.error('[NineGrid photos]', err.message);
-          socket.emit('ng:photos', { mode: 'error', items: [], more: false });
+          socket.emit('ng:photos', { scope: query.scope === 'server' ? 'server' : 'room', mode: 'error', items: [], more: false });
         }
       } },
 
@@ -183,7 +184,7 @@ function registerNamespace(io, db) {
         if (C.speeds.some(s => s.id === speed)) game.options.speed = speed;
         if (mode === 'random' || mode === 'pick') game.options.mode = mode;
         if (Array.isArray(photoIds)) {
-          game.options.photoIds = [...new Set(photoIds)].filter(id => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)).slice(0, C.maxPlayers);
+          game.options.photoIds = [...new Set(photoIds)].filter(id => isSample(id) || (typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id))).slice(0, C.maxPlayers);
         }
         pushState(roomId);
       } },
