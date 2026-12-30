@@ -8,8 +8,8 @@
 
         <div v-else-if="phase === 'reveal'" class="flex min-h-0 flex-1 flex-col side:flex-row">
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-                <RevealBoard :layout="layout" :cells="cells" :topic="topic" :mode="mode" :blend="blend" @replaying="id => replaying = id" @replayed="mode = 'done'" />
-                <BenchPlate :name="replaying ? `正在播：${layout.byId[replaying].name}` : '修好了'">
+                <RevealBoard :layout="layout" :cells="cells" :topic="topic" :mode="mode" :blend="blend" @flip="flipped = true" @replaying="id => replaying = id" @replayed="mode = 'done'" />
+                <BenchPlate :name="replaying ? `正在播：${layout.byId[replaying].name}` : flipped || mode !== 'done' ? '修好了' : '中間先放原圖'">
                     <button type="button" class="ng-btn-bench" @click="again">再修一張</button>
                 </BenchPlate>
             </div>
@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import BenchPlate from '../components/BenchPlate.vue'
 import DrawScreen from '../components/draw/DrawScreen.vue'
@@ -51,8 +51,11 @@ const done = computed(() => Object.keys(cells))
 const mode = ref('done') // done | replay | compare
 const blend = ref(50)
 const replaying = ref('')
+const flipped = ref(false) // 中間翻成補畫的了
+watch(mode, () => { flipped.value = true }) // 自己切換檢視方式就不翻了
 function again() {
     mode.value = 'done'
     restart()
+    nextTick(() => { flipped.value = false })
 }
 </script>
