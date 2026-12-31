@@ -24,7 +24,7 @@
         <div class="grid grid-cols-9 gap-1 lg:grid-cols-4 lg:gap-2" role="group" aria-label="顏色">
             <button v-for="c in PALETTE" :key="c.hex" type="button" :aria-pressed="drawing.color === c.hex" :aria-label="c.name" :title="c.name" @click="pick(c.hex)"
                 :class="SWATCH" :style="{ backgroundColor: c.hex }"></button>
-            <button type="button" :aria-pressed="drawing.tool === 'pick'" aria-label="吸色：點圖上的顏色" title="吸色：點圖上的顏色（4）" aria-keyshortcuts="4" @click="drawing.togglePick"
+            <button type="button" :aria-pressed="drawing.tool === 'pick'" aria-label="吸色：點圖上的顏色" title="吸色：點圖上的顏色，或把游標移過去按 4" aria-keyshortcuts="4" @click="drawing.togglePick"
                 class="relative flex h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-lg bg-fill p-0 text-base font-bold focus-visible:outline-3 focus-visible:outline-brand aria-pressed:bg-brand aria-pressed:text-on-brand lg:col-span-2">
                 <NgIcon name="pick" /><span class="hidden lg:inline">吸色</span><kbd aria-hidden="true" class="absolute top-0.5 right-1 hidden font-sans text-xs leading-none font-bold lg:inline">4</kbd>
             </button>
