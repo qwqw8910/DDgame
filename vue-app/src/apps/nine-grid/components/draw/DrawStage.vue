@@ -4,7 +4,8 @@
 -->
 <template>
     <div class="ng-stage flex min-h-0 flex-1 touch-none flex-col select-none [-webkit-touch-callout:none]"
-        @pointerdown="drawing.down" @pointermove="drawing.move" @pointerup="drawing.up" @pointercancel="drawing.up" @contextmenu.prevent>
+        @pointerdown="drawing.down" @pointermove="drawing.move" @pointerup="drawing.up" @pointercancel="drawing.up"
+        @pointerenter="drawing.hover" @pointerleave="drawing.leave" @contextmenu.prevent>
         <div class="ng-fit min-h-0 min-w-0 flex-1 overflow-hidden p-7">
             <div class="ng-board isolate grid" :style="boardStyle">
                 <!-- 深色外框墊在最底下，塗成黃色也看得出紙的範圍 -->

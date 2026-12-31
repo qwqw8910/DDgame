@@ -21,6 +21,7 @@ export function useDrawing({ onChange = () => {} } = {}) {
   const full = ref(false)
   let live = null // 正在畫的這一筆
   let picking = null // 正在吸色的手指
+  let hovering = null // 游標停在畫圖區的哪裡 { stage, clientX, clientY }
   let afterPick = 'pen' // 吸完換回哪個工具
   let startedAt = 0
   let mask           // 切片的填色範圍
@@ -71,14 +72,22 @@ export function useDrawing({ onChange = () => {} } = {}) {
     tool.value = 'pick'
   }
   function setTool(id) {
-    if (id === 'pick') togglePick()
+    if (id === 'pick') pickHovered()
     else tool.value = id
   }
-  function pickAt(e) {
-    const [x, y] = toUnits(e).map(clampUnit)
+  // 快捷鍵：直接吸游標指著的顏色，不用再點；游標不在圖上才進入吸色模式
+  function pickHovered() {
+    if (!enabled.value || !hovering || !pickAt(hovering)) return togglePick()
+    if (tool.value === 'pick') tool.value = afterPick
+    if (tool.value === 'eraser') tool.value = 'pen'
+  }
+  // 回傳有沒有吸到
+  function pickAt(point) {
+    const [x, y] = toUnits(point).map(clampUnit)
     // 自己的紙上被深色蓋住的地方不能吸
-    const hex = colorAt(e.currentTarget, e.clientX, e.clientY, canvas => canvas === screen.value && !canFillAt(mask, x, y))
-    if (hex) color.value = picked.value = picking.hex = hex
+    const hex = colorAt(point.stage, point.clientX, point.clientY, canvas => canvas === screen.value && !canFillAt(mask, x, y))
+    if (hex) color.value = picked.value = hex
+    return !!hex
   }
 
   // ── 手指／滑鼠 ──
@@ -86,6 +95,9 @@ export function useDrawing({ onChange = () => {} } = {}) {
     const box = screen.value.parentElement.getBoundingClientRect()
     return [(e.clientX - box.left) / box.width * UNIT, (e.clientY - box.top) / box.height * UNIT]
   }
+  const spot = e => ({ stage: e.currentTarget, clientX: e.clientX, clientY: e.clientY })
+  const hover = (e) => { hovering = spot(e) }
+  const leave = () => { hovering = null }
   const elapsed = () => Math.round(performance.now() - startedAt)
 
   function down(e) {
@@ -93,8 +105,8 @@ export function useDrawing({ onChange = () => {} } = {}) {
     if (tool.value === 'pick') {
       e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
-      picking = { pointerId: e.pointerId, hex: '' }
-      return pickAt(e)
+      picking = { pointerId: e.pointerId, found: pickAt(spot(e)) }
+      return
     }
     const [x, y] = toUnits(e)
     if (Math.min(x, y) < -OVERFLOW || Math.max(x, y) > UNIT + OVERFLOW) return
@@ -107,7 +119,11 @@ export function useDrawing({ onChange = () => {} } = {}) {
   }
 
   function move(e) {
-    if (picking?.pointerId === e.pointerId) return pickAt(e)
+    hover(e)
+    if (picking?.pointerId === e.pointerId) {
+      if (pickAt(hovering)) picking.found = true
+      return
+    }
     if (live?.pointerId !== e.pointerId) return
     const events = e.getCoalescedEvents?.() ?? []
     for (const each of events.length ? events : [e]) {
@@ -127,7 +143,7 @@ export function useDrawing({ onChange = () => {} } = {}) {
   const up = (e) => {
     if (live?.pointerId === e.pointerId) endStroke()
     if (picking?.pointerId !== e.pointerId) return
-    if (picking.hex && tool.value === 'pick') tool.value = afterPick
+    if (picking.found && tool.value === 'pick') tool.value = afterPick
     picking = null
   }
 
@@ -178,6 +194,6 @@ export function useDrawing({ onChange = () => {} } = {}) {
     steps, undone, ops, tool, color, picked, widths, widthIndex, enabled, full, inkUsed,
     attach(el) { screen.value = el; if (el) paint() },
     setWidth(i) { widths[tool.value === 'eraser' ? 'eraser' : 'pen'] = i },
-    setTool, togglePick, down, move, up, undo, redo, clear, reset, start, finish,
+    setTool, togglePick, hover, leave, down, move, up, undo, redo, clear, reset, start, finish,
   }
 }
