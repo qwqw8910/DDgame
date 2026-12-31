@@ -124,7 +124,7 @@ git diff                                       # 重點檔案讀完整 diff
 
 <繁中內文：說明做了什麼與為什麼，必要時條列>
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
 ```
 
 - type：`feat` / `fix` / `refactor` / `docs` / `test` / `chore` / `perf`。
